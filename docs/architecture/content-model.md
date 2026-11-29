@@ -43,23 +43,26 @@ Subcampos, en inglés:
 - `closing`: `image`, `alt`, `heading`, `text`.
 - `details`: `genre`, `stories` (número de relatos), `pages`, `language`, `publicationDate`.
 - `editions`: lista de `format`, `asin`, `isbn`, `url`.
+- `attribution`: `card` (tarjeta de la portada) y `closing` (cierre del libro), cada una opcional.
+- `faq`: lista de `question` y `answer`.
+- `links`: lista de `name` y `url`.
 - `seo`: `title`, `description`, `image`.
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
-| `title` | Título del libro | Obligatorio |
+| `title` | Título del libro | Obligatorio; no vale vacío, solo espacios ni `null` (clave YAML sin valor), como en todos los textos obligatorios |
 | `number` | Posición en la serie | 1 o 2, sin repetir |
 | `summary` | Dos o tres frases con datos, para el primer párrafo y la tarjeta | Obligatorio |
 | `cover` | Imagen de la cubierta y su texto alternativo | Obligatorio |
 | `premise` | Imagen, texto alternativo, antetítulo, titular, texto y cita | Obligatorio |
 | `closing` | Imagen, texto alternativo, titular y texto | Obligatorio |
-| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Páginas y fecha pueden faltar hasta la fase 0 |
-| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 caracteres; URL de amazon.es |
-| `excerpt` | URL del fragmento | Obligatorio en la v0 |
-| `attribution` | Etiqueta de Amazon Attribution por posición del botón | Opcional; sin etiqueta el botón enlaza sin ella |
-| `faq` | Lista de pregunta y respuesta | Puede estar vacía |
-| `links` | Goodreads y otros perfiles del libro | Opcional |
-| `seo` | Título, descripción e imagen de Open Graph | Título de 60 caracteres como máximo; descripción de 155 |
+| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar o ir vacías hasta la fase 0. Relatos y páginas, enteros positivos; la fecha, una fecha |
+| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional |
+| `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
+| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
+| `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
+| `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
+| `seo` | Título, descripción e imagen de Open Graph | Opcional hasta el PR-06; si está, título (1 a 60 caracteres) y descripción (1 a 155) obligatorios e imagen opcional, resuelta con `image()` |
 
 ## `stories` · 17 entradas
 
