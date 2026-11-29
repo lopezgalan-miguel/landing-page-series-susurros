@@ -2089,3 +2089,110 @@ test.describe('brand mark weight like the mockup', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Favicon (incidencia de QA): sin <link rel="icon"> el navegador pide /favicon.ico, que da 404, y
+// la consola muestra «Failed to load resource». Chromium sin interfaz no pide el favicon, así que
+// la prueba de consola no lo ve: aquí se pide el icono que usaría el navegador (el declarado o,
+// si no hay, /favicon.ico). docs/architecture/frontend.md: el favicon está en public/.
+// ---------------------------------------------------------------------------------------------
+
+const iconHrefsOf = (html: string) =>
+  tagsOf(html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '', 'link')
+    .filter((tag) => (attrOf(tag, 'rel') ?? '').toLowerCase().split(/\s+/).includes('icon'))
+    .map((tag) => attrOf(tag, 'href') ?? '');
+
+// Carga una imagen en un <img> de prueba. Funciona también sin JavaScript: no usa onload.
+const probeImage = (page: Page, src: string) =>
+  page.evaluate((url) => {
+    document.querySelector('#favicon-probe')?.remove();
+    const image = document.createElement('img');
+    image.id = 'favicon-probe';
+    image.alt = '';
+    image.src = url;
+    document.body.append(image);
+  }, src);
+
+const probeStateOf = (page: Page) =>
+  page.locator('#favicon-probe').evaluate((element) => {
+    const image = element as HTMLImageElement;
+    return { complete: image.complete, width: image.naturalWidth, height: image.naturalHeight };
+  });
+
+test.describe('favicon', () => {
+  for (const url of ['/', missingPath]) {
+    test(`the served HTML of ${url} declares a favicon in <head>`, async ({ request }) => {
+      const html = await (await request.get(url)).text();
+      const hrefs = iconHrefsOf(html);
+      expect(hrefs.length).toBeGreaterThanOrEqual(1);
+      for (const href of hrefs) {
+        // Ruta del propio sitio, no otro dominio.
+        expect(href).toMatch(/^\/[^/]/);
+      }
+    });
+
+    test(`the icon the browser uses on ${url} is served as an image`, async ({ request }) => {
+      const html = await (await request.get(url)).text();
+      const declared = iconHrefsOf(html);
+      // Sin icono declarado, el navegador pide /favicon.ico.
+      for (const href of declared.length > 0 ? declared : ['/favicon.ico']) {
+        const response = await request.get(href);
+        expect(response.status(), href).toBe(200);
+        const contentType = response.headers()['content-type'] ?? '';
+        expect(contentType, href).toMatch(/^image\/(svg\+xml|x-icon|vnd\.microsoft\.icon|png)\b/);
+        // El tipo servido corresponde a la extensión del archivo (un .ico servido como PNG, o
+        // un PNG renombrado a .svg, no lo muestran todos los navegadores).
+        const ext = new URL(href, 'http://localhost').pathname.match(/\.(svg|ico|png)$/i)?.[1];
+        expect(ext, `${href}: extensión de favicon`).toBeDefined();
+        const expected = {
+          svg: /^image\/svg\+xml\b/,
+          ico: /^image\/(x-icon|vnd\.microsoft\.icon)\b/,
+          png: /^image\/png\b/,
+        }[(ext ?? 'svg').toLowerCase() as 'svg' | 'ico' | 'png'];
+        expect(contentType, href).toMatch(expected);
+        expect((await response.body()).length, href).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  test('the declared favicon decodes as an image in the browser', async ({ page }) => {
+    await page.goto('/');
+    const hrefs = await page
+      .locator('head link')
+      .evaluateAll((links) =>
+        links
+          .filter((link) => link.getAttribute('rel')?.toLowerCase().split(/\s+/).includes('icon'))
+          .map((link) => (link as HTMLLinkElement).href),
+      );
+    expect(hrefs.length).toBeGreaterThanOrEqual(1);
+    for (const href of hrefs) {
+      await probeImage(page, href);
+      // Sin JavaScript tampoco corren los onload: se consulta el <img> hasta que termina.
+      await expect.poll(() => probeStateOf(page), href).toMatchObject({ complete: true });
+      const size = await probeStateOf(page);
+      expect(size.width, href).toBeGreaterThan(0);
+      expect(size.height, href).toBeGreaterThan(0);
+    }
+  });
+
+  test('loading the page and its favicon logs no 404 or failed request', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    page.on('requestfailed', (request) => errors.push(`falló ${request.url()}`));
+    page.on('response', (response) => {
+      if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
+    });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    // Lo que hace un navegador con interfaz: pedir el icono declarado o, si no hay, /favicon.ico.
+    const declared = iconHrefsOf(await page.content());
+    for (const href of declared.length > 0 ? declared : ['/favicon.ico']) {
+      await probeImage(page, href);
+      await expect.poll(() => probeStateOf(page), href).toMatchObject({ complete: true });
+    }
+    await page.waitForLoadState('networkidle');
+    expect(errors).toEqual([]);
+  });
+});

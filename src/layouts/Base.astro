@@ -30,6 +30,8 @@ const mainId = 'contenido';
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {/* Sin icono declarado, el navegador pide /favicon.ico y recibe un 404. */}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     {/* Se precargan las tipografías de la cabecera para que el texto no cambie de medida al cargarlas. */}
     <link rel="preload" href={dmSans} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={instrumentRegular} as="font" type="font/woff2" crossorigin />

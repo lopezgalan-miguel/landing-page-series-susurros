@@ -58,7 +58,9 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta |
 | `BookSwitcher` | El libro actual | Dos enlaces entre las páginas de libro, con el actual marcado |
 
-Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`.
+Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
+
+El favicon es un archivo del sitio, no una imagen de contenido: está en `public/` y su ruta es fija en `Base`, igual que las tipografías. No pasa por `src/content/`.
 
 ### Navegación y pie
 
