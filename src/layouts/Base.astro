@@ -7,6 +7,8 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { absoluteUrl } from '../lib/urls';
 import { ui } from '../lib/ui';
+import dmSans from '../assets/fonts/dm-sans.woff2?url';
+import instrumentRegular from '../assets/fonts/instrument-regular.woff2?url';
 
 interface Props {
   title: string;
@@ -28,6 +30,9 @@ const mainId = 'contenido';
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {/* Se precargan las tipografías de la cabecera para que el texto no cambie de medida al cargarlas. */}
+    <link rel="preload" href={dmSans} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={instrumentRegular} as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <a

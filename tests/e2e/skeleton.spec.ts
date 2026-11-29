@@ -1548,3 +1548,449 @@ test.describe('header and footer without JavaScript', () => {
     }
   });
 });
+
+// Página 404 (src/pages/404.astro): `astro preview` sirve dist/404.html con estado 404 para
+// cualquier ruta que no existe. Corre en los cuatro proyectos (390 y 1440 px, con y sin JS).
+// También sin barra final, con mayúsculas, tilde y parámetros: el canonical no sale de la petición.
+const missingPaths = [
+  '/esta-pagina-no-existe/',
+  '/relatos/no-existe/',
+  '/no-existe.html',
+  '/Página-Inexistente?origen=enlace-roto',
+];
+const missingPath = missingPaths[0];
+const notFoundCanonical = new URL('/404/', site).href;
+
+test.describe('404 page (a URL that does not exist)', () => {
+  test('answers with status 404 and an HTML document', async ({ page }) => {
+    const response = await page.goto(missingPath);
+    expect(response?.status()).toBe(404);
+    expect(response?.headers()['content-type']).toMatch(/^text\/html/);
+  });
+
+  test('shows the site 404 page for any missing URL, not a server error text', async ({ page }) => {
+    for (const url of missingPaths) {
+      const response = await page.goto(url);
+      expect(response?.status(), url).toBe(404);
+      await expect(page.locator('h1'), url).toHaveText(ui.notFound.heading);
+      await expect(page.locator('html'), url).toHaveAttribute('lang', 'es');
+    }
+  });
+
+  test('has the 404 title from ui.json, different from the home title, only once', async ({
+    page,
+  }) => {
+    await page.goto(missingPath);
+    await expect(page).toHaveTitle(ui.notFound.title);
+    expect(ui.notFound.title).not.toBe(ui.home.title);
+    await expect(page.locator('title')).toHaveCount(1);
+  });
+
+  test('has a single meta description with the 404 text from ui.json', async ({ page }) => {
+    await page.goto(missingPath);
+    const description = page.locator('meta[name="description"]');
+    await expect(description).toHaveCount(1);
+    await expect(description).toHaveAttribute('content', ui.notFound.description);
+    expect(ui.notFound.description).not.toBe(ui.home.description);
+  });
+
+  test('has a single absolute canonical that points to the 404 page on the configured site', async ({
+    page,
+  }) => {
+    await page.goto(missingPath);
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveCount(1);
+    const href = await canonical.getAttribute('href');
+    expect(href).toBe(notFoundCanonical);
+    expect(href).toMatch(/^https:\/\//);
+    // No es la URL que se pidió ni la del servidor de preview ni la de la portada.
+    expect(href).not.toContain('localhost');
+    expect(href).not.toContain('esta-pagina-no-existe');
+    expect(href).not.toBe(homeCanonical);
+  });
+
+  test('shows a single h1 and the text from ui.json inside main', async ({ page }) => {
+    await page.goto(missingPath);
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveCount(1);
+    const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText(ui.notFound.heading);
+    await expect(heading).toBeVisible();
+    const text = page.getByRole('main').getByText(ui.notFound.text, { exact: true });
+    await expect(text).toHaveCount(1);
+    await expect(text).toBeVisible();
+    // No es la portada provisional.
+    await expect(page.getByText(ui.home.heading, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(ui.home.text, { exact: true })).toHaveCount(0);
+  });
+
+  test('shows the heading, the text and the link for real: opaque and inside the viewport', async ({
+    page,
+  }) => {
+    await page.goto(missingPath);
+    const width = page.viewportSize()?.width ?? 0;
+    const main = page.getByRole('main');
+    const targets = [
+      main.getByRole('heading', { level: 1 }),
+      main.getByText(ui.notFound.text, { exact: true }),
+      main.getByRole('link', { name: ui.notFound.homeLink, exact: true }),
+    ];
+    for (const target of targets) {
+      await expect(target).toBeVisible();
+      await expect
+        .poll(() =>
+          target.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const box = element.getBoundingClientRect();
+            return {
+              opacity: style.opacity,
+              visibility: style.visibility,
+              inside: box.left >= 0 && box.right <= window.innerWidth && box.width > 0,
+            };
+          }),
+        )
+        .toEqual({ opacity: '1', visibility: 'visible', inside: true });
+    }
+    expect(width).toBeGreaterThan(0);
+  });
+
+  test('has a link to the home page inside main that leads to /', async ({ page }) => {
+    await page.goto(missingPath);
+    const link = page
+      .getByRole('main')
+      .getByRole('link', { name: ui.notFound.homeLink, exact: true });
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveText(ui.notFound.homeLink);
+    // Absoluto desde la raíz: una ruta relativa fallaría en /relatos/no-existe/.
+    await expect(link).toHaveAttribute('href', '/');
+    await expect(page.getByRole('main').locator('a')).toHaveCount(1);
+    await link.click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(page).toHaveTitle(ui.home.title);
+    await expect(page.locator('h1')).toHaveText(ui.home.heading);
+  });
+
+  test('the link to the home page also works from a nested missing URL', async ({ page }) => {
+    await page.goto('/relatos/no-existe/');
+    await page.getByRole('main').getByRole('link', { name: ui.notFound.homeLink }).click();
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(page.locator('h1')).toHaveText(ui.home.heading);
+  });
+
+  test('the link to the home page is reachable with the keyboard after the header and before the footer', async ({
+    page,
+  }) => {
+    await page.goto(missingPath);
+    const order = await page.evaluate(() => {
+      const link = document.querySelector('main a');
+      const focusables = [...document.querySelectorAll('a[href], button')];
+      return {
+        index: link ? focusables.indexOf(link) : -1,
+        total: focusables.length,
+        headerLinks: document.querySelectorAll('header a[href]').length,
+      };
+    });
+    // Enlace de salto + marca + «Inicio» antes; marca del pie después.
+    expect(order.headerLinks).toBe(2);
+    expect(order.index).toBe(3);
+    expect(order.total).toBe(5);
+  });
+
+  test('carries the site header and footer like any other page', async ({ page }) => {
+    await page.goto(missingPath);
+    await expect(page.locator('header')).toHaveCount(1);
+    await expect(page.locator('footer')).toHaveCount(1);
+    const header = headerOf(page);
+    const footer = footerOf(page);
+    await expect(header).toBeVisible();
+    await expect(footer).toBeVisible();
+    for (const brand of [headerBrandOf(page), footerBrandOf(page)]) {
+      await expect(brand).toHaveCount(1);
+      await expect(brand).toHaveAttribute('href', '/');
+      await expect(brand).toHaveAttribute('aria-label', ui.brand.label);
+    }
+    await expect(navOf(page)).toHaveAttribute('aria-label', ui.nav.label);
+    await expect(navOf(page).getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    // Ninguna entrada es la página actual: la 404 no es «Inicio».
+    await expect(page.locator('[aria-current]')).toHaveCount(0);
+    for (const { label } of ui.footer.legalLinks) {
+      await expect(legalLinksOf(page).filter({ hasText: label })).toHaveCount(1);
+    }
+    const order = await page.evaluate(() =>
+      [...document.body.children]
+        .map((element) => element.tagName.toLowerCase())
+        .filter((tag) => ['header', 'main', 'footer'].includes(tag)),
+    );
+    expect(order).toEqual(['header', 'main', 'footer']);
+  });
+
+  test('has the skip link to the main content', async ({ page }) => {
+    await page.goto(missingPath);
+    const skip = page.getByRole('link', { name: ui.skipLink, exact: true });
+    await expect(skip).toHaveCount(1);
+    const target = await skip.getAttribute('href');
+    expect(target).toMatch(/^#.+/);
+    await expect(page.locator(`main${target}`)).toHaveCount(1);
+  });
+
+  test('has no horizontal scroll and the header does not cover the h1', async ({ page }) => {
+    await page.goto(missingPath);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const header = await headerOf(page).boundingBox();
+    const h1 = await page.locator('h1').boundingBox();
+    if (!header || !h1) throw new Error('Falta la cabecera o el h1 de la 404');
+    expect(h1.y).toBeGreaterThanOrEqual(header.y + header.height);
+  });
+
+  test('loads the global styles like the home page (ink background)', async ({ page }) => {
+    await page.goto(missingPath);
+    const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(background).toBe('rgb(16, 12, 13)');
+  });
+
+  test('makes no request to other domains and none fails', async ({ page, baseURL }) => {
+    const origin = new URL(baseURL ?? '').origin;
+    const foreign: string[] = [];
+    const failed: string[] = [];
+    page.on('request', (request) => {
+      if (!request.url().startsWith('data:') && new URL(request.url()).origin !== origin)
+        foreign.push(request.url());
+    });
+    page.on('response', (response) => {
+      // El documento es un 404 esperado; todo lo demás (CSS, tipografías) tiene que cargar.
+      if (response.request().resourceType() !== 'document' && response.status() >= 400)
+        failed.push(response.url());
+    });
+    await page.goto(missingPath);
+    await expect(page.locator('h1')).toHaveText(ui.notFound.heading);
+    await page.waitForLoadState('networkidle');
+    expect(foreign).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+});
+
+// Estilos de la cabecera y el pie que tienen que ser los mismos en cualquier página del sitio.
+const chromeStylesOf = (page: Page) =>
+  page.evaluate(() => {
+    // Con `fixed`, además del estilo, la posición y el tamaño (no dependen del contenido); el
+    // resto, solo el tamaño o nada, porque su posición vertical depende de lo largo de la página.
+    const pick = (
+      element: Element | null,
+      names: string[],
+      box: 'fixed' | 'size' | 'none',
+    ): Record<string, string | number> | null => {
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        ...Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)])),
+        ...(box === 'none'
+          ? {}
+          : { width: Math.round(rect.width), height: Math.round(rect.height) }),
+        ...(box === 'fixed' ? { top: Math.round(rect.top), left: Math.round(rect.left) } : {}),
+      };
+    };
+    const header = document.querySelector('header');
+    const footer = document.querySelector('footer');
+    return {
+      header: pick(
+        header,
+        [
+          'position',
+          'display',
+          'grid-template-columns',
+          'background-image',
+          'background-color',
+          'padding-left',
+          'z-index',
+        ],
+        'fixed',
+      ),
+      headerBrand: pick(
+        header?.querySelector('a[href="/"]') ?? null,
+        ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'text-transform'],
+        'fixed',
+      ),
+      // «Inicio» es la entrada actual en / y no en la 404: solo lo que no depende de eso.
+      navLink: pick(
+        header?.querySelector('nav a') ?? null,
+        ['font-family', 'font-size', 'min-height'],
+        'fixed',
+      ),
+      footer: pick(
+        footer,
+        ['background-color', 'border-top-width', 'border-top-color', 'padding-top', 'padding-left'],
+        'size',
+      ),
+      legalLink: pick(
+        footer?.querySelector('a:not([href])') ?? null,
+        ['color', 'font-size', 'font-family'],
+        'size',
+      ),
+      body: pick(document.body, ['background-color', 'color', 'font-family'], 'none'),
+    };
+  });
+
+test.describe('404 page compared with the rest of the site', () => {
+  test('is the same page for every missing URL: same title, description, canonical and h1', async ({
+    page,
+  }) => {
+    for (const url of missingPaths) {
+      const response = await page.goto(url);
+      expect(response?.status(), url).toBe(404);
+      await expect(page, url).toHaveTitle(ui.notFound.title);
+      await expect(page.locator('meta[name="description"]'), url).toHaveAttribute(
+        'content',
+        ui.notFound.description,
+      );
+      const canonical = page.locator('link[rel="canonical"]');
+      await expect(canonical, url).toHaveCount(1);
+      // El mismo canonical siempre: ni la ruta pedida, ni sus parámetros, ni la portada.
+      expect(await canonical.getAttribute('href'), url).toBe(notFoundCanonical);
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 }), url).toHaveText(
+        ui.notFound.heading,
+      );
+    }
+  });
+
+  test('carries the same header and footer styles as the home page', async ({ page }) => {
+    // Una 404 con otro layout, o sin la hoja de estilos de los componentes, tendría la cabecera y
+    // el pie con otro aspecto aunque sus textos coincidieran.
+    await page.goto('/');
+    const home = await chromeStylesOf(page);
+    expect(home.header).not.toBeNull();
+    expect(home.footer).not.toBeNull();
+    await page.goto(missingPath);
+    await expect(page.locator('h1')).toHaveText(ui.notFound.heading);
+    const notFound = await chromeStylesOf(page);
+    expect(notFound).toEqual(home);
+    expect(notFound.header?.position).toBe('fixed');
+  });
+
+  test('lays out header, content and footer without overlapping', async ({ page }) => {
+    await page.goto(missingPath);
+    const header = await headerOf(page).boundingBox();
+    const link = await page
+      .getByRole('main')
+      .getByRole('link', { name: ui.notFound.homeLink, exact: true })
+      .boundingBox();
+    const footer = await footerOf(page).boundingBox();
+    if (!header || !link || !footer) throw new Error('Falta la cabecera, el enlace o el pie');
+    // El enlace a la portada queda entre la cabecera y el pie, sin que ninguno lo tape.
+    expect(link.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(footer.y).toBeGreaterThanOrEqual(link.y + link.height);
+  });
+
+  test('reaches the home link with the Tab key right after the header and opens / with Enter', async ({
+    page,
+  }) => {
+    // Con el teclado de verdad: enlace de salto, marca, «Inicio» y, al cuarto Tab, el enlace.
+    await page.goto(missingPath);
+    const link = page
+      .getByRole('main')
+      .getByRole('link', { name: ui.notFound.homeLink, exact: true });
+    await expect(link).toHaveCount(1);
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveTitle(ui.home.title);
+    expect(new URL(page.url()).pathname).toBe('/');
+  });
+
+  test('the skip link moves the keyboard to the 404 content', async ({ page }) => {
+    await page.goto(missingPath);
+    const mainId = await page.locator('main').getAttribute('id');
+    expect(mainId).toMatch(/^[A-Za-z][\w-]*$/);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: ui.skipLink, exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator(`#${mainId}`)).toBeInViewport();
+    // Seguimos en la 404: el salto no recarga ni lleva a otra página.
+    await expect(page.locator('h1')).toHaveText(ui.notFound.heading);
+    expect(new URL(page.url()).hash).toBe(`#${mainId}`);
+  });
+});
+
+test.describe('served HTML of the 404 page (no JavaScript involved)', () => {
+  test('contains status 404, lang, title, description, canonical and the texts', async ({
+    request,
+  }) => {
+    const response = await request.get(missingPath);
+    expect(response.status()).toBe(404);
+    const html = await response.text();
+    expect(html).toMatch(/<html[^>]*\blang="es"/);
+    expect(titlesOf(html).map(decodeEntities)).toEqual([ui.notFound.title]);
+    expect(metaContentOf(html, 'description').map(decodeEntities)).toEqual([
+      ui.notFound.description,
+    ]);
+    expect(canonicalsOf(html)).toEqual([notFoundCanonical]);
+    const main = blockOf(html, 'main');
+    expect(main).toHaveLength(1);
+    expect(decodeEntities(main[0])).toContain(ui.notFound.heading);
+    expect(decodeEntities(main[0])).toContain(ui.notFound.text);
+    expect(decodeEntities(main[0])).toContain(ui.notFound.homeLink);
+    const anchors = anchorsOf(main[0]);
+    expect(anchors.map((a) => a.text)).toEqual([ui.notFound.homeLink]);
+    expect(attrOf(anchors[0].tag, 'href')).toBe('/');
+  });
+
+  test('contains the header before main and the footer after it', async ({ request }) => {
+    const html = await (await request.get(missingPath)).text();
+    const header = html.indexOf('<header');
+    const main = html.indexOf('<main');
+    const footer = html.indexOf('<footer');
+    expect(header).toBeGreaterThan(-1);
+    expect(main).toBeGreaterThan(header);
+    expect(footer).toBeGreaterThan(main);
+    expect(html.match(/<header\b/g)).toHaveLength(1);
+    expect(html.match(/<footer\b/g)).toHaveLength(1);
+  });
+
+  test('does not repeat the home texts', async ({ request }) => {
+    const html = decodeEntities(await (await request.get(missingPath)).text());
+    expect(html).toContain(ui.notFound.heading);
+    expect(html).not.toContain(ui.home.text);
+    expect(html).not.toContain(ui.home.title);
+  });
+});
+
+test.describe('404 page without JavaScript', () => {
+  test('shows the same texts, link and structure as with JavaScript', async ({ browser }) => {
+    const { use } = test.info().project;
+    test.skip(use.javaScriptEnabled === false, 'la comparación la hacen los proyectos con JS');
+    const baseURL = use.baseURL ?? '';
+    const viewport = use.viewport ?? null;
+    const withJsContext = await browser.newContext({ viewport, javaScriptEnabled: true });
+    const noJsContext = await browser.newContext({ viewport, javaScriptEnabled: false });
+    try {
+      const withJsPage = await withJsContext.newPage();
+      const noJsPage = await noJsContext.newPage();
+      for (const target of [withJsPage, noJsPage]) {
+        const response = await target.goto(new URL(missingPath, baseURL).href);
+        expect(response?.status()).toBe(404);
+      }
+      await expect(noJsPage.locator('h1')).toHaveText(ui.notFound.heading);
+      await expect(
+        noJsPage.getByRole('main').getByRole('link', { name: ui.notFound.homeLink }),
+      ).toHaveAttribute('href', '/');
+      const snapshot = async (target: Page) => ({
+        title: await target.title(),
+        body: await target.locator('body').ariaSnapshot(),
+      });
+      expect(await snapshot(noJsPage)).toEqual(await snapshot(withJsPage));
+      await noJsPage.getByRole('main').getByRole('link', { name: ui.notFound.homeLink }).click();
+      expect(new URL(noJsPage.url()).pathname).toBe('/');
+      await expect(noJsPage.locator('h1')).toHaveText(ui.home.heading);
+    } finally {
+      await withJsContext.close();
+      await noJsContext.close();
+    }
+  });
+});

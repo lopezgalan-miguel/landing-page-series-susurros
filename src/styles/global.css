@@ -93,6 +93,7 @@
   body {
     font: 1rem/1.6 var(--font-sans);
     color: var(--color-paper);
+    background-color: var(--color-ink);
   }
 
   ::selection {

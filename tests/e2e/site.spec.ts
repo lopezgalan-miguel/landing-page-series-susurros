@@ -45,6 +45,8 @@ const expectCanonicalsOn = (result: BuildResult, expectedSite: string) => {
   expect(result.status, result.output).toBe(0);
   const pages = result.pages.map((file) => path.relative(result.outDir, file)).sort();
   expect(pages).toContain('index.html');
+  // La 404 (T8) es una página más: su canonical también sigue a `site`.
+  expect(pages).toContain('404.html');
 
   for (const file of result.pages) {
     const html = readFileSync(file, 'utf8');
@@ -198,7 +200,12 @@ const components = [
 ];
 
 // Las plantillas no escriben ningún texto: todos salen de src/content/ui.json.
-const templates = ['src/layouts/Base.astro', 'src/pages/index.astro', ...components];
+const templates = [
+  'src/layouts/Base.astro',
+  'src/pages/index.astro',
+  'src/pages/404.astro',
+  ...components,
+];
 
 // Quita el frontmatter, los comentarios y las expresiones {…} y deja el marcado.
 const markupOf = (source: string) =>
@@ -316,6 +323,79 @@ const anchorsOf = (html: string) =>
       .replace(/\s+/g, ' ')
       .trim(),
   }));
+
+// Página 404 (T8): sus textos salen de ui.json (notFound) y su canonical, de `site`. Se compila
+// una copia con todos los textos cambiados y otro dominio: una 404 con los textos copiados a mano,
+// o con el canonical de la portada, se nota aquí aunque coincida con el ui.json actual.
+test.describe('404 page built from ui.json', () => {
+  test('every text of the built 404 page comes from ui.json and its canonical from site', () => {
+    const dir = copyProject();
+    try {
+      const original = readUi(dir);
+      const ui = markedUi(original, {
+        'notFound.title': 'Título 404 de prueba & «comillas» <b>',
+        'notFound.description': 'Descripción 404 con "comillas dobles", \'simples\' & <etiqueta>.',
+        'notFound.heading': 'Titular 404 de prueba <em>sin cursiva</em>',
+        'notFound.text': 'Texto 404 de prueba con <script>y etiquetas</script> & ampersand.',
+        'notFound.homeLink': 'Enlace 404 de prueba & «portada»',
+      });
+      writeUiInCopy(dir, ui);
+      replaceSiteInCopy(dir, 'https://lectores.test');
+
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+      const file = path.join(result.outDir, '404.html');
+      expect(result.pages).toContain(file);
+      const html = readFileSync(file, 'utf8');
+
+      // Metadatos propios de la 404, no los de la portada; canonical absoluto en el nuevo dominio.
+      expect(titlesOf(html).map((title) => decodeEntities(title.trim()))).toEqual([
+        ui.notFound.title,
+      ]);
+      expect(metaContentOf(html, 'description').map(decodeEntities)).toEqual([
+        ui.notFound.description,
+      ]);
+      expect(canonicalsOf(html)).toEqual(['https://lectores.test/404/']);
+      expect(html).not.toContain(domain);
+
+      // Titular, texto y enlace dentro de main; el enlace es el único de main y lleva a /.
+      const mains = blocksOf(html, 'main');
+      expect(mains).toHaveLength(1);
+      const mainTexts = textNodesOf(mains[0]);
+      for (const expected of [ui.notFound.heading, ui.notFound.text, ui.notFound.homeLink]) {
+        expect(mainTexts, expected).toContain(expected);
+      }
+      const h1 = mains[0].match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi) ?? [];
+      expect(h1).toHaveLength(1);
+      expect(textNodesOf(h1[0] ?? '')).toEqual([ui.notFound.heading]);
+      const links = anchorsOf(mains[0]);
+      expect(links.map(({ text }) => text)).toEqual([ui.notFound.homeLink]);
+      expect(attrOf(links[0].tag, 'href')).toBe('/');
+
+      // Los caracteres especiales llegan escapados, no como etiquetas.
+      expect(html).not.toMatch(/<em>sin cursiva<\/em>/);
+      expect(html).not.toMatch(/<script>y etiquetas<\/script>/);
+      expect(html).not.toContain('«comillas» <b>');
+
+      // Ningún texto de la página, ni ningún atributo legible, está escrito fuera de ui.json; y
+      // la 404 no repite los textos de la portada.
+      const allowed = new Set(stringsOf(ui));
+      const texts = textNodesOf(html);
+      expect(texts.filter((text) => !allowed.has(text))).toEqual([]);
+      expect(readableAttributesOf(html).filter((text) => !allowed.has(text))).toEqual([]);
+      for (const homeText of stringsOf(ui.home)) {
+        expect(texts, homeText).not.toContain(homeText);
+      }
+      // Y no queda ninguno de los textos originales.
+      const decoded = decodeEntities(html);
+      for (const old of stringsOf(original).filter((value) => /\p{L}{3}/u.test(value))) {
+        expect(decoded, old).not.toContain(old);
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
+});
 
 test.describe('Brand, Header and Footer components', () => {
   test('exist in src/components with their English names', () => {
