@@ -92,7 +92,7 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 | `hero` | Imagen, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
 | `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `phrase` y `bio` opcionales hasta la fase 0 (se omiten si faltan) |
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
-| `owner` | Datos del titular de la web para el aviso legal | Opcional hasta el PR-05 (se omite si falta); obligatorio desde entonces |
+| `owner` | Datos del titular de la web para el aviso legal | Opcional hasta el PR-05 (se omite si falta); obligatorio desde entonces. Su estructura la fija el PR-05: hasta entonces el esquema no admite ningún valor, solo que la clave falte |
 | `seo` | Título, descripción e imagen de Open Graph de la portada | Opcional hasta el PR-06; si está, mismos límites que en `books` |
 
 Subcampos de `series`, en inglés:
