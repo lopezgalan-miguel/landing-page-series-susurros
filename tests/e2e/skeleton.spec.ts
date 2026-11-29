@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import {
   attrOf,
   canonicalsOf,
@@ -2194,5 +2195,172 @@ test.describe('favicon', () => {
     }
     await page.waitForLoadState('networkidle');
     expect(errors).toEqual([]);
+  });
+});
+
+// Accesibilidad (docs/architecture/web.md): axe sin violaciones serias en cada página. axe corre
+// en el navegador sobre el DOM pintado: tiene en cuenta lo que se ve (el cuadro «ML» con
+// aria-hidden se ve), los estilos calculados y el estado de la cabecera, cosa que la unitaria no
+// puede comprobar. Corre en los cuatro proyectos: 390 y 1440 px, con y sin JavaScript.
+const seriousImpacts = new Set(['serious', 'critical']);
+
+type AxeResults = Awaited<ReturnType<AxeBuilder['analyze']>>;
+
+// Palabras normalizadas como en axe (curateTokens): NFKD, minúsculas, sin paréntesis, sin
+// signos de puntuación ni símbolos. «Mic Llorente, inicio» da [mic, llorente, inicio].
+const axeTokensOf = (text: string): string[] =>
+  text
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\([^()]*\)/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+const violationsOf = (results: AxeResults, impacts?: Set<string>) =>
+  results.violations
+    .filter(({ impact }) => !impacts || impacts.has(impact ?? ''))
+    .flatMap(({ id, impact, nodes }) =>
+      nodes.map((node) => ({
+        id,
+        impact,
+        target: node.target.join(' '),
+        summary: node.failureSummary?.replace(/\s+/g, ' ').trim(),
+      })),
+    );
+
+const axeOf = async (page: Page) => {
+  // Las tipografías propias cambian medidas y contraste: se espera a que carguen.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return new AxeBuilder({ page }).analyze();
+};
+
+// axe es asíncrono y, con javaScriptEnabled: false, Playwright no puede esperarlo. En los
+// proyectos sin JavaScript se abre la página en un contexto aparte, con el mismo ancho, en el que
+// no corre ningún script de la web: se quitan del HTML servido y se cortan las peticiones de
+// scripts. Solo corre axe, sobre el mismo DOM que ve quien navega sin JavaScript.
+const withAxePage = async <T>(
+  page: Page,
+  browser: Browser,
+  path: string,
+  run: (target: Page, status: number | undefined) => Promise<T>,
+): Promise<T> => {
+  if (isJsProject()) {
+    const response = await page.goto(path);
+    return run(page, response?.status());
+  }
+  const context = await browser.newContext({
+    viewport: test.info().project.use.viewport ?? null,
+    baseURL: test.info().project.use.baseURL,
+    javaScriptEnabled: true,
+  });
+  try {
+    await context.route('**/*', async (route) => {
+      const request = route.request();
+      if (request.resourceType() === 'script') return route.abort();
+      if (request.resourceType() !== 'document') return route.continue();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/<script\b[\s\S]*?<\/script>/gi, '');
+      return route.fulfill({ response, body });
+    });
+    const target = await context.newPage();
+    const response = await target.goto(path);
+    // Ningún script de la web ha llegado a ejecutarse.
+    expect(await target.locator('script').count()).toBe(0);
+    return await run(target, response?.status());
+  } finally {
+    await context.close();
+  }
+};
+
+const axePages = [
+  { name: 'home page (/)', path: '/', status: 200 },
+  { name: '404 page', path: missingPath, status: 404 },
+];
+
+test.describe('accessibility (axe)', () => {
+  for (const { name, path, status } of axePages) {
+    test(`${name} has no serious or critical axe violations`, async ({ page, browser }) => {
+      await withAxePage(page, browser, path, async (target, served) => {
+        expect(served).toBe(status);
+        const results = await axeOf(target);
+        expect(violationsOf(results, seriousImpacts)).toEqual([]);
+      });
+    });
+
+    test(`${name}: the header and footer brand links pass label-content-name-mismatch`, async ({
+      page,
+      browser,
+    }) => {
+      await withAxePage(page, browser, path, async (target) => {
+        // Las dos marcas están en la página: si faltaran, la regla no tendría nada que comprobar.
+        await expect(headerOf(target).locator('a[href="/"]').first()).toBeVisible();
+        await expect(footerOf(target).locator('a[href="/"]').first()).toBeVisible();
+        const results = await axeOf(target);
+        // Ninguna violación de la regla, sea cual sea su impacto.
+        expect(
+          violationsOf(results).filter(({ id }) => id === 'label-content-name-mismatch'),
+        ).toEqual([]);
+        // Y la regla se ejecutó de verdad (pasa o no aplica), no se quedó fuera del análisis.
+        const ran = [...results.passes, ...results.inapplicable, ...results.incomplete].map(
+          ({ id }) => id,
+        );
+        expect(ran).toContain('label-content-name-mismatch');
+        expect(
+          results.incomplete
+            .filter(({ id }) => id === 'label-content-name-mismatch')
+            .flatMap(({ nodes }) => nodes.map((node) => node.target.join(' '))),
+        ).toEqual([]);
+      });
+    });
+
+    test(`${name}: the brand accessible name starts with its visible text in header and footer`, async ({
+      page,
+    }) => {
+      await page.goto(path);
+      const brands = [headerOf(page), footerOf(page)].map((region) =>
+        region.locator('a[href="/"]').first(),
+      );
+      const expected = axeTokensOf(`${ui.brand.initials} ${ui.brand.name}`);
+      for (const brand of brands) {
+        await expect(brand).toBeVisible();
+        // innerText: lo que se pinta (con text-transform y también lo que lleva aria-hidden). Los
+        // hijos del inline-flex salen en líneas distintas, así que aquí no se nota si falta el
+        // espacio en el HTML.
+        expect(axeTokensOf(await brand.innerText())).toEqual(expected);
+        // textContent: los nodos de texto unidos tal cual, como los une axe. Sin un espacio en el
+        // HTML entre el cuadro y el nombre sale «mlmic llorente».
+        expect(axeTokensOf((await brand.textContent()) ?? '')).toEqual(expected);
+        const snapshot = await brand.ariaSnapshot();
+        const accessibleName = axeTokensOf(snapshot.match(/link "((?:[^"\\]|\\.)*)"/)?.[1] ?? '');
+        expect(accessibleName, snapshot).toEqual(axeTokensOf(ui.brand.label));
+        // Empieza por el texto visible (WCAG 2.5.3, técnica G208) y conserva el destino del
+        // mockup, en castellano.
+        expect(accessibleName.slice(0, expected.length), snapshot).toEqual(expected);
+        expect(accessibleName.slice(expected.length), snapshot).toContain('inicio');
+      }
+    });
+  }
+
+  test('home page (/) with the header scrolled (opaque) has no serious or critical axe violations', async ({
+    page,
+  }) => {
+    test.skip(!isJsProject(), 'el fondo opaco al bajar necesita JavaScript');
+    await page.goto('/');
+    await makeScrollable(page);
+    await scrollToY(page, 600);
+    await expect.poll(() => headerStateOf(page)).toBe('opaque');
+    // Se espera a que acaben las transiciones (fondo y sombra) antes de medir el contraste, sin
+    // depender de una pausa fija.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map((animation) => animation.finished),
+      ).then(() => undefined),
+    );
+    const results = await axeOf(page);
+    expect(violationsOf(results, seriousImpacts)).toEqual([]);
   });
 });

@@ -49,7 +49,7 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | --- | --- | --- |
 | `Base` | Título, descripción, imagen y datos estructurados de la página | `html` con `lang="es"`, `Seo`, `Header`, el contenido y `Footer` |
 | `Seo` | Lo mismo que `Base` | `title`, descripción, `canonical`, Open Graph y JSON-LD |
-| `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json` |
+| `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
 | `Footer` | Nada | `Brand` y enlaces legales |
 | `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular y texto; las acciones van en un slot | Imagen y texto en la composición de su variante |

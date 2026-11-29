@@ -176,11 +176,14 @@ describe('ui.json file', () => {
   });
 
   it('has the Spanish brand texts from the mockup', () => {
-    expect(readRaw().brand).toEqual({
-      name: 'Mic Llorente',
-      initials: 'ML',
-      label: 'Mic Llorente, inicio',
-    });
+    const brand = readRaw().brand;
+    expect(Object.keys(brand).sort()).toEqual(['initials', 'label', 'name']);
+    expect(brand.name).toBe('Mic Llorente');
+    expect(brand.initials).toBe('ML');
+    // El «Mic Llorente, inicio» del mockup no contiene el texto visible («ML Mic Llorente») y
+    // axe lo marca (WCAG 2.5.3). Su redacción la comprueba brand-accessible-name.test.ts.
+    expect(typeof brand.label).toBe('string');
+    expect(brand.label).toContain('Mic Llorente');
   });
 
   it('has the skip link and main navigation label in Spanish', () => {
@@ -374,7 +377,9 @@ describe('ui (typed access)', () => {
   it('gives access to the brand, skip link and navigation texts', () => {
     expect(ui.brand.name).toBe('Mic Llorente');
     expect(ui.brand.initials).toBe('ML');
-    expect(ui.brand.label).toBe('Mic Llorente, inicio');
+    // La etiqueta del enlace de la marca tiene que contener el texto visible («ML Mic Llorente»,
+    // WCAG 2.5.3): no se fija aquí su redacción, la comprueba brand-accessible-name.test.ts.
+    expect(ui.brand.label).toContain(ui.brand.name);
     expect(ui.skipLink).toBe('Saltar al contenido');
     expect(ui.nav.label).toBe('Navegación principal');
     expect(ui.nav.items).toEqual([{ label: 'Inicio', href: '/' }]);

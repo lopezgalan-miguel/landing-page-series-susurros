@@ -59,7 +59,7 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 
 | Clave | Contenido | Desde |
 | --- | --- | --- |
-| `brand` | Iniciales del cuadro («ML») y nombre del autor («Mic Llorente») | PR-01 |
+| `brand` | Iniciales del cuadro («ML»), nombre del autor («Mic Llorente») y nombre accesible del enlace (`label`: «ML Mic Llorente, inicio»). `label` empieza por el texto visible, las iniciales y el nombre, y sigue con el destino, «inicio» (WCAG 2.5.3, «Label in Name») | PR-01 |
 | `nav` | Etiqueta accesible de la navegación y lista de entradas con texto y ruta; solo «Inicio» (`/`) en el PR-01 | PR-01; cada PR añade su entrada |
 | `footer` | Enlaces legales con su texto («Aviso legal» y «Privacidad»); la ruta se añade en el PR-05 | PR-01 |
 | `home` | Título, descripción y textos de la portada provisional | PR-01; la sustituye la colección `series` en el PR-04 |
