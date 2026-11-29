@@ -1,0 +1,29 @@
+# Libro 1 de la serie. Textos e imágenes del mockup; páginas, fecha, ISBN y seo llegan en la fase 0.
+title: Susurros de terror
+number: 1
+summary: Una cena, un trayecto en tren, un café. Diez relatos en los que basta una decisión equivocada para que lo cotidiano empiece a dar miedo.
+cover:
+  image: ../../assets/books/susurros-de-terror-cover.webp
+  alt: Portada de Susurros de terror
+premise:
+  image: ../../assets/books/susurros-de-terror-premise.webp
+  alt: Susurros de terror. Diez susurros, diez historias. Un portátil encendido sobre una mesa, de noche, entre las ruinas de un pueblo.
+  eyebrow: Libro 1 · Diez relatos
+  heading: El teclado comenzó a escribir solo.
+  text: En la noche de Samhain, quise escribir mi despedida, pero los muertos prefirieron que contara sus historias.
+  quote: 'Primero leí: «Susurros de terror». Luego llegaron sus voces.'
+closing:
+  image: ../../assets/books/susurros-de-terror-closing.webp
+  alt: Fotografías, cartas y recortes de prensa unidos con hilo rojo sobre una mesa, junto a un lirio azul.
+  heading: Ningún susurro es aleatorio. Todos se comunican.
+  text: Nombres, noticias, indicios… Los muertos no suelen hablar solos. Algunas historias merecen una segunda lectura.
+details:
+  genre: Relatos de terror
+  stories: 10
+  language: es
+editions:
+  - format: kindle
+    asin: B0FVQFTXS6
+    url: https://www.amazon.es/dp/B0FVQFTXS6
+excerpt: https://micllorente.com/books/susurros-de-terror#fragment
+faq: []
