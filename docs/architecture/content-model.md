@@ -56,8 +56,8 @@ Subcampos, en inglés:
 | `cover` | Imagen de la cubierta y su texto alternativo | Obligatorio |
 | `premise` | Imagen, texto alternativo, antetítulo, titular, texto y cita | Obligatorio |
 | `closing` | Imagen, texto alternativo, titular y texto | Obligatorio |
-| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves). Relatos y páginas, enteros positivos; la fecha, una fecha |
-| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite si falta) |
+| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor). Relatos y páginas, enteros positivos; la fecha, una fecha |
+| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite o se deja sin valor) |
 | `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
 | `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
@@ -87,9 +87,9 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
-| `name` | Nombre de la serie | Obligatorio |
+| `name` | Nombre de la serie | Opcional hasta la fase 0 (se omite o se deja sin valor): el mockup no contiene ningún nombre de serie (su `<title>` es «El miedo tiene voz · Mic Llorente») y no se inventa; si está, no vacío |
 | `description` | Frase fija que define la serie | Opcional hasta la fase 0 (se omite si falta); si está, no vacía, y se usa sin variaciones en toda la web |
-| `hero` | Imagen, antetítulo, lema y texto de la portada | Obligatorio |
+| `hero` | Imagen, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
 | `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `phrase` y `bio` opcionales hasta la fase 0 (se omiten si faltan) |
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
 | `owner` | Datos del titular de la web para el aviso legal | Opcional hasta el PR-05 (se omite si falta); obligatorio desde entonces |
@@ -97,7 +97,7 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 
 Subcampos de `series`, en inglés:
 
-- `hero`: `image`, `alt`, `eyebrow`, `tagline` (lema), `text`.
+- `hero`: `image`, `alt` (puede ser `""`, imagen decorativa), `eyebrow`, `tagline` (lema), `text`.
 - `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`).
 - `owner` y `seo`: como en la tabla.
 
@@ -123,9 +123,9 @@ Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las e
 
 ## Datos que faltan hasta la fase 0
 
-Un dato que falta se **omite**: la clave no aparece en el archivo. No se escribe una cadena vacía ni una clave YAML sin valor (`null`), que el esquema rechaza. «Dejarlo vacío» en la especificación significa esto: el campo es opcional, la entrada compila y no se inventa su texto.
+Un dato que falta se **omite** (la clave no aparece en el archivo) o se deja **sin valor** (clave YAML con `null`): en los campos opcionales de esta sección valen las dos formas, la entrada compila y no se inventa su texto. «Dejarlo vacío» en la especificación significa esto. Es el caso de `details.pages`, `details.publicationDate` e `isbn`, que el esquema declara como opcionales y admiten `null`. No se escribe una cadena vacía. Los textos obligatorios (por ejemplo `title`) sí rechazan `null`, la cadena vacía y los espacios.
 
-- `series.description` (frase fija de la serie), `author.phrase` y `author.bio` (frase fija y biografía), y `owner` (obligatorio desde el PR-05).
+- `series.name` (el mockup no tiene nombre de serie), `series.description` (frase fija de la serie), `author.phrase` y `author.bio` (frase fija y biografía), y `owner` (obligatorio desde el PR-05).
 - `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
 - `details.pages`, `details.publicationDate` y el `isbn` de cada edición.
 
