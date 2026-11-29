@@ -1,7 +1,32 @@
 import { type CollectionEntry, getCollection } from 'astro:content';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { getStoriesByBook, sortStoriesOfBook } from '../../src/lib/stories';
 import { expectedStories, LAMENTOS, SUSURROS } from './support/stories';
+
+// getCollection('stories') lee .astro/data-store.json, que solo crea `astro dev` y no existe en una
+// copia limpia (CI). Para que la prueba no dependa de él, se sustituye astro:content por las
+// entradas reales leídas de disco, en un orden que no es el de `order`. Si el contenido llegara
+// sin entradas, las pruebas fallan (hay una comprobación de recuento) en vez de pasar en vacío.
+vi.mock('astro:content', async () => {
+  const { readStory, storyIds } = await import('./support/stories');
+  // Orden alfabético por id: distinto del orden de lectura de cada libro.
+  const entries = storyIds
+    .toSorted()
+    .map((id) => ({ id, collection: 'stories', data: readStory(id) }))
+    .map((e) => ({
+      ...e,
+      data: { ...e.data, book: { collection: 'books', id: e.data.book } },
+    }));
+  // Como getCollection de Astro: solo la colección pedida (las demás aquí no tienen entradas) y, si
+  // se pasa, aplica el filtro. Así una función que lea otra colección o ignore el nombre falla, y
+  // una que filtre con el segundo argumento de getCollection funciona igual que en Astro.
+  return {
+    getCollection: vi.fn(
+      async (name: string, filter?: (item: (typeof entries)[number]) => unknown) =>
+        name === 'stories' ? entries.filter((item) => (filter ? filter(item) : true)) : [],
+    ),
+  };
+});
 
 // Relatos de un libro ya ordenados (frontend.md, lib/stories.ts): la parte pura filtra por libro y
 // ordena por `order` sin mutar la lista; getStoriesByBook la aplica a la colección `stories`.
@@ -115,6 +140,12 @@ describe('getStoriesByBook (real content)', () => {
   const expectedIds = (book: string) =>
     expectedStories.filter((story) => story.book === book).map((story) => story.id);
 
+  it('starts from a collection with the 17 real stories, so no test below passes on an empty one', async () => {
+    const collection = await getCollection('stories');
+    expect(collection).toHaveLength(17);
+    expect(ids(collection)).not.toEqual(expectedStories.map((story) => story.id));
+  });
+
   it('gives the 10 stories of susurros-de-terror from "La foto" to "La compañera de piso"', async () => {
     const stories = await getStoriesByBook(SUSURROS);
     expect(ids(stories)).toEqual(expectedIds(SUSURROS));
@@ -150,9 +181,19 @@ describe('getStoriesByBook (real content)', () => {
       for (const story of stories) {
         expect(story.collection).toBe('stories');
         expect(story.data.book).toEqual({ collection: 'books', id: book });
-        expect(story).toEqual(collection.find(({ id }) => id === story.id));
+        // La misma entrada que da la colección, no una copia ni una reconstruida desde disco.
+        expect(story).toBe(collection.find((item: { id: string }) => item.id === story.id));
       }
     }
+  });
+
+  it('reads the stories collection with getCollection, and no other collection', async () => {
+    const mocked = vi.mocked(getCollection);
+    mocked.mockClear();
+    await getStoriesByBook(SUSURROS);
+    await getStoriesByBook(LAMENTOS);
+    expect(mocked).toHaveBeenCalled();
+    for (const [name] of mocked.mock.calls) expect(name).toBe('stories');
   });
 
   it('splits the 17 stories between the two books, with none left out or repeated', async () => {
