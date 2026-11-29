@@ -1,0 +1,2 @@
+/* Hoja de estilos global: Tailwind CSS (ADR-016). El tema, las @font-face y la base se añaden en T5. */
+@import 'tailwindcss';
