@@ -17,11 +17,19 @@ Implementa el PR-01 de `docs/plan.md`.
 | La CI | recibe un PR | ejecuta lint, tipos, unidad, build y e2e, y falla si alguno falla |
 | `mockups/` | se intenta añadir a git | está ignorado |
 
+## Decisiones
+
+- Nombres internos en inglés y textos y URL en castellano (ADR-015); estilos con Tailwind CSS y los tokens del mockup como tema (ADR-016).
+- La navegación solo muestra «Inicio» (`/`). Cada PR añade su entrada al crear su página.
+- Los textos de interfaz están en `src/content/ui.json`, con claves en inglés, valores en castellano y esquema (ADR-017).
+- El pie lleva la marca y los enlaces «Aviso legal» y «Privacidad», con texto y sin destino (`<a>` sin `href`) hasta el PR-05.
+- `site` vale `https://example.com` hasta el PR-09. El dominio solo aparece ahí y el `canonical` se deriva de ese valor.
+
 ## Fuera de este PR
 
-Colecciones de contenido, páginas reales, sitemap, `robots.txt`, JSON-LD y Open Graph. La portada es provisional y solo sirve para probar el layout.
+Las colecciones de contenido `books`, `stories` y `series`, las páginas reales, el sitemap, `robots.txt`, el JSON-LD y Open Graph. La portada es provisional y solo sirve para probar el layout.
 
 ## Pruebas
 
-- e2e: `tests/e2e/esqueleto.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
+- e2e: `tests/e2e/skeleton.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
 - Unidad: construcción de URL absolutas a partir de `site`.

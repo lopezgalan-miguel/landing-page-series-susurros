@@ -17,4 +17,4 @@ Solo se publican reseñas reales, con permiso de quien las escribió o tomadas d
 ## Pruebas
 
 - Unidad: esquema de reseñas.
-- e2e: ampliación de `tests/e2e/libro.spec.ts`.
+- e2e: ampliación de `tests/e2e/book.spec.ts`.

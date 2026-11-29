@@ -75,7 +75,7 @@ No se marca nada que no esté visible. Las valoraciones con estrellas solo se ma
 | Qué se mide | Con qué |
 | --- | --- |
 | Ventas, páginas leídas y regalías que vienen de la web | Amazon Attribution: una etiqueta por libro y por posición del botón |
-| Visitas, procedencia y clics | Analítica sin cookies: eventos `clic_amazon` (libro, formato, posición) y `clic_fragmento` |
+| Visitas, procedencia y clics | Analítica sin cookies: eventos `amazon_click` (libro, formato, posición) y `excerpt_click` |
 | Búsquedas y posiciones | Google Search Console y Bing Webmaster Tools |
 | Visitas desde asistentes de IA | La analítica, por procedencia |
 | Cómo describen la serie los asistentes | Auditoría mensual de preguntas, fuera del código |
@@ -111,3 +111,5 @@ Servidor: HTTPS forzado, un único host, caché larga para los archivos con huel
 | Sitio compilado | Requisitos de SEO técnico sobre `dist/` | `tests/e2e/seo.spec.ts` |
 | Accesibilidad | axe sin violaciones serias en cada página | Dentro de los e2e |
 | Rendimiento | Presupuestos de esta página | Lighthouse CI |
+
+Los archivos de prueba y los títulos de `describe` e `it` van en inglés (ADR-015): `skeleton.spec.ts`, `book.spec.ts`, `series.spec.ts`, `author.spec.ts`, `legal.spec.ts`, `seo.spec.ts`, `analytics.spec.ts`, `keyboard.spec.ts` y `story.spec.ts`. Las URL que visitan las pruebas son las públicas, en castellano.

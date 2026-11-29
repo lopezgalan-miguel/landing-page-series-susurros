@@ -17,4 +17,4 @@ Implementa el PR-04 de `docs/plan.md`.
 
 ## Pruebas
 
-- e2e: `tests/e2e/serie.spec.ts` y `tests/e2e/autor.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
+- e2e: `tests/e2e/series.spec.ts` y `tests/e2e/author.spec.ts`, a 390 y 1440 px, con y sin JavaScript.

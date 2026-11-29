@@ -14,13 +14,15 @@ Cada decisión tiene un estado: **Aceptada** o **Pendiente**. Una pendiente llev
 
 **Aceptada.** La landing va en su propio dominio, el gratuito de Hostinger. El dominio solo aparece en `site` de `astro.config`; canonical, sitemap, Open Graph y JSON-LD se derivan de ahí. Si cambia, se actualiza ese valor y las URL antiguas se redirigen con 301 durante al menos un año. micllorente.com cambiará de dominio más adelante y queda fuera de este proyecto.
 
+Hasta el PR-09, `site` vale `https://example.com`, un valor provisional. El PR-09 lo sustituye por el dominio real sin tocar ninguna plantilla.
+
 ## ADR-004 · Todo el contenido en colecciones
 
-**Aceptada.** Textos, datos e imágenes viven en `src/content/`. Las plantillas no contienen ningún texto de la web. Así el texto visible, los metadatos y el JSON-LD salen del mismo dato y no pueden contradecirse.
+**Aceptada.** Textos, datos e imágenes viven en `src/content/`. Las plantillas no contienen ningún texto de la web. Así el texto visible, los metadatos y el JSON-LD salen del mismo dato y no pueden contradecirse. Los textos de interfaz, que no pertenecen a ningún libro, relato ni a la serie, van en `src/content/ui.json` (ADR-017).
 
 ## ADR-005 · Un componente de imagen y texto
 
-**Aceptada.** `BloqueMedia` cubre las cinco composiciones del mockup: `portada`, `libro`, `premisa`, `relato` y `cierre`. Recibe siempre los mismos datos y la variante solo cambia la composición en CSS. Cinco variantes es el tope: una composición que necesite otro HTML es otro componente.
+**Aceptada.** `MediaBlock` cubre las cinco composiciones del mockup: `hero`, `book`, `premise`, `story` y `closing`. Recibe siempre los mismos datos y la variante solo cambia la composición, con las clases de Tailwind de cada variante (ADR-016). Cinco variantes es el tope: una composición que necesite otro HTML es otro componente.
 
 ## ADR-006 · Relatos en carrusel en móvil
 
@@ -57,6 +59,43 @@ Cada decisión tiene un estado: **Aceptada** o **Pendiente**. Una pendiente llev
 ## ADR-014 · Mockups fuera de git
 
 **Aceptada.** `mockups/` está en `.gitignore`. Es la referencia visual durante el desarrollo y no forma parte de la web.
+
+## ADR-015 · Código en inglés, web en castellano
+
+**Aceptada.** Todo lo interno va en inglés: carpetas, archivos, componentes, funciones, variables, tipos, clases, claves de los JSON y de las colecciones, archivos de prueba y títulos de `describe` e `it`. Va en castellano lo que ve el visitante, es decir, los textos y las URL, y también los comentarios, la documentación y los commits.
+
+Excepción: un archivo de `src/pages/` cuyo nombre es la URL se queda en castellano (`aviso-legal.astro`, `mic-llorente.astro`, la carpeta `relatos/`). Los parámetros dinámicos van en inglés (`[book].astro`, `relatos/[story].astro`). Las URL públicas no cambian.
+
+`docs/plan.md` y `docs/plans/001-esqueleto.md` están mergeados y no se reescriben (ADR-012), así que siguen usando los nombres antiguos. Equivalencias:
+
+| Nombre antiguo | Nombre actual |
+| --- | --- |
+| `Cabecera` | `Header` |
+| `Pie` | `Footer` |
+| Marca de la cabecera y del pie | `Brand` |
+| `BloqueMedia` | `MediaBlock` |
+| Variantes `portada`, `libro`, `premisa`, `relato` y `cierre` | `hero`, `book`, `premise`, `story` y `closing` |
+| `FichaLibro` | `BookDetails` |
+| `BotonAmazon` | `AmazonButton` |
+| `Preguntas` | `Faq` |
+| `SelectorLibro` | `BookSwitcher` |
+| `lib/enlaces.ts` | `lib/links.ts` |
+| `[libro].astro` | `[book].astro` |
+| `relatos/[relato].astro` | `relatos/[story].astro` |
+| Colecciones `libros`, `relatos` y `serie` | `books`, `stories` y `series` |
+| Variables de `:root` en `global.css` | Tema de Tailwind (ADR-016) |
+| `tests/e2e/esqueleto.spec.ts` | `tests/e2e/skeleton.spec.ts` |
+| Eventos `clic_amazon` y `clic_fragmento` | `amazon_click` y `excerpt_click` |
+
+Los campos de cada colección están en [content-model.md](content-model.md).
+
+## ADR-016 · Tailwind CSS
+
+**Aceptada.** Sustituye a «cada componente lleva sus estilos; `global.css` solo tiene variables». Los estilos se escriben con Tailwind CSS siempre que se pueda. Los tokens de `:root` del mockup (colores, tipografías, espaciado, alturas y curva de animación) son el tema de Tailwind, y los componentes usan clases de utilidad. Solo hay CSS propio donde Tailwind no llega: `@font-face` y una base mínima. Los valores están en [frontend.md](frontend.md#estilos). Antes de usar su API o su integración con Astro 7 se consulta la documentación de la versión instalada.
+
+## ADR-017 · Textos de interfaz en `src/content/ui.json`
+
+**Aceptada.** Matiza ADR-004. Los textos de interfaz, como la marca, la navegación, el pie y la página 404, viven en un único archivo, `src/content/ui.json`, validado con un esquema. Las claves van en inglés y los valores en castellano. La web solo está en castellano, así que no hay multidioma ni claves por idioma. Ningún texto ni ruta de imagen de la web queda fuera de `src/content/`.
 
 ## Fuentes
 

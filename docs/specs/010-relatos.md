@@ -22,5 +22,5 @@ Fragmento de apertura de cada relato e identificador de su Short.
 
 ## Pruebas
 
-- e2e: `tests/e2e/relato.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
+- e2e: `tests/e2e/story.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
 - Unidad: generador de JSON-LD de relato.

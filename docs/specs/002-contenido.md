@@ -7,7 +7,7 @@ Implementa el PR-02 de `docs/plan.md`. El modelo está en `docs/architecture/con
 | Dado | Cuando | Entonces |
 | --- | --- | --- |
 | Las colecciones | se compilan | hay 2 libros, 1 entrada de serie y 17 relatos: 10 de *Susurros de terror* y 7 de *Lamentos de terror* |
-| Un relato | no tiene texto alternativo, o repite `orden` dentro de su libro | la compilación falla y dice qué entrada y qué campo |
+| Un relato | no tiene texto alternativo, o repite `order` dentro de su libro | la compilación falla y dice qué entrada y qué campo |
 | Un relato | referencia un libro que no existe | la compilación falla |
 | Un título de `seo` | supera 60 caracteres, o una descripción 155 | la compilación falla |
 | Una edición | tiene un ASIN que no mide 10 caracteres o una URL que no es de amazon.es | la compilación falla |
