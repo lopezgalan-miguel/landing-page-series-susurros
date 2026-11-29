@@ -1,6 +1,7 @@
 import { type CollectionEntry, getCollection } from 'astro:content';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { getStoriesByBook, sortStoriesOfBook } from '../../src/lib/stories';
+import { type BuildResult, buildProject, writeInCopy } from './support/project';
 import { expectedStories, LAMENTOS, SUSURROS } from './support/stories';
 
 // getCollection('stories') lee .astro/data-store.json, que solo crea `astro dev` y no existe en una
@@ -127,6 +128,11 @@ describe('sortStoriesOfBook (pure part)', () => {
     expect(ids(sortStoriesOfBook(shuffled, 'libro-a'))).toEqual(expected);
   });
 
+  it('keeps the type of the entries it receives', () => {
+    const list = [entry('a', 'libro-a', 1)];
+    expectTypeOf(sortStoriesOfBook(list, 'libro-a')).toEqualTypeOf<typeof list>();
+  });
+
   it('returns the very same entries, not copies', () => {
     const result = sortStoriesOfBook(unsorted, 'libro-a');
     expect(result).toHaveLength(3);
@@ -193,7 +199,9 @@ describe('getStoriesByBook (real content)', () => {
     await getStoriesByBook(SUSURROS);
     await getStoriesByBook(LAMENTOS);
     expect(mocked).toHaveBeenCalled();
-    for (const [name] of mocked.mock.calls) expect(name).toBe('stories');
+    // Tipado explícito: con los tipos de astro:content, mock.calls queda como never.
+    const calls = mocked.mock.calls as unknown as [string, ...unknown[]][];
+    for (const [name] of calls) expect(name).toBe('stories');
   });
 
   it('splits the 17 stories between the two books, with none left out or repeated', async () => {
@@ -215,5 +223,83 @@ describe('getStoriesByBook (real content)', () => {
   it('is typed as a list of entries of the stories collection', () => {
     expectTypeOf(getStoriesByBook).parameter(0).toEqualTypeOf<string>();
     expectTypeOf(getStoriesByBook).returns.resolves.toEqualTypeOf<CollectionEntry<'stories'>[]>();
+  });
+});
+
+// Las pruebas de arriba simulan astro:content. Esta compila de verdad una copia del proyecto con un
+// endpoint que llama a getStoriesByBook, para comprobar que la función funciona con la colección y
+// las referencias reales de Astro (data.book tal como lo entrega reference('books')) y no solo con
+// la simulación. El endpoint solo existe en la copia temporal.
+describe('getStoriesByBook (real Astro build)', () => {
+  const BUILD_TIMEOUT = 60_000;
+  const probe = 'stories-by-book-probe.json';
+  const probedBooks = [SUSURROS, LAMENTOS, 'no-existe', 'la-foto'];
+  interface ProbedStory {
+    id: string;
+    collection: string;
+    title: string;
+    order: number;
+    book: unknown;
+  }
+  let result: BuildResult;
+  let probed: Record<string, ProbedStory[]>;
+
+  beforeAll(() => {
+    result = buildProject({
+      prepare: (dir) =>
+        writeInCopy(
+          dir,
+          `src/pages/${probe}.ts`,
+          [
+            "import { getStoriesByBook } from '../lib/stories';",
+            '',
+            'export async function GET() {',
+            '  const result: Record<string, unknown> = {};',
+            `  for (const book of ${JSON.stringify(probedBooks)})`,
+            '    result[book] = (await getStoriesByBook(book)).map(({ id, collection, data }) => ({',
+            '      id,',
+            '      collection,',
+            '      title: data.title,',
+            '      order: data.order,',
+            '      book: data.book,',
+            '    }));',
+            '  return new Response(JSON.stringify(result));',
+            '}',
+            '',
+          ].join('\n'),
+        ),
+      read: [probe],
+    });
+    const json = result.files[probe];
+    probed = json === undefined ? {} : (JSON.parse(json) as Record<string, ProbedStory[]>);
+  }, BUILD_TIMEOUT);
+
+  it('builds and generates the probe that calls getStoriesByBook', () => {
+    expect(result.status, result.output).toBe(0);
+    expect(result.files[probe], result.output).toBeDefined();
+  });
+
+  it('gives the stories of each book in the order of the mockup, with their titles', () => {
+    for (const book of [SUSURROS, LAMENTOS]) {
+      const expected = expectedStories
+        .filter((story) => story.book === book)
+        .map(({ id, title, order }) => ({ id, title, order }));
+      expect(probed[book]?.map(({ id, title, order }) => ({ id, title, order }))).toEqual(expected);
+    }
+    expect(probed[SUSURROS]).toHaveLength(10);
+    expect(probed[LAMENTOS]).toHaveLength(7);
+  });
+
+  it('returns entries of the stories collection that reference their book', () => {
+    for (const book of [SUSURROS, LAMENTOS])
+      for (const story of probed[book] ?? []) {
+        expect(story.collection).toBe('stories');
+        expect(story.book).toEqual({ collection: 'books', id: book });
+      }
+  });
+
+  it('returns an empty list for an unknown book and for a story id', () => {
+    expect(probed['no-existe']).toEqual([]);
+    expect(probed['la-foto']).toEqual([]);
   });
 });
