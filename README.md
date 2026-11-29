@@ -4,6 +4,14 @@ Landing para vender la serie de Mic Llorente: *Susurros de terror* (libro 1, die
 
 ## Estado
 
-En fase de especificación. El desarrollo con Astro todavía no ha empezado.
+Especificada y sin código todavía. El desarrollo sigue el plan de [`docs/plan.md`](docs/plan.md), un PR por especificación.
+
+| Dónde | Qué hay |
+| --- | --- |
+| [`docs/architecture/`](docs/architecture/) | Cómo es la web: piezas, decisiones, contenido, SEO y componentes |
+| [`docs/plan.md`](docs/plan.md) | Fases, PRs y forma de trabajo |
+| [`docs/specs/`](docs/specs/) | Especificación de cada PR, con sus criterios |
+| [`docs/plans/`](docs/plans/) | Plan de tareas de cada PR |
+| [`CLAUDE.md`](CLAUDE.md) | Reglas para los agentes |
 
 Los mockups de diseño se guardan en `mockups/`, en local y fuera del control de versiones.

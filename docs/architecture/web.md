@@ -1,0 +1,113 @@
+# Cómo funciona la web
+
+## URL
+
+| URL | Página | Versión |
+| --- | --- | --- |
+| `/` | La serie | v0 |
+| `/susurros-de-terror/` | Libro 1 | v0 |
+| `/lamentos-de-terror/` | Libro 2 | v0 |
+| `/mic-llorente/` | El autor | v0 |
+| `/aviso-legal/` y `/privacidad/` | Legales | v0 |
+| `/relatos/<relato>/` | Un relato (17) | v1 |
+
+- En minúsculas, con guiones, sin fechas y siempre con barra final.
+- En la v0 cada relato es un ancla dentro de su libro: `/susurros-de-terror/#la-foto`. El ancla se mantiene en la v1.
+- Cualquier página queda a dos clics como máximo de la portada.
+
+## Contenido de cada página
+
+- El primer párrafo responde a la pregunta que trae al visitante, con datos concretos.
+- Un solo `h1`; titulares en forma de pregunta donde encaje.
+- Fecha de última actualización visible.
+- La frase fija de la serie y la del autor, sin variaciones.
+- Solo reseñas reales, con nombre y procedencia.
+
+## SEO técnico
+
+| Requisito | Cómo se comprueba |
+| --- | --- |
+| Todo el texto, los enlaces y los metadatos están en el HTML servido | e2e con JavaScript desactivado |
+| `title` único de 60 caracteres como máximo y descripción única de 155 | Esquema de las colecciones y prueba sobre `dist/` |
+| Un solo `h1` y jerarquía de titulares sin saltos | Prueba sobre `dist/` |
+| `canonical` absoluto que apunta a la propia página | Prueba sobre `dist/` |
+| `lang="es"` en todas las páginas | Prueba sobre `dist/` |
+| `sitemap.xml` con todas las URL indexables | Prueba sobre `dist/` |
+| `robots.txt` con el enlace al sitemap y los bots permitidos | Prueba sobre `dist/` |
+| Un único host: 301 de `http` a `https` y de `www` a sin `www` | Comprobación tras desplegar |
+| La página 404 responde con código 404 | Comprobación tras desplegar |
+| Open Graph y tarjeta de X con imagen de 1200 × 630 por página | Prueba sobre `dist/` |
+| Imágenes como archivos, con `alt`, `width` y `height` | Prueba sobre `dist/` |
+| Ningún enlace interno roto | Prueba sobre `dist/` |
+
+## Visibilidad en buscadores de IA
+
+No hay archivo ni marcado especial que haga aparecer la web: aparece lo que se puede rastrear, está bien posicionado y se menciona en otros sitios.
+
+| Bot | Para qué sirve | En `robots.txt` |
+| --- | --- | --- |
+| OAI-SearchBot, ChatGPT-User | Búsqueda de ChatGPT y páginas que pide un usuario | Permitido |
+| Claude-SearchBot, Claude-User | Búsqueda de Claude y páginas que pide un usuario | Permitido |
+| PerplexityBot | Búsqueda de Perplexity | Permitido |
+| Googlebot, Bingbot | Búsqueda clásica, AI Overviews, Gemini y Copilot | Permitido |
+| GPTBot, ClaudeBot, Google-Extended, CCBot | Entrenamiento de modelos | Permitido (ADR-008, pendiente) |
+
+Tras desplegar se pide cada página con el identificador de cada bot y se comprueba que responde 200: el alojamiento o su CDN pueden bloquearlos por defecto.
+
+Lo que pesa más que cualquier ajuste técnico son las menciones en sitios ajenos: Goodreads, Amazon Author Central, los Shorts de YouTube enlazando a la web y reseñas en blogs y canales de lectura. Eso no es código y va en la última fase del plan.
+
+## Datos estructurados
+
+Un bloque JSON-LD por página, generado desde las colecciones.
+
+| Página | Tipos de schema.org |
+| --- | --- |
+| Todas | `WebSite`, `BreadcrumbList` |
+| La serie | `BookSeries` con sus dos libros en orden |
+| Libro | `Book` con una edición por formato: ISBN, formato, páginas, fecha, idioma, posición en la serie y enlaces a Amazon y Goodreads |
+| El autor | `ProfilePage` y `Person` con `sameAs` |
+| Relato (v1) | `ShortStory` y `VideoObject` |
+
+No se marca nada que no esté visible. Las valoraciones con estrellas solo se marcan si son reseñas reales mostradas en la página.
+
+## Medición
+
+| Qué se mide | Con qué |
+| --- | --- |
+| Ventas, páginas leídas y regalías que vienen de la web | Amazon Attribution: una etiqueta por libro y por posición del botón |
+| Visitas, procedencia y clics | Analítica sin cookies: eventos `clic_amazon` (libro, formato, posición) y `clic_fragmento` |
+| Búsquedas y posiciones | Google Search Console y Bing Webmaster Tools |
+| Visitas desde asistentes de IA | La analítica, por procedencia |
+| Cómo describen la serie los asistentes | Auditoría mensual de preguntas, fuera del código |
+
+## Rendimiento y accesibilidad
+
+| Métrica | Presupuesto |
+| --- | --- |
+| LCP | 2,5 s o menos en móvil |
+| INP | 200 ms o menos |
+| CLS | 0,1 o menos |
+| Lighthouse en móvil | Rendimiento 95 o más, SEO 100, accesibilidad 95 o más |
+| JavaScript propio | 10 KB comprimidos como máximo |
+| Peso de la portada en la primera carga | 500 KB como máximo |
+
+Accesibilidad: WCAG 2.2 nivel AA. Contraste suficiente sobre el fondo oscuro, foco visible, navegación completa con teclado, áreas táctiles de 44 px, texto alternativo en todas las imágenes y respeto de la preferencia de movimiento reducido.
+
+## Despliegue
+
+1. Un cambio llega a `main` desde `develop`.
+2. GitHub Actions ejecuta las pruebas y compila.
+3. Si todo pasa, publica `dist/` en Hostinger con credenciales guardadas como secretos del repositorio.
+4. Una comprobación final pide las URL publicadas y verifica códigos de respuesta, redirecciones y bots.
+
+Servidor: HTTPS forzado, un único host, caché larga para los archivos con huella, caché corta para el HTML y compresión activada. Los entornos de prueba llevan `noindex`.
+
+## Pruebas
+
+| Tipo | Qué cubre | Dónde |
+| --- | --- | --- |
+| Unidad | Esquemas, generadores de JSON-LD y construcción de enlaces a Amazon | `tests/unit/` con Vitest |
+| e2e | Páginas, navegación, carrusel y contenido sin JavaScript, a 390 y 1440 px | `tests/e2e/` con Playwright sobre el sitio compilado |
+| Sitio compilado | Requisitos de SEO técnico sobre `dist/` | `tests/e2e/seo.spec.ts` |
+| Accesibilidad | axe sin violaciones serias en cada página | Dentro de los e2e |
+| Rendimiento | Presupuestos de esta página | Lighthouse CI |
