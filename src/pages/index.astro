@@ -1,0 +1,14 @@
+---
+// Portada provisional del PR-01: solo sirve para probar el layout. Textos de ui.json.
+import Base from '../layouts/Base.astro';
+import { ui } from '../lib/ui';
+
+const { title, description, heading, text } = ui.home;
+---
+
+<Base title={title} description={description}>
+  <div class="mx-auto max-w-container px-gutter py-24">
+    <h1 class="font-serif text-5xl leading-none text-paper">{heading}</h1>
+    <p class="mt-6 max-w-prose text-muted">{text}</p>
+  </div>
+</Base>

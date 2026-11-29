@@ -1,0 +1,4 @@
+# Dependencias cuyos scripts de instalación se aprueban (pnpm 11 bloquea el resto).
+allowBuilds:
+  esbuild: true
+  sharp: true

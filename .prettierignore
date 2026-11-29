@@ -1,0 +1,14 @@
+# Generados y dependencias
+dist/
+.astro/
+node_modules/
+pnpm-lock.yaml
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# Documentación y prototipos: se formatean a mano
+docs/
+mockups/
+*.md

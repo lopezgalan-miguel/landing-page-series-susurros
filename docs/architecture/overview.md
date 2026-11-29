@@ -17,11 +17,12 @@ Alcance realista: una web nueva de un libro autopublicado puede dominar las bús
 | Framework | Astro 7 con salida estática |
 | Lenguaje | TypeScript en modo estricto |
 | Gestor de paquetes | pnpm, con Node 24 |
-| Contenido | Tres colecciones con esquema: `libros`, `relatos` y `serie` |
-| Estilos | CSS propio con las variables del mockup |
+| Contenido | Tres colecciones con esquema, `books`, `stories` y `series`, y los textos de interfaz en `ui.json` |
+| Estilos | Tailwind CSS con el tema del mockup |
 | Tipografías | Instrument Serif y DM Sans, autoalojadas en WOFF2 |
 | Imágenes | `astro:assets`, en AVIF y WebP y en varios anchos |
 | JavaScript | Ninguno para el contenido; solo navegación, carrusel y analítica |
+| Idioma | Código en inglés; textos y URL en castellano (ADR-015) |
 | Pruebas | Vitest, Playwright sobre el sitio compilado, axe y Lighthouse CI |
 | Alojamiento | Hostinger, sirviendo los archivos de `dist/` |
 | Despliegue | GitHub Actions compila y publica en cada merge a `main` |

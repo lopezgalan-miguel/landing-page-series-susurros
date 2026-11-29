@@ -19,4 +19,4 @@ Implementa el PR-08 de `docs/plan.md`. Presupuestos en `docs/architecture/web.md
 ## Pruebas
 
 - Lighthouse CI con los presupuestos en `lighthouserc.json`.
-- e2e: axe en todas las páginas; `tests/e2e/teclado.spec.ts`.
+- e2e: axe en todas las páginas; `tests/e2e/keyboard.spec.ts`.

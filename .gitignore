@@ -2,5 +2,20 @@
 node_modules/
 __pycache__/
 
+# Compilación y caché de Astro
+dist/
+.astro/
+
+# Informes de pruebas
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+
+# Entorno local
+.env
+.env.*
+
 # Prototipos de diseño: se guardan solo en local
 mockups/

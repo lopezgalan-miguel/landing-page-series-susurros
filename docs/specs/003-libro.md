@@ -18,7 +18,7 @@ Implementa el PR-03 de `docs/plan.md`. Componentes y variantes en `docs/architec
 | Un botón «Ver en Amazon» | se inspecciona | apunta a la edición del libro correcto, se abre en pestaña nueva y lleva `rel="noopener"` |
 | Un dato de la ficha | está vacío | su fila no aparece |
 | El libro | no tiene preguntas | la sección de preguntas no aparece |
-| `BloqueMedia` | recibe una variante que no existe | error de tipos |
+| `MediaBlock` | recibe una variante que no existe | error de tipos |
 | Las imágenes | se sirven | en AVIF o WebP, en varios anchos, con `alt`, `width` y `height` |
 | Cualquier enlace o botón | se mide a 390 px | tiene al menos 44 px de alto y de ancho |
 
@@ -28,5 +28,5 @@ Etiquetas de Attribution y eventos de analítica (PR-07), JSON-LD y Open Graph (
 
 ## Pruebas
 
-- e2e: `tests/e2e/libro.spec.ts`, a 390 y 1440 px, con y sin JavaScript, para los dos libros.
+- e2e: `tests/e2e/book.spec.ts`, a 390 y 1440 px, con y sin JavaScript, para los dos libros.
 - Unidad: construcción del enlace a Amazon.

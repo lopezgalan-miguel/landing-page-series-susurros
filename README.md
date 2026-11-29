@@ -4,7 +4,21 @@ Landing para vender la serie de Mic Llorente: *Susurros de terror* (libro 1, die
 
 ## Estado
 
-Especificada y sin código todavía. El desarrollo sigue el plan de [`docs/plan.md`](docs/plan.md), un PR por especificación.
+El esqueleto existe: Astro 7 con Tailwind, layout base, cabecera, pie, portada provisional y página 404. El desarrollo sigue el plan de [`docs/plan.md`](docs/plan.md), un PR por especificación.
+
+```sh
+pnpm install          # dependencias
+pnpm dev              # servidor de desarrollo
+pnpm build            # genera dist/
+pnpm preview          # sirve dist/
+pnpm lint             # ESLint y Prettier
+pnpm format           # formatea con Prettier
+pnpm typecheck        # astro check
+pnpm test             # pruebas unitarias (Vitest)
+pnpm test:e2e         # pruebas e2e (Playwright; antes, pnpm exec playwright install chromium)
+```
+
+La CI (`.github/workflows/ci.yml`) ejecuta lint, tipos, unidad, build y e2e en cada PR y en cada push a `develop`.
 
 | Dónde | Qué hay |
 | --- | --- |

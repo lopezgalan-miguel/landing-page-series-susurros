@@ -1,0 +1,28 @@
+{
+  "skipLink": "Saltar al contenido",
+  "brand": {
+    "name": "Mic Llorente",
+    "initials": "ML",
+    "label": "ML Mic Llorente, inicio"
+  },
+  "nav": {
+    "label": "Navegación principal",
+    "items": [{ "label": "Inicio", "href": "/" }]
+  },
+  "footer": {
+    "legalLinks": [{ "label": "Aviso legal" }, { "label": "Privacidad" }]
+  },
+  "home": {
+    "title": "Mic Llorente · Susurros de terror",
+    "description": "Relatos de terror de Mic Llorente: la serie Susurros de terror, en preparación.",
+    "heading": "Susurros de terror",
+    "text": "La web de la serie está en construcción. Muy pronto, todos los relatos."
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "description": "La página que buscas no existe o ha cambiado de dirección.",
+    "heading": "Esta página no existe",
+    "text": "Puede que el enlace esté roto o que la dirección haya cambiado.",
+    "homeLink": "Volver a la portada"
+  }
+}
