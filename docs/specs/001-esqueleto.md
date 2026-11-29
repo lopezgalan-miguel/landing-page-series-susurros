@@ -14,6 +14,7 @@ Implementa el PR-01 de `docs/plan.md`.
 | El valor `site` de la configuración | cambia | el `canonical` de todas las páginas cambia sin tocar ninguna plantilla |
 | Las tipografías | se cargan | salen del propio sitio; no hay ninguna petición a otros dominios |
 | Los estilos | se comparan con el mockup | mismas variables de color, tipografía y espaciado, y misma cabecera y pie a 390 y 1440 px |
+| El cuadro «ML» de la marca | se pinta | en Instrument Serif a peso 400, como `.brand-mark` del mockup, sin negrita sintética; el nombre sigue a 600 |
 | La CI | recibe un PR | ejecuta lint, tipos, unidad, build y e2e, y falla si alguno falla |
 | `mockups/` | se intenta añadir a git | está ignorado |
 
@@ -32,4 +33,4 @@ Las colecciones de contenido `books`, `stories` y `series`, las páginas reales,
 ## Pruebas
 
 - e2e: `tests/e2e/skeleton.spec.ts`, a 390 y 1440 px, con y sin JavaScript.
-- Unidad: construcción de URL absolutas a partir de `site`.
+- Unidad: construcción de URL absolutas a partir de `site` y peso de la marca.

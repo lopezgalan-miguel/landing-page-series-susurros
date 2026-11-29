@@ -95,6 +95,7 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 | `header` | `5.125rem`; `4.5rem` por debajo de 52rem y `4.25rem` por debajo de 42rem |
 | `ease` | `cubic-bezier(.19, 1, .22, 1)` |
 
+- El cuadro de `Brand` va en Instrument Serif a peso 400 (`font-normal`), como el atajo `font` de `.brand-mark` en el mockup. Instrument Serif solo existe en 400: si heredara el 600 del enlace, el navegador sintetizaría la negrita.
 - Tipografías: Instrument Serif (normal y cursiva) y DM Sans, autoalojadas en WOFF2 en `src/assets/fonts/`. `Base` precarga DM Sans y Instrument Serif normal (`rel="preload"`) para que la cabecera no cambie de medida al cargarlas, y `body` lleva el fondo `ink`.
 - En el tema de Tailwind (`@theme` de `global.css`) los tokens son `--color-*`, `--font-serif`, `--font-sans`, `--spacing-gutter`, `--spacing-header`, `--container-container` y `--ease-ease`, y se usan como `bg-ink`, `text-paper`, `font-serif`, `px-gutter`, `min-h-header`, `max-w-container` y `ease-ease`. La altura de la cabecera cambia en los cortes sobrescribiendo `--spacing-header` en la base.
 - Dos cortes: 52rem y 42rem, como breakpoints `tablet` y `mobile` del tema (variantes `max-tablet:` y `max-mobile:`). Por debajo de 42rem la navegación se compacta, las tarjetas se apilan y los relatos pasan a carrusel.

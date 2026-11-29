@@ -1994,3 +1994,98 @@ test.describe('404 page without JavaScript', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Peso del cuadro «ML» (incidencia de QA): en el mockup, .brand-mark usa el atajo
+// `font: 1.12rem/1 var(--serif)`, que devuelve el peso a 400. Instrument Serif solo existe en 400:
+// si el cuadro hereda el 600 de .brand, Chrome sintetiza la negrita (font-synthesis: weight).
+// Solo el navegador calcula la herencia y la síntesis: por eso, además de la unitaria, esta e2e.
+// ---------------------------------------------------------------------------------------------
+
+test.describe('brand mark weight like the mockup', () => {
+  for (const url of ['/', missingPath]) {
+    test(`renders the «ML» mark at 400 and the name at 600 in header and footer of ${url}`, async ({
+      page,
+    }) => {
+      await page.goto(url);
+      for (const brand of [headerBrandOf(page), footerBrandOf(page)]) {
+        const mark = markOf(brand);
+        await expect(mark).toHaveText(ui.brand.initials);
+        const markStyle = await stylesOf(mark, ['font-weight', 'font-style', 'font-family']);
+        expect(markStyle['font-weight']).toBe('400');
+        expect(markStyle['font-style']).toBe('normal');
+        expect(markStyle['font-family'].split(',')[0].trim().replace(/['"]/g, '')).toBe(
+          'Instrument Serif',
+        );
+        // El nombre sigue en DM Sans 600, como .brand.
+        const name = brand.locator('span:not([aria-hidden="true"])');
+        await expect(name).toHaveText(ui.brand.name);
+        expect((await stylesOf(name, ['font-weight']))['font-weight']).toBe('600');
+      }
+    });
+  }
+
+  for (const url of ['/', missingPath]) {
+    test(`draws the «ML» mark of ${url} with the real Instrument Serif face, not a synthetic bold`, async ({
+      page,
+    }) => {
+      await page.goto(url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const brand of [headerBrandOf(page), footerBrandOf(page)]) {
+        // Hay una cara cargada de Instrument Serif normal que coincide con el peso del cuadro:
+        // la única declarada es 400, así que un cuadro a 600 no la encuentra y se sintetiza.
+        const match = await markOf(brand).evaluate((element) => {
+          const style = getComputedStyle(element);
+          const weight = Number(style.fontWeight);
+          const faces = [...document.fonts].filter(
+            (face) =>
+              face.family.replace(/['"]/g, '') === 'Instrument Serif' &&
+              face.style === style.fontStyle &&
+              face.status === 'loaded',
+          );
+          const covers = (range: string) => {
+            const [min, max = min] = range.split(/\s+/).map(Number);
+            return weight >= min && weight <= max;
+          };
+          return {
+            weight,
+            faces: faces.length,
+            covered: faces.some((face) => covers(face.weight)),
+          };
+        });
+        expect(match.faces).toBeGreaterThanOrEqual(1);
+        expect(match, 'el peso del cuadro no tiene cara real de Instrument Serif').toEqual({
+          weight: 400,
+          faces: match.faces,
+          covered: true,
+        });
+      }
+    });
+  }
+
+  test('no text of the page is drawn in Instrument Serif at a weight other than 400', async ({
+    page,
+  }) => {
+    for (const url of ['/', missingPath]) {
+      await page.goto(url);
+      const wrong = await page.evaluate(() =>
+        [...document.body.querySelectorAll('*')]
+          .filter((element) =>
+            [...element.childNodes].some(
+              (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+            ),
+          )
+          .map((element) => {
+            const style = getComputedStyle(element);
+            return {
+              text: element.textContent?.trim() ?? '',
+              family: style.fontFamily.split(',')[0].trim().replace(/['"]/g, ''),
+              weight: style.fontWeight,
+            };
+          })
+          .filter((item) => item.family === 'Instrument Serif' && item.weight !== '400'),
+      );
+      expect(wrong, url).toEqual([]);
+    }
+  });
+});

@@ -1,6 +1,7 @@
 ---
 // Marca del autor (cuadro con las iniciales y nombre), enlace a la portada. La usan la cabecera y
 // el pie. Sin props: los textos salen de ui.json. Medidas de .brand y .brand-mark del mockup.
+// El cuadro vuelve a peso 400: la serif no tiene negrita y el 600 del enlace la sintetizaría.
 import { ui } from '../lib/ui';
 
 const { name, initials, label } = ui.brand;
@@ -12,7 +13,7 @@ const { name, initials, label } = ui.brand;
   aria-label={label}
 >
   <span
-    class="grid size-9 shrink-0 place-items-center border border-[#da918372] font-serif text-[1.12rem] leading-none tracking-[-.07em] text-rose max-mobile:size-[1.95rem] max-mobile:text-[1rem]"
+    class="grid size-9 shrink-0 place-items-center border border-[#da918372] font-serif text-[1.12rem] font-normal leading-none tracking-[-.07em] text-rose max-mobile:size-[1.95rem] max-mobile:text-[1rem]"
     aria-hidden="true"
   >
     {initials}
