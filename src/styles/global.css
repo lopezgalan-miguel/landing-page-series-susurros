@@ -1,2 +1,104 @@
-/* Hoja de estilos global: Tailwind CSS (ADR-016). El tema, las @font-face y la base se añaden en T5. */
+/*
+ * Hoja de estilos global (ADR-016): importa Tailwind CSS, define su tema con los tokens del
+ * mockup, declara las tipografías autoalojadas y la base mínima que Tailwind no cubre.
+ * Los componentes se maquetan con clases de utilidad, nunca aquí.
+ */
 @import 'tailwindcss';
+
+/* Tokens de :root del mockup como tema de Tailwind (docs/architecture/frontend.md#estilos). */
+@theme {
+  /* Cortes del mockup: max-tablet: (hasta 52rem) y max-mobile: (hasta 42rem). */
+  --breakpoint-tablet: 52rem;
+  --breakpoint-mobile: 42rem;
+
+  --color-paper: #f3e9e1;
+  --color-muted: #c1aeaa;
+  --color-rose: #ed9d99;
+  --color-wine: #8d2d39;
+  --color-ink: #100c0d;
+  --color-line: #e5c3bd30;
+
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+
+  /* px-gutter, mx-gutter… */
+  --spacing-gutter: clamp(1.25rem, 5.75vw, 6.5rem);
+  /* h-header, min-h-header…: la altura baja en los cortes (ver la base). */
+  --spacing-header: 5.125rem;
+  /* max-w-container */
+  --container-container: 75rem;
+
+  /* ease-ease */
+  --ease-ease: cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+/* Tipografías autoalojadas: Vite las copia a dist/ con hash; ninguna petición a otros dominios. */
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('../assets/fonts/instrument-regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('../assets/fonts/instrument-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('../assets/fonts/dm-sans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+/* Base mínima del mockup que no da el preflight de Tailwind. */
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  /* Altura de la cabecera en los cortes del mockup; el de 42rem va después para ganar. */
+  @media (max-width: 52rem) {
+    :root {
+      --spacing-header: 4.5rem;
+    }
+  }
+
+  @media (max-width: 42rem) {
+    :root {
+      --spacing-header: 4.25rem;
+    }
+  }
+
+  html {
+    background-color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    font: 1rem/1.6 var(--font-sans);
+    color: var(--color-paper);
+  }
+
+  ::selection {
+    background-color: #8e3543;
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-rose);
+    outline-offset: 5px;
+  }
+}

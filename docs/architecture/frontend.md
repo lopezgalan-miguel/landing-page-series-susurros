@@ -94,7 +94,8 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 | `ease` | `cubic-bezier(.19, 1, .22, 1)` |
 
 - Tipografías: Instrument Serif (normal y cursiva) y DM Sans, autoalojadas en WOFF2 en `src/assets/fonts/`.
-- Dos cortes: 52rem y 42rem. Por debajo de 42rem la navegación se compacta, las tarjetas se apilan y los relatos pasan a carrusel.
+- En el tema de Tailwind (`@theme` de `global.css`) los tokens son `--color-*`, `--font-serif`, `--font-sans`, `--spacing-gutter`, `--spacing-header`, `--container-container` y `--ease-ease`, y se usan como `bg-ink`, `text-paper`, `font-serif`, `px-gutter`, `min-h-header`, `max-w-container` y `ease-ease`. La altura de la cabecera cambia en los cortes sobrescribiendo `--spacing-header` en la base.
+- Dos cortes: 52rem y 42rem, como breakpoints `tablet` y `mobile` del tema (variantes `max-tablet:` y `max-mobile:`). Por debajo de 42rem la navegación se compacta, las tarjetas se apilan y los relatos pasan a carrusel.
 - Las medidas que no estén aquí se toman del mockup.
 
 ## Comportamiento
