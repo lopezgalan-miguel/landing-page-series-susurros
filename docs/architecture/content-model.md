@@ -4,9 +4,46 @@ Tres colecciones en `src/content/`, cada una con su esquema, y un archivo de tex
 
 Los nombres de las colecciones y de los campos van en inglés; los valores que ve el visitante, en castellano (ADR-015).
 
+## Formato de los archivos
+
+Las tres colecciones usan el loader `glob` de Astro 7, que admite Markdown y YAML. El id de la entrada es el nombre del archivo sin extensión y es también la URL o el ancla.
+
+| Colección | Archivos | Formato |
+| --- | --- | --- |
+| `books` | `src/content/books/<id>.yaml` | YAML |
+| `stories` | `src/content/stories/<id>.md` | Markdown con frontmatter; el cuerpo es el fragmento de apertura opcional de la v1 |
+| `series` | `src/content/series/<id>.yaml` (`serie.yaml`) | YAML |
+
+## Imágenes
+
+Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en inglés por id de entrada, y se copian del mockup sin recomprimir. Las entradas las referencian con una ruta relativa y el helper `image()` del esquema; ninguna ruta de imagen aparece fuera de `src/content/`.
+
+| Imagen | Ruta |
+| --- | --- |
+| Relato (17) | `src/assets/stories/<id>.webp` |
+| Cubierta de libro | `src/assets/books/<id>-cover.webp` |
+| Cabecera (`premise`) | `src/assets/books/<id>-premise.webp` |
+| Cierre (`closing`) | `src/assets/books/<id>-closing.webp` |
+| Portada de la serie | `src/assets/series/hero.webp` |
+
+`corridor-mobile.webp` y `gallery.webp` del mockup no entran en este PR: la especificación pide solo «la portada». Llegan con el PR-04, que las necesita.
+
+## Cursiva y salto de línea
+
+Los textos se guardan en texto plano, sin HTML, para que los metadatos y el JSON-LD salgan del mismo dato. La cursiva que el mockup marca con `<i>` o `<em>` va entre asteriscos (`*Susurros de terror*`); el salto de línea `<br>`, como `\n` dentro del texto. Los componentes convierten estas marcas en `<em>` y `<br>` al pintar; las pruebas que comparan con el mockup normalizan según esta convención. Afecta a la sinopsis de «La mujer», al cierre de *Lamentos de terror*, y al lema y al texto de `hero`.
+
 ## `books` · 2 entradas
 
 El nombre del archivo es la URL: `susurros-de-terror` y `lamentos-de-terror`.
+
+Subcampos, en inglés:
+
+- `cover`: `image`, `alt`.
+- `premise`: `image`, `alt`, `eyebrow`, `heading`, `text`, `quote`.
+- `closing`: `image`, `alt`, `heading`, `text`.
+- `details`: `genre`, `stories` (número de relatos), `pages`, `language`, `publicationDate`.
+- `editions`: lista de `format`, `asin`, `isbn`, `url`.
+- `seo`: `title`, `description`, `image`.
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
@@ -41,6 +78,8 @@ El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurant
 
 Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 de *Lamentos de terror*, con órdenes consecutivos desde 1.
 
+`image` es la imagen cuadrada de `src/assets/stories/` y `alt` su texto alternativo.
+
 ## `series` · 1 entrada
 
 | Campo | Contenido | Regla |
@@ -66,6 +105,28 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 | `notFound` | Título, descripción, titular, texto y enlace a la portada de la página 404 | PR-01 |
 
 Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las etiquetas de los botones o del carrusel.
+
+Subcampos de `series`, en inglés:
+
+- `hero`: `image`, `alt`, `eyebrow`, `tagline` (lema), `text`.
+- `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`).
+- `owner` y `seo`: como en la tabla.
+
+## Validaciones
+
+- **De una entrada:** en el esquema Zod de `src/lib/`, importado por `content.config.ts` y sin datos. Astro dice la entrada y el campo al fallar.
+- **Entre entradas:** funciones puras en `src/lib/` que se ejecutan en la compilación aunque ninguna página use la colección, de modo que `astro build` falla. Comprueban: `order` sin repetir y consecutivo desde 1 en cada libro, `number` sin repetir, libro referenciado existente (`reference()` de Astro no comprueba que la entrada exista) y los recuentos de 10 y 7 relatos. Cada error dice la entrada y el campo.
+- La función de `lib/` que devuelve los relatos de un libro los entrega ya ordenados por `order`.
+
+## Datos que faltan hasta la fase 0
+
+Estos campos pueden faltar o ir vacíos hasta que lleguen; no se inventa su texto y el esquema lo admite:
+
+- `series.description` (frase fija de la serie), la frase fija y la biografía de `author`, y `owner` (obligatorio antes del PR-05).
+- `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
+- `details.pages`, `details.publicationDate` y el ISBN de cada edición.
+
+Salen del mockup: `author.name` («Mic Llorente»), el perfil `https://micllorente.com/`, el ASIN y la URL de Amazon (`https://www.amazon.es/dp/<ASIN>`), `excerpt` (`https://micllorente.com/books/<id>#fragment`), el género «Relatos de terror» y el idioma. El ASIN del mockup se registra como edición `kindle` hasta que la fase 0 dé el ASIN por formato.
 
 ## Origen de los datos
 

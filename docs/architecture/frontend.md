@@ -7,15 +7,17 @@ Los nombres internos van en inglés y lo que ve el visitante, en castellano (ADR
 ```text
 src/
   content/
-    books/             2 entradas
-    stories/           17 entradas
-    series/            1 entrada
+    books/             2 entradas (YAML)
+    stories/           17 entradas (Markdown con frontmatter)
+    series/            1 entrada (YAML)
     ui.json            textos de interfaz (ADR-017)
   content.config.ts    esquemas de las colecciones y de ui.json
-  assets/              imágenes originales y tipografías (fonts/)
+  assets/              imágenes originales: stories/, books/, series/ y tipografías (fonts/)
   components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher
   layouts/Base.astro
-  lib/                 urls.ts (URL absolutas desde site), schema.ts (JSON-LD) y links.ts (URL de Amazon con etiqueta)
+  lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
+                       colecciones, validaciones entre entradas, relatos por libro ordenados, schema.ts (JSON-LD)
+                       y links.ts (URL de Amazon con etiqueta)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima
 public/                favicon e imágenes de Open Graph
