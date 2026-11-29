@@ -56,7 +56,7 @@ Subcampos, en inglés:
 | `cover` | Imagen de la cubierta y su texto alternativo | Obligatorio |
 | `premise` | Imagen, texto alternativo, antetítulo, titular, texto y cita | Obligatorio |
 | `closing` | Imagen, texto alternativo, titular y texto | Obligatorio |
-| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor). Relatos y páginas, enteros positivos; la fecha, una fecha |
+| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor, `null`). Relatos y páginas, enteros positivos; la fecha, una fecha |
 | `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite o se deja sin valor) |
 | `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
 | `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
@@ -77,7 +77,7 @@ El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurant
 | `image` y `alt` | Imagen cuadrada y su texto alternativo | Obligatorios |
 | `short` | Identificador del vídeo de YouTube | Opcional; se usa en la v1 |
 | Cuerpo | Fragmento de apertura | Opcional; se usa en la v1 |
-| `seo` | Título y descripción | Opcional; se usa en la v1 |
+| `seo` | Título y descripción | Opcional (se omite si falta; se usa en la v1); si está, mismos límites que en `books`: título de 1 a 60 caracteres y descripción de 1 a 155 |
 
 Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 de *Lamentos de terror*, con órdenes consecutivos desde 1.
 
@@ -123,7 +123,12 @@ Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las e
 
 ## Datos que faltan hasta la fase 0
 
-Un dato que falta se **omite** (la clave no aparece en el archivo) o se deja **sin valor** (clave YAML con `null`): en los campos opcionales de esta sección valen las dos formas, la entrada compila y no se inventa su texto. «Dejarlo vacío» en la especificación significa esto. Es el caso de `details.pages`, `details.publicationDate` e `isbn`, que el esquema declara como opcionales y admiten `null`. No se escribe una cadena vacía. Los textos obligatorios (por ejemplo `title`) sí rechazan `null`, la cadena vacía y los espacios.
+Un dato que falta se **omite** (la clave no aparece en el archivo) y, solo en los campos que lo indican abajo, también puede dejarse **sin valor** (clave YAML con `null`). La entrada compila y no se inventa su texto. «Dejarlo vacío» en la especificación significa esto. No se escribe una cadena vacía. Los textos obligatorios (por ejemplo `title`) rechazan `null`, la cadena vacía y los espacios.
+
+Campo a campo:
+
+- **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
+- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio`, `owner`, y `seo` de `books`, `series` y `stories`.
 
 - `series.name` (el mockup no tiene nombre de serie), `series.description` (frase fija de la serie), `author.phrase` y `author.bio` (frase fija y biografía), y `owner` (obligatorio desde el PR-05).
 - `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
