@@ -1,8 +1,10 @@
-import { defineCollection } from 'astro:content';
+import { defineCollection, reference } from 'astro:content';
 import { file, glob } from 'astro/loaders';
 import { bookSchema } from './lib/book-schema';
 import { seriesSchema } from './lib/series-schema';
+import { storySchema } from './lib/story-schema';
 import { uiSchema } from './lib/ui-schema';
+import { withContentValidation } from './lib/validated-loaders';
 
 // El archivo es un único objeto: se envuelve en `ui` para que sea una entrada con id propio.
 const ui = defineCollection({
@@ -10,10 +12,20 @@ const ui = defineCollection({
   schema: uiSchema,
 });
 
-// Un archivo YAML por libro; el id es el nombre del archivo (content-model.md).
-const books = defineCollection({
-  loader: glob({ pattern: '*.yaml', base: './src/content/books' }),
-  schema: bookSchema,
+// books y stories se validan además entre sí al cargarse (order, libro, recuentos y number), de
+// modo que la compilación falla aunque ninguna página use las colecciones (content-model.md).
+const loaders = withContentValidation({
+  // Un archivo YAML por libro; el id es el nombre del archivo (content-model.md).
+  books: glob({ pattern: '*.yaml', base: './src/content/books' }),
+  // Un archivo Markdown por relato; el id es el nombre del archivo y será el ancla.
+  stories: glob({ pattern: '*.md', base: './src/content/stories' }),
+});
+
+const books = defineCollection({ loader: loaders.books, schema: bookSchema });
+
+const stories = defineCollection({
+  loader: loaders.stories,
+  schema: (context) => storySchema({ ...context, reference }),
 });
 
 // Una única entrada (serie.yaml); el id es el nombre del archivo.
@@ -22,4 +34,4 @@ const series = defineCollection({
   schema: seriesSchema,
 });
 
-export const collections = { ui, books, series };
+export const collections = { ui, books, series, stories };

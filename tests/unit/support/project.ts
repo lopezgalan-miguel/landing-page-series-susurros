@@ -37,6 +37,8 @@ export interface BuildResult {
   built: boolean;
   // Contenido de los archivos de dist/ pedidos en `read` (undefined si no se generaron).
   files: Record<string, string | undefined>;
+  // Con `warm`, la compilación previa de la copia sin cambios.
+  warmup?: { status: number | null; output: string };
 }
 
 export interface BuildOptions {
@@ -44,11 +46,36 @@ export interface BuildOptions {
   prepare?: (dir: string) => void;
   // Rutas dentro de dist/ que se leen antes de borrar la copia.
   read?: string[];
+  // Compila antes una vez la copia sin cambios, para que la compilación de prueba encuentre la
+  // caché de contenido de una compilación anterior, como un segundo `pnpm build` en local: el
+  // loader glob no vuelve a validar las entradas que no han cambiado.
+  warm?: boolean;
 }
+
+// Cachés que Astro y Vite escriben en node_modules/ (la caché de contenido de Astro está en
+// node_modules/.astro/data-store.json, su cacheDir por defecto). No se comparten con la copia.
+const sharedCaches = new Set(['.astro', '.vite', '.vite-temp', '.vitest-cache']);
+
+// node_modules/ propio de la copia: enlaces simbólicos a cada paquete del proyecto, sin sus
+// cachés. Si la copia enlazara la carpeta entera, todas las compilaciones de prueba (y la real)
+// leerían y escribirían la misma caché de contenido: una prueba vería las entradas de otra y una
+// validación que dependa del orden en que terminan los loaders pasaría en local gracias a la caché
+// y fallaría en la CI, que compila sin ella.
+const linkNodeModules = (dir: string): void => {
+  const source = path.join(root, 'node_modules');
+  const target = path.join(dir, 'node_modules');
+  mkdirSync(target);
+  for (const entry of readdirSync(source))
+    if (!sharedCaches.has(entry)) symlinkSync(path.join(source, entry), path.join(target, entry));
+};
 
 // Compila una copia del proyecto con `astro build`, sin las variables de Vitest, para que Astro
 // compile como en `pnpm build`. Cada compilación tarda unos segundos.
-export const buildProject = ({ prepare, read = [] }: BuildOptions = {}): BuildResult => {
+export const buildProject = ({
+  prepare,
+  read = [],
+  warm = false,
+}: BuildOptions = {}): BuildResult => {
   const dir = mkdtempSync(path.join(tmpdir(), 'content-build-'));
   try {
     for (const entry of readdirSync(root)) {
@@ -58,8 +85,7 @@ export const buildProject = ({ prepare, read = [] }: BuildOptions = {}): BuildRe
       )
         cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
     }
-    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
-    prepare?.(dir);
+    linkNodeModules(dir);
     const env: NodeJS.ProcessEnv = {
       ...Object.fromEntries(
         Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')),
@@ -67,11 +93,21 @@ export const buildProject = ({ prepare, read = [] }: BuildOptions = {}): BuildRe
       NODE_ENV: 'production',
       ASTRO_TELEMETRY_DISABLED: '1',
     };
-    const result = spawnSync(
-      process.execPath,
-      [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'],
-      { cwd: dir, encoding: 'utf8', env },
-    );
+    const astroBuild = () =>
+      spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env,
+      });
+    let warmup: BuildResult['warmup'];
+    if (warm) {
+      const first = astroBuild();
+      warmup = { status: first.status, output: `${first.stdout}\n${first.stderr}` };
+      // Sin el dist/ de la primera: `built` dice si la segunda llegó a generar páginas.
+      rmSync(path.join(dir, 'dist'), { recursive: true, force: true });
+    }
+    prepare?.(dir);
+    const result = astroBuild();
     const files = Object.fromEntries(
       read.map((file) => {
         const full = path.join(dir, 'dist', file);
@@ -83,6 +119,7 @@ export const buildProject = ({ prepare, read = [] }: BuildOptions = {}): BuildRe
       output: `${result.stdout}\n${result.stderr}`,
       built: existsSync(path.join(dir, 'dist/index.html')),
       files,
+      ...(warmup && { warmup }),
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });

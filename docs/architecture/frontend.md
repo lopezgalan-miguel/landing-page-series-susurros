@@ -16,7 +16,9 @@ src/
   components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
-                       colecciones, validaciones entre entradas, relatos por libro ordenados, schema.ts (JSON-LD)
+                       colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
+                       ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados,
+                       schema.ts (JSON-LD)
                        y links.ts (URL de Amazon con etiqueta)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima

@@ -118,7 +118,8 @@ Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las e
 ## Validaciones
 
 - **De una entrada:** en el esquema Zod de `src/lib/`, importado por `content.config.ts` y sin datos. Astro dice la entrada y el campo al fallar.
-- **Entre entradas:** funciones puras en `src/lib/` que se ejecutan en la compilación aunque ninguna página use la colección, de modo que `astro build` falla. Comprueban: `order` sin repetir y consecutivo desde 1 en cada libro, `number` sin repetir, libro referenciado existente (`reference()` de Astro no comprueba que la entrada exista) y los recuentos de 10 y 7 relatos. Cada error dice la entrada y el campo.
+- **Entre entradas:** funciones puras en `src/lib/` que se ejecutan en la compilación aunque ninguna página use la colección, de modo que `astro build` falla. Comprueban: `order` sin repetir y consecutivo desde 1 en cada libro, `number` sin repetir, libro referenciado existente (`reference()` de Astro 7 solo registra un error si la entrada no existe y la compilación sigue) y que cada libro tenga los relatos que dice su `details.stories` (10 y 7). Cada error dice la entrada y el campo, y salen todos a la vez.
+- **Dónde se ejecutan:** en `content.config.ts`, los loaders `glob` de `books` y `stories` van envueltos (`src/lib/validated-loaders.ts`). Astro carga las colecciones en paralelo; el último de los dos en terminar valida el almacén entero de ambas, también las entradas que `glob` no vuelve a analizar porque no han cambiado desde la compilación anterior.
 - La función de `lib/` que devuelve los relatos de un libro los entrega ya ordenados por `order`.
 
 ## Datos que faltan hasta la fase 0

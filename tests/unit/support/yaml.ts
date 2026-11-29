@@ -17,3 +17,16 @@ const helperPath = requireFromAstro.resolve('@astrojs/internal-helpers/yaml');
 const helper = (await import(pathToFileURL(helperPath).href)) as { parseYaml: ParseYaml };
 
 export const parseYaml: ParseYaml = (source) => helper.parseYaml(source);
+
+// Separa el frontmatter YAML y el cuerpo de una entrada Markdown con el mismo analizador que usa
+// el loader glob de Astro 7 para las entradas .md (@astrojs/internal-helpers/frontmatter).
+type ParseFrontmatter = (code: string) => { frontmatter: Record<string, unknown>; content: string };
+
+const frontmatterHelper = (await import(
+  pathToFileURL(requireFromAstro.resolve('@astrojs/internal-helpers/frontmatter')).href
+)) as { parseFrontmatter: ParseFrontmatter };
+
+export const parseMarkdown = (code: string): { data: unknown; body: string } => {
+  const { frontmatter, content } = frontmatterHelper.parseFrontmatter(code);
+  return { data: frontmatter, body: content };
+};
