@@ -17,7 +17,8 @@ src/
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
                        colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
-                       ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados,
+                       ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados
+                       (stories.ts: `sortStoriesOfBook` pura y `getStoriesByBook(bookId)`),
                        schema.ts (JSON-LD)
                        y links.ts (URL de Amazon con etiqueta)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
