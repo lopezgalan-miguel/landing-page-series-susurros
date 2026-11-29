@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = 4321;
 
+// site.spec.ts compila el sitio y lee el código: no usa el navegador y corre una sola vez.
+const buildOnly = /site\.spec\.ts$/;
+
 // e2e sobre el sitio compilado: antes se ejecuta `pnpm build` y `pnpm preview` sirve dist/.
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -16,10 +19,12 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
+      testIgnore: buildOnly,
       use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
     },
     {
       name: 'mobile-no-js',
+      testIgnore: buildOnly,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
@@ -28,15 +33,21 @@ export default defineConfig({
     },
     {
       name: 'desktop',
+      testIgnore: buildOnly,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
     {
       name: 'desktop-no-js',
+      testIgnore: buildOnly,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
         javaScriptEnabled: false,
       },
+    },
+    {
+      name: 'build',
+      testMatch: buildOnly,
     },
   ],
   webServer: {

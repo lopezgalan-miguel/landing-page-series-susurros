@@ -1,0 +1,40 @@
+---
+// Layout de todas las páginas: documento en castellano, metadatos y enlace de salto al contenido.
+// Sin textos propios: el título y la descripción llegan por props y el resto sale de ui.json.
+import '../styles/global.css';
+import { absoluteUrl } from '../lib/urls';
+import { ui } from '../lib/ui';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+
+// Canonical absoluto a partir de `site` (astro.config) y la ruta de la página actual.
+const canonical = absoluteUrl(Astro.url.pathname, Astro.site);
+const mainId = 'contenido';
+---
+
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#100c0d" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+  </head>
+  <body>
+    <a
+      class="fixed top-4 left-4 z-10 -translate-y-[160%] bg-paper px-4 py-[.6rem] text-ink focus:translate-y-0"
+      href={`#${mainId}`}
+    >
+      {ui.skipLink}
+    </a>
+    <main id={mainId}>
+      <slot />
+    </main>
+  </body>
+</html>

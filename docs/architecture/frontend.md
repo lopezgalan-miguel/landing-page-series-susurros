@@ -58,6 +58,8 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta |
 | `BookSwitcher` | El libro actual | Dos enlaces entre las páginas de libro, con el actual marcado |
 
+Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`.
+
 ### Navegación y pie
 
 - La navegación solo muestra «Inicio» (`/`). Cada PR añade su entrada al crear su página. La cabecera no lleva el enlace «Web del autor» en el PR-01.
