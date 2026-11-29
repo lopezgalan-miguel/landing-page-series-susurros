@@ -1,7 +1,10 @@
 ---
-// Layout de todas las páginas: documento en castellano, metadatos y enlace de salto al contenido.
+// Layout de todas las páginas: documento en castellano, metadatos, enlace de salto al contenido,
+// cabecera y pie.
 // Sin textos propios: el título y la descripción llegan por props y el resto sale de ui.json.
 import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
 import { absoluteUrl } from '../lib/urls';
 import { ui } from '../lib/ui';
 
@@ -33,8 +36,10 @@ const mainId = 'contenido';
     >
       {ui.skipLink}
     </a>
+    <Header currentPath={Astro.url.pathname} />
     <main id={mainId}>
       <slot />
     </main>
+    <Footer />
   </body>
 </html>

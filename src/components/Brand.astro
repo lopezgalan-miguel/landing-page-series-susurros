@@ -1,0 +1,21 @@
+---
+// Marca del autor (cuadro con las iniciales y nombre), enlace a la portada. La usan la cabecera y
+// el pie. Sin props: los textos salen de ui.json. Medidas de .brand y .brand-mark del mockup.
+import { ui } from '../lib/ui';
+
+const { name, initials, label } = ui.brand;
+---
+
+<a
+  class="inline-flex items-center justify-self-start gap-[.8rem] text-[.75rem] font-semibold tracking-[.17em] whitespace-nowrap text-paper uppercase max-mobile:min-h-11 max-mobile:gap-[.55rem] max-mobile:text-[.68rem]"
+  href="/"
+  aria-label={label}
+>
+  <span
+    class="grid size-9 shrink-0 place-items-center border border-[#da918372] font-serif text-[1.12rem] leading-none tracking-[-.07em] text-rose max-mobile:size-[1.95rem] max-mobile:text-[1rem]"
+    aria-hidden="true"
+  >
+    {initials}
+  </span>
+  <span>{name}</span>
+</a>

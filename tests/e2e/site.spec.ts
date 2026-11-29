@@ -190,8 +190,15 @@ test.describe('domain only in astro.config', () => {
   });
 });
 
-// Las plantillas de esta tarea no escriben ningún texto: todos salen de src/content/ui.json.
-const templates = ['src/layouts/Base.astro', 'src/pages/index.astro'];
+// Componentes de la cabecera y el pie (T7), con nombres en inglés (ADR-015).
+const components = [
+  'src/components/Brand.astro',
+  'src/components/Header.astro',
+  'src/components/Footer.astro',
+];
+
+// Las plantillas no escriben ningún texto: todos salen de src/content/ui.json.
+const templates = ['src/layouts/Base.astro', 'src/pages/index.astro', ...components];
 
 // Quita el frontmatter, los comentarios y las expresiones {…} y deja el marcado.
 const markupOf = (source: string) =>
@@ -205,7 +212,7 @@ const markupOf = (source: string) =>
 // Atributos con texto para personas: si van escritos a mano, son texto visible o leído.
 const textAttributes = ['title', 'alt', 'aria-label', 'placeholder', 'content'];
 
-test.describe('no texts in Base.astro and index.astro', () => {
+test.describe('no texts in the templates', () => {
   for (const template of templates) {
     test(`${template} has no literal text between tags`, () => {
       const markup = markupOf(readFileSync(path.join(root, template), 'utf8'));
@@ -290,6 +297,199 @@ test.describe('no texts in Base.astro and index.astro', () => {
       const text = decodeEntities(html);
       for (const old of stringsOf(original).filter((value) => /\p{L}{3}/u.test(value))) {
         expect(text, old).not.toContain(old);
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
+});
+
+// Bloques del HTML generado, sin navegador.
+const blocksOf = (html: string, tag: string): string[] =>
+  [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'gi'))].map(
+    (match) => match[0],
+  );
+const anchorsOf = (html: string) =>
+  [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi)].map((match) => ({
+    tag: `<a${match[1]}>`,
+    text: decodeEntities(match[2].replace(/<[^>]+>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim(),
+  }));
+
+test.describe('Brand, Header and Footer components', () => {
+  test('exist in src/components with their English names', () => {
+    for (const file of components) {
+      expect(existsSync(path.join(root, file)), file).toBe(true);
+    }
+    // Ningún resto de los nombres antiguos del plan (ADR-015).
+    const old = listFiles(path.join(root, 'src'))
+      .map((file) => path.relative(root, file))
+      .filter((file) => /(^|\/)(Cabecera|Pie|Marca)\.astro$/i.test(file));
+    expect(old).toEqual([]);
+  });
+
+  test('have no <style> block and no inline style attribute: Tailwind utility classes', () => {
+    for (const file of [...components, 'src/layouts/Base.astro']) {
+      expect(existsSync(path.join(root, file)), file).toBe(true);
+      const source = readFileSync(path.join(root, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      expect(source, file).not.toMatch(/<style\b/i);
+      expect(source, file).not.toMatch(/\sstyle\s*=/i);
+      expect(source, file).not.toMatch(/\sis:global\b/);
+    }
+    // Las clases de utilidad están en el marcado.
+    for (const file of components) {
+      const source = readFileSync(path.join(root, file), 'utf8');
+      expect(source, file).toMatch(/\sclass(:list)?\s*=/);
+    }
+  });
+
+  test('use the theme tokens by name, not their values copied as arbitrary values', () => {
+    // Los tokens del mockup son el tema de Tailwind (ADR-016): bg-ink, text-paper, font-serif,
+    // px-gutter, min-h-header, max-w-container… Copiar su valor (text-[#f3e9e1], px-[5.75vw],
+    // font-['DM_Sans']) deja el componente fuera del tema. Los colores del mockup que no son
+    // tokens (#0e0a0bd9, #da918372, #0c090a) sí pueden ir como valor arbitrario.
+    const tokenValues = [
+      /#f3e9e1/i,
+      /#c1aeaa/i,
+      /#ed9d99/i,
+      /#8d2d39/i,
+      /#100c0d/i,
+      /#e5c3bd/i,
+      /Instrument[\s_]Serif/i,
+      /DM[\s_]Sans/i,
+      /5\.75vw/,
+      /(?<![\d.])75rem/,
+      /(?<![\d.])5\.125rem/,
+      /(?<![\d.])4\.5rem/,
+      /(?<![\d.])4\.25rem/,
+      /cubic-bezier/,
+    ];
+    for (const file of components) {
+      expect(existsSync(path.join(root, file)), file).toBe(true);
+      const source = readFileSync(path.join(root, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      const found = tokenValues.filter((value) => value.test(source)).map(String);
+      expect(found, file).toEqual([]);
+    }
+  });
+
+  test('keep their CSS in Tailwind classes: no CSS imports and no component rules in global.css', () => {
+    for (const file of components) {
+      expect(existsSync(path.join(root, file)), file).toBe(true);
+      const source = readFileSync(path.join(root, file), 'utf8');
+      expect(source, file).not.toMatch(/import\s+['"][^'"]+\.css(\?[^'"]*)?['"]/);
+    }
+    // La única hoja de estilos es global.css, y no tiene reglas de componentes: ni selectores de
+    // clase (.site-header, .brand…) ni @apply. Solo tema, @font-face y base mínima.
+    const sheets = listFiles(path.join(root, 'src'))
+      .filter((file) => /\.(css|scss|sass|less)$/.test(file))
+      .map((file) => path.relative(root, file));
+    expect(sheets).toEqual(['src/styles/global.css']);
+    const css = readFileSync(path.join(root, 'src/styles/global.css'), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    const selectors = [...css.matchAll(/(?:^|[{};])\s*([^{};@]+?)\s*\{/g)].map((match) =>
+      match[1].trim(),
+    );
+    expect(selectors.filter((selector) => /(^|[\s,>+~(])\.[A-Za-z_-]/.test(selector))).toEqual([]);
+    expect(css).not.toMatch(/@apply\b/);
+    // Y ningún componente queda maquetado desde la base con selectores de etiqueta.
+    expect(selectors.filter((selector) => /\b(header|footer|nav)\b/.test(selector))).toEqual([]);
+  });
+
+  test('Base renders Header and Footer, and both render Brand', () => {
+    const read = (file: string) => {
+      expect(existsSync(path.join(root, file)), file).toBe(true);
+      return readFileSync(path.join(root, file), 'utf8');
+    };
+    const base = read('src/layouts/Base.astro');
+    expect(base).toMatch(/import\s+Header\s+from\s+['"][./]*components\/Header\.astro['"]/);
+    expect(base).toMatch(/import\s+Footer\s+from\s+['"][./]*components\/Footer\.astro['"]/);
+    expect(base).toMatch(/<Header\b/);
+    expect(base).toMatch(/<Footer\b/);
+    for (const file of ['src/components/Header.astro', 'src/components/Footer.astro']) {
+      const source = read(file);
+      expect(source, file).toMatch(/import\s+Brand\s+from\s+['"]\.\/Brand\.astro['"]/);
+      expect(source, file).toMatch(/<Brand\b/);
+    }
+    // La marca no recibe nada: sus textos salen de ui.json.
+    expect(read('src/components/Header.astro')).toMatch(/<Brand\s*\/>/);
+    expect(read('src/components/Footer.astro')).toMatch(/<Brand\s*\/>/);
+  });
+
+  test('render every text from ui.json and mark as current only the entry of each page', () => {
+    // Copia con todos los textos de ui.json cambiados, una segunda entrada de navegación que
+    // apunta a una página de prueba y esa página. Así se ve que la cabecera recorre las entradas
+    // de ui.json y que «actual» depende de la ruta de cada página, no de estar en /.
+    const dir = copyProject();
+    try {
+      const marked = markedUi(readUi(dir), {
+        'brand.label': 'Marca de prueba & «inicio»',
+        'nav.label': 'Navegación de prueba',
+      });
+      const ui = {
+        ...marked,
+        nav: {
+          ...marked.nav,
+          items: [...marked.nav.items, { label: 'Entrada de prueba', href: probePage.path }],
+        },
+      };
+      writeUiInCopy(dir, ui);
+      writeFileInCopy(dir, probePage.file, probeSource);
+      // Y una página que no tiene entrada en la navegación: ninguna entrada es la actual (ni la
+      // primera ni «Inicio» por defecto). Así será la 404.
+      writeFileInCopy(dir, 'src/pages/prueba/sin-entrada.astro', probeSource);
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+
+      const pages = [
+        { file: 'index.html', current: '/' },
+        { file: 'prueba/pagina-anidada/index.html', current: probePage.path },
+        { file: 'prueba/sin-entrada/index.html', current: null },
+      ];
+      for (const { file, current } of pages) {
+        const html = readFileSync(path.join(result.outDir, file), 'utf8');
+
+        const headers = blocksOf(html, 'header');
+        expect(headers, file).toHaveLength(1);
+        const navs = blocksOf(headers[0], 'nav');
+        expect(navs, file).toHaveLength(1);
+        expect(decodeEntities(attrOf(tagsOf(navs[0], 'nav')[0] ?? '', 'aria-label') ?? '')).toBe(
+          ui.nav.label,
+        );
+        const items = anchorsOf(navs[0]);
+        // Todas las entradas de ui.json, en orden, con su ruta.
+        expect(
+          items.map(({ tag, text }) => ({ label: text, href: attrOf(tag, 'href') })),
+          file,
+        ).toEqual(ui.nav.items);
+        // Solo la de la página actual lleva aria-current="page"; «/» no cuenta como prefijo.
+        expect(
+          items.map(({ tag }) => attrOf(tag, 'aria-current') ?? null),
+          file,
+        ).toEqual(ui.nav.items.map(({ href }) => (href === current ? 'page' : null)));
+        expect(html.match(/\saria-current\s*=/g) ?? [], file).toHaveLength(current ? 1 : 0);
+
+        // La marca, en la cabecera y en el pie, con los textos de ui.json.
+        const footers = blocksOf(html, 'footer');
+        expect(footers, file).toHaveLength(1);
+        for (const block of [headers[0], footers[0]]) {
+          const brand = anchorsOf(block)[0];
+          expect(brand, file).toBeDefined();
+          expect(attrOf(brand.tag, 'href')).toBe('/');
+          expect(decodeEntities(attrOf(brand.tag, 'aria-label') ?? '')).toBe(ui.brand.label);
+          expect(brand.text).toContain(ui.brand.initials);
+          expect(brand.text).toContain(ui.brand.name);
+        }
+
+        // Los textos legales, en orden y sin destino.
+        const legal = anchorsOf(footers[0]).slice(1);
+        expect(
+          legal.map(({ text }) => text),
+          file,
+        ).toEqual(ui.footer.legalLinks.map(({ label }) => label));
+        for (const { tag } of legal) expect(tag, file).not.toMatch(/\shref\b/i);
       }
     } finally {
       removeDir(dir);

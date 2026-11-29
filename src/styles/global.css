@@ -7,7 +7,7 @@
 
 /* Tokens de :root del mockup como tema de Tailwind (docs/architecture/frontend.md#estilos). */
 @theme {
-  /* Cortes del mockup: max-tablet: (hasta 52rem) y max-mobile: (hasta 42rem). */
+  /* Cortes del mockup: max-tablet: (por debajo de 52rem) y max-mobile: (por debajo de 42rem). */
   --breakpoint-tablet: 52rem;
   --breakpoint-mobile: 42rem;
 
@@ -63,14 +63,17 @@
     color-scheme: dark;
   }
 
-  /* Altura de la cabecera en los cortes del mockup; el de 42rem va después para ganar. */
-  @media (max-width: 52rem) {
+  /*
+   * Altura de la cabecera en los cortes del mockup; el de 42rem va después para ganar. Misma
+   * forma que las variantes max-*: de Tailwind («width <»): a 672 px todo sale del mismo corte.
+   */
+  @media (width < 52rem) {
     :root {
       --spacing-header: 4.5rem;
     }
   }
 
-  @media (max-width: 42rem) {
+  @media (width < 42rem) {
     :root {
       --spacing-header: 4.25rem;
     }

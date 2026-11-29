@@ -92,19 +92,20 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 | `sans` | `"DM Sans", system-ui, sans-serif` |
 | `gutter` | `clamp(1.25rem, 5.75vw, 6.5rem)` |
 | `container` | `75rem` |
-| `header` | `5.125rem`; `4.5rem` hasta 52rem y `4.25rem` hasta 42rem |
+| `header` | `5.125rem`; `4.5rem` por debajo de 52rem y `4.25rem` por debajo de 42rem |
 | `ease` | `cubic-bezier(.19, 1, .22, 1)` |
 
 - Tipografías: Instrument Serif (normal y cursiva) y DM Sans, autoalojadas en WOFF2 en `src/assets/fonts/`.
 - En el tema de Tailwind (`@theme` de `global.css`) los tokens son `--color-*`, `--font-serif`, `--font-sans`, `--spacing-gutter`, `--spacing-header`, `--container-container` y `--ease-ease`, y se usan como `bg-ink`, `text-paper`, `font-serif`, `px-gutter`, `min-h-header`, `max-w-container` y `ease-ease`. La altura de la cabecera cambia en los cortes sobrescribiendo `--spacing-header` en la base.
 - Dos cortes: 52rem y 42rem, como breakpoints `tablet` y `mobile` del tema (variantes `max-tablet:` y `max-mobile:`). Por debajo de 42rem la navegación se compacta, las tarjetas se apilan y los relatos pasan a carrusel.
+- Los cortes excluyen el valor límite (`width < 52rem`, `width < 42rem`), como las variantes `max-*:` de Tailwind; las `@media` de la base usan la misma forma para que a 672 px la altura de la cabecera y su rejilla salgan del mismo corte. El mockup usa `max-width` (lo incluye): solo difiere en ese píxel.
 - Las medidas que no estén aquí se toman del mockup.
 
 ## Comportamiento
 
 Todo funciona sin JavaScript. Con él se añade:
 
-- **Navegación:** marca la sección actual y da fondo a la cabecera al bajar.
+- **Navegación:** marca la sección actual y da fondo a la cabecera al bajar más de 40 px. El script solo pone o quita el atributo `data-scrolled` en la cabecera; el fondo opaco y la línea inferior salen de clases de Tailwind (`data-scrolled:`), y sus transiciones solo se aplican sin movimiento reducido. Sin JavaScript la cabecera conserva el degradado.
 - **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS. El script solo mueve con las flechas y actualiza el contador.
 - **Analítica:** envía los eventos de los botones.
 
