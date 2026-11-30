@@ -76,18 +76,20 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // contiene (el <li> de la lista, con la clase group) es par, la rejilla pasa a 1fr/.82fr y el
   // texto va primero solo a la vista (order): el HTML no cambia. El antetítulo es el número del
   // relato (.story-number), decorativo. La lista pone las líneas, el relleno y el ancla.
+  // Por debajo de 42rem es el contenido de una tarjeta del carrusel (el <li> pone el borde y el
+  // fondo): imagen arriba sin marco ni sombra, con una línea debajo, y texto con relleno.
   story: {
-    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-[1.2rem]',
-    visual: framedVisual,
+    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
+    visual: `${framedVisual} max-mobile:border-0 max-mobile:border-b max-mobile:border-line max-mobile:shadow-none`,
     image: 'block aspect-square h-auto w-full object-cover',
     sizes: `${mobileSizes}, (width < 70rem) 42vw, 26rem`,
     loading: 'lazy',
-    copy: 'min-w-0 mobile:group-even:order-first',
+    copy: 'min-w-0 mobile:group-even:order-first max-mobile:px-[1.1rem] max-mobile:pt-[1.05rem] max-mobile:pb-[1.35rem]',
     eyebrow:
-      "mb-[.8rem] flex items-center gap-[.65rem] font-serif text-[clamp(1.35rem,2vw,1.85rem)] leading-none font-normal text-rose tabular-nums lining-nums after:h-px after:w-[1.8rem] after:bg-current after:opacity-55 after:content-['']",
+      "mb-[.8rem] flex items-center gap-[.65rem] font-serif text-[clamp(1.35rem,2vw,1.85rem)] leading-none font-normal text-rose tabular-nums lining-nums after:h-px after:w-[1.8rem] after:bg-current after:opacity-55 after:content-[''] max-mobile:mb-[.55rem]",
     eyebrowHidden: true,
     heading:
-      'mt-0 mb-[.8rem] font-serif text-[clamp(2.45rem,4.35vw,4.15rem)] leading-[.98] font-normal tracking-[-.018em] text-balance text-paper',
+      'mt-0 mb-[.8rem] font-serif text-[clamp(2.45rem,4.35vw,4.15rem)] leading-[.98] font-normal tracking-[-.018em] text-balance text-paper max-mobile:mb-[.65rem] max-mobile:text-[2.15rem]',
     text: 'max-w-[28rem] text-pretty text-muted',
     quote: null,
     actions: 'mt-[1.2rem] flex flex-wrap items-center gap-[1rem]',

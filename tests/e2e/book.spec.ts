@@ -45,6 +45,7 @@ import {
   expectPx,
   hasBottomLine,
   isColor,
+  parseColor,
   px,
   stylesOf,
   type Rgba,
@@ -3477,6 +3478,935 @@ for (const book of books) {
         expect(decodeEntities(html), other.id).not.toContain(other.data.alt);
       }
     });
+  });
+}
+
+// Carrusel de relatos por debajo de 42rem (docs/specs/003-libro.md, tarea 8 del plan; frontend.md,
+// «Carrusel de relatos en móvil»): solo CSS, sin JavaScript. Como .story-list del mockup en ese
+// corte, la lista pasa a una rejilla en columnas de 84 % con .9rem de separación, sangrada hasta el
+// borde de la pantalla (margen negativo del gutter y relleno del gutter), con overflow-x auto,
+// scroll-snap-type x mandatory, scroll-padding-inline del gutter, overscroll-behavior-x contain y
+// sin barra; cada relato es una tarjeta (.story-entry: borde #cea29c38, fondo #150f11, sin relleno)
+// con la imagen arriba (sin marco ni sombra, solo una línea debajo), el texto con su relleno
+// (.story-copy: 1.05rem 1.1rem 1.35rem) y scroll-snap-align start. Las pruebas cambian la ventana
+// con setViewportSize, así que corren en los cuatro proyectos: también sin JavaScript.
+
+const carouselGap = 0.9 * 16;
+const carouselColumnShare = 0.84;
+const carouselColors = {
+  // Borde de .story-entry en el carrusel: #cea29c38
+  cardBorder: [0xce, 0xa2, 0x9c, 0x38 / 255],
+  // Fondo de .story-entry en el carrusel: #150f11
+  cardBackground: [0x15, 0x0f, 0x11, 1],
+} as const satisfies Record<string, Rgba>;
+
+interface CarouselCard {
+  id: string;
+  box: Box;
+  snapAlign: string;
+  listStyle: string;
+  // Elemento que dibuja la tarjeta: el <li> o el bloque de dentro con borde en los cuatro lados.
+  frame: { box: Box; widths: string[]; styles: string[]; color: string; background: string } | null;
+  liBackground: string;
+  visual: {
+    box: Box;
+    widths: string[];
+    bottomStyle: string;
+    bottomColor: string;
+    shadow: string;
+  } | null;
+  image: Box | null;
+  number: Box | null;
+  heading: Box | null;
+  headingSize: string;
+  synopsis: Box | null;
+}
+
+interface CarouselList {
+  box: Box;
+  scrollWidth: number;
+  clientWidth: number;
+  scrollHeight: number;
+  clientHeight: number;
+  scrollLeft: number;
+  display: string;
+  gridAutoFlow: string;
+  columnGap: string;
+  overflowX: string;
+  scrollSnapType: string;
+  scrollPaddingLeft: string;
+  scrollPaddingRight: string;
+  overscrollBehaviorX: string;
+  scrollbarWidth: string;
+  paddingTop: string;
+  paddingBottom: string;
+  paddingLeft: string;
+  paddingRight: string;
+}
+
+interface Carousel {
+  clientWidth: number;
+  innerHeight: number;
+  docScrollWidth: number;
+  scrollX: number;
+  list: CarouselList;
+  cards: CarouselCard[];
+}
+
+// Lista de relatos (padre del <li> del primer relato) y cada tarjeta, con cajas y estilos calculados.
+const carouselOf = (page: Page, book: Book): Promise<Carousel | null> => {
+  const ofBook = storiesOfBook(book, stories);
+  return page.evaluate(
+    ({ ids, numbers, synopses }) => {
+      const norm = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim();
+      const boxOf = (element: Element | null) => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      const innermostWithText = (root: Element, wanted: string) => {
+        const matches = [...root.querySelectorAll('*')].filter(
+          (element) => norm(element.textContent) === wanted,
+        );
+        return (
+          matches.find(
+            (element) => !matches.some((other) => other !== element && element.contains(other)),
+          ) ?? null
+        );
+      };
+      const sides = ['top', 'right', 'bottom', 'left'];
+      const first = document.getElementById(ids[0] ?? '');
+      const list = first?.parentElement;
+      if (!first || !list) return null;
+      const listStyle = getComputedStyle(list);
+      const cards = [];
+      for (const [index, id] of ids.entries()) {
+        const item = document.getElementById(id);
+        const image = item?.querySelector('img');
+        const heading = item?.querySelector('h2');
+        if (!item || !image || !heading) return null;
+        let block: Element | null = image.parentElement;
+        while (block && !block.contains(heading)) block = block.parentElement;
+        if (!block || !item.contains(block)) return null;
+        const blockElement = block;
+        // Del <li> al bloque de MediaBlock: el primero con borde sólido en los cuatro lados.
+        const chain: Element[] = [];
+        for (let node: Element | null = blockElement; node; node = node.parentElement) {
+          chain.unshift(node);
+          if (node === item) break;
+        }
+        const framed = chain.find((element) => {
+          const style = getComputedStyle(element);
+          return sides.every(
+            (side) =>
+              style.getPropertyValue(`border-${side}-style`) === 'solid' &&
+              Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
+          );
+        });
+        const frameStyle = framed ? getComputedStyle(framed) : null;
+        const visualElement =
+          [...blockElement.children].find((child) => child.contains(image)) ?? null;
+        const visualStyle = visualElement ? getComputedStyle(visualElement) : null;
+        const itemStyle = getComputedStyle(item);
+        cards.push({
+          id,
+          box: boxOf(item) as { x: number; y: number; width: number; height: number },
+          snapAlign: itemStyle.scrollSnapAlign,
+          listStyle: itemStyle.listStyleType,
+          frame:
+            framed && frameStyle
+              ? {
+                  box: boxOf(framed) as { x: number; y: number; width: number; height: number },
+                  widths: sides.map((side) => frameStyle.getPropertyValue(`border-${side}-width`)),
+                  styles: sides.map((side) => frameStyle.getPropertyValue(`border-${side}-style`)),
+                  color: frameStyle.borderTopColor,
+                  background: frameStyle.backgroundColor,
+                }
+              : null,
+          liBackground: itemStyle.backgroundColor,
+          visual:
+            visualElement && visualStyle
+              ? {
+                  box: boxOf(visualElement) as {
+                    x: number;
+                    y: number;
+                    width: number;
+                    height: number;
+                  },
+                  widths: sides.map((side) =>
+                    visualStyle.getPropertyValue(`border-${side}-style`) === 'none'
+                      ? '0px'
+                      : visualStyle.getPropertyValue(`border-${side}-width`),
+                  ),
+                  bottomStyle: visualStyle.borderBottomStyle,
+                  bottomColor: visualStyle.borderBottomColor,
+                  shadow: visualStyle.boxShadow,
+                }
+              : null,
+          image: boxOf(image),
+          number: boxOf(innermostWithText(item, numbers[index] ?? '')),
+          heading: boxOf(heading),
+          headingSize: getComputedStyle(heading).fontSize,
+          synopsis: boxOf(innermostWithText(item, synopses[index] ?? '')),
+        });
+      }
+      return {
+        clientWidth: document.documentElement.clientWidth,
+        innerHeight: window.innerHeight,
+        docScrollWidth: document.documentElement.scrollWidth,
+        scrollX: window.scrollX,
+        list: {
+          box: boxOf(list) as { x: number; y: number; width: number; height: number },
+          scrollWidth: list.scrollWidth,
+          clientWidth: list.clientWidth,
+          scrollHeight: list.scrollHeight,
+          clientHeight: list.clientHeight,
+          scrollLeft: list.scrollLeft,
+          display: listStyle.display,
+          gridAutoFlow: listStyle.gridAutoFlow,
+          columnGap: listStyle.columnGap,
+          overflowX: listStyle.overflowX,
+          scrollSnapType: listStyle.scrollSnapType,
+          scrollPaddingLeft: listStyle.scrollPaddingLeft,
+          scrollPaddingRight: listStyle.scrollPaddingRight,
+          overscrollBehaviorX: listStyle.overscrollBehaviorX,
+          scrollbarWidth: listStyle.scrollbarWidth,
+          paddingTop: listStyle.paddingTop,
+          paddingBottom: listStyle.paddingBottom,
+          paddingLeft: listStyle.paddingLeft,
+          paddingRight: listStyle.paddingRight,
+        },
+        cards,
+      };
+    },
+    {
+      ids: ofBook.map(({ id }) => id),
+      numbers: ofBook.map(storyNumberOf),
+      synopses: ofBook.map(storySynopsisOf),
+    },
+  );
+};
+
+// Medidas esperadas del carrusel con la ventana de `width` px y el documento de `clientWidth` px:
+// cada tarjeta mide el 84 % del contenido de la lista (su ancho menos el gutter a cada lado).
+const carouselMetricsAt = (width: number, clientWidth: number) => {
+  const gutter = gutterOf(width);
+  const card = carouselColumnShare * (clientWidth - 2 * gutter);
+  return { gutter, card, step: card + carouselGap };
+};
+
+// Posiciones de ajuste del carrusel: la tarjeta i alineada al inicio (i pasos), salvo las del final,
+// que no pueden subir hasta ahí y se quedan en el máximo de la lista.
+const snapPositionsOf = (count: number, step: number, max: number) =>
+  [...new Set(Array.from({ length: count }, (_, index) => Math.min(index * step, max)))].sort(
+    (a, b) => a - b,
+  );
+const nearestSnapDistance = (scrollLeft: number, positions: number[]) =>
+  Math.min(...positions.map((position) => Math.abs(position - scrollLeft)));
+
+// Capas de box-shadow que se ven: descarta «none» y las transparentes (las de ring de Tailwind).
+const visibleShadowLayers = (shadow: string) =>
+  shadow === 'none'
+    ? []
+    : shadow
+        .split(/,(?![^(]*\))/)
+        .map((layer) => layer.trim())
+        .filter((layer) => !/^rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)/.test(layer));
+
+const listLocatorOf = (page: Page, book: Book) => {
+  const [first] = storiesOfBook(book, stories);
+  return mainOf(page)
+    .locator('ol')
+    .filter({ has: page.locator(`li[id="${first?.id ?? ''}"]`) });
+};
+
+// Ventana de `width` × 844, la página del libro abierta, las fuentes cargadas y la lista a la vista.
+const openCarousel = async (page: Page, url: string, book: Book, width = 390) => {
+  await page.setViewportSize({ width, height: 844 });
+  await openStories(page, url, book);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const list = listLocatorOf(page, book);
+  await expect(list, 'no hay una única lista con los relatos').toHaveCount(1);
+  await list.scrollIntoViewIfNeeded();
+  return list;
+};
+
+const listScrollLeftOf = (list: Locator) => list.evaluate((element) => element.scrollLeft);
+
+// Espera a que el desplazamiento de la lista se pare (el ajuste termina después del gesto).
+const settledScrollLeftOf = async (list: Locator) => {
+  let previous = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const current = await listScrollLeftOf(list);
+        const stable = Math.abs(current - previous) < 0.5;
+        previous = current;
+        return stable;
+      },
+      { intervals: [150, 150, 200, 250, 300], timeout: 5_000 },
+    )
+    .toBe(true);
+  return listScrollLeftOf(list);
+};
+
+const expectCarouselLayout = async (page: Page, book: Book, width: number) => {
+  const carousel = await carouselOf(page, book);
+  expect(carousel, 'faltan relatos, sus imágenes o sus titulares').not.toBeNull();
+  if (!carousel) return;
+  const { list, cards, clientWidth } = carousel;
+  const { gutter, card, step } = carouselMetricsAt(width, clientWidth);
+  const label = `${book.id} a ${width} px`;
+  expect(cards).toHaveLength(storiesOfBook(book, stories).length);
+  // La lista se desplaza de lado; la página, no.
+  expect(
+    list.scrollWidth,
+    `${label}: la lista no se desplaza en horizontal (scrollWidth ${list.scrollWidth}, clientWidth ${list.clientWidth})`,
+  ).toBeGreaterThan(list.clientWidth + step);
+  expect(carousel.docScrollWidth, `${label}: la página se desplaza de lado`).toBeLessThanOrEqual(
+    clientWidth,
+  );
+  expect(carousel.scrollX, label).toBe(0);
+  // Ni barra ni desplazamiento vertical dentro de la lista: las tarjetas caben enteras en alto.
+  expect(
+    list.scrollHeight,
+    `${label}: la lista recorta las tarjetas en vertical`,
+  ).toBeLessThanOrEqual(list.clientHeight + 1);
+  // Sangrada hasta los dos bordes de la pantalla.
+  expect(
+    Math.abs(list.box.x),
+    `${label}: la lista no llega al borde izquierdo`,
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(list.box.width - clientWidth),
+    `${label}: la lista no ocupa todo el ancho (${list.box.width})`,
+  ).toBeLessThanOrEqual(0.5);
+  // Estilos de .story-list en el carrusel.
+  expect(list.display, label).toBe('grid');
+  expect(list.gridAutoFlow, label).toBe('column');
+  expectPx(list.columnGap, carouselGap, `${label}: separación entre tarjetas`, 0.1);
+  expect(list.overflowX, label).toBe('auto');
+  expect(list.scrollSnapType, label).toBe('x mandatory');
+  expect(list.overscrollBehaviorX, label).toBe('contain');
+  expect(list.scrollbarWidth, `${label}: la lista muestra la barra`).toBe('none');
+  expectPx(list.paddingLeft, gutter, `${label}: relleno izquierdo de la lista`, 0.1);
+  expectPx(list.paddingRight, gutter, `${label}: relleno derecho de la lista`, 0.1);
+  expectPx(list.scrollPaddingLeft, gutter, `${label}: scroll-padding izquierdo`, 0.1);
+  expectPx(list.scrollPaddingRight, gutter, `${label}: scroll-padding derecho`, 0.1);
+  expectPx(list.paddingTop, 0.25 * 16, `${label}: relleno de arriba de la lista`, 0.1);
+  expectPx(list.paddingBottom, 1 * 16, `${label}: relleno de abajo de la lista`, 0.1);
+  // Todas las tarjetas en una fila, del mismo ancho (84 %) y alto, separadas .9rem.
+  for (const [index, entry] of cards.entries()) {
+    const cardLabel = `${label}: ${entry.id} (tarjeta ${index + 1})`;
+    expect(
+      Math.abs(entry.box.width - card),
+      `${cardLabel}: ancho ${entry.box.width}`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(entry.box.x - (gutter + index * step)),
+      `${cardLabel}: posición ${entry.box.x}`,
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(entry.box.y - (list.box.y + 0.25 * 16)),
+      `${cardLabel}: no está en la fila del carrusel`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(entry.box.height - (cards[0]?.box.height ?? Number.NaN)),
+      `${cardLabel}: las tarjetas no miden lo mismo de alto`,
+    ).toBeLessThanOrEqual(1);
+  }
+  // Una tarjeta entera y la siguiente asomando; la tercera, todavía fuera.
+  const [firstCard, secondCard, thirdCard] = cards;
+  if (!firstCard || !secondCard) throw new Error(`${label}: faltan tarjetas`);
+  expect(firstCard.box.x, `${label}: la primera tarjeta no se ve entera`).toBeGreaterThanOrEqual(0);
+  expect(
+    firstCard.box.x + firstCard.box.width,
+    `${label}: la primera tarjeta no se ve entera`,
+  ).toBeLessThanOrEqual(clientWidth);
+  expect(secondCard.box.x, `${label}: la segunda tarjeta no asoma`).toBeLessThan(clientWidth);
+  expect(
+    secondCard.box.x + secondCard.box.width,
+    `${label}: la segunda tarjeta se ve entera`,
+  ).toBeGreaterThan(clientWidth);
+  if (thirdCard)
+    expect(thirdCard.box.x, `${label}: asoma también la tercera`).toBeGreaterThanOrEqual(
+      clientWidth,
+    );
+};
+
+for (const book of books) {
+  const url = bookPath(book);
+  const ofBook = storiesOfBook(book, stories);
+  const last = ofBook.at(-1);
+  const beforeLast = ofBook.at(-2);
+  if (!last || !beforeLast) throw new Error(`${book.id} no tiene relatos suficientes`);
+
+  test.describe(`story carousel below 42rem on ${url}`, () => {
+    // 390 (el móvil de referencia), 320 (el más estrecho) y 671 (justo por debajo de 42rem).
+    for (const width of [390, 320, 671])
+      test(`at ${width} px lays out the stories as a full-bleed horizontal carousel: one card whole and the next peeking`, async ({
+        page,
+      }) => {
+        await openCarousel(page, url, book, width);
+        await expectCarouselLayout(page, book, width);
+      });
+
+    test('at 390 px every story is a card: border, #150f11 background, image on top and padded text', async ({
+      page,
+    }) => {
+      await openCarousel(page, url, book);
+      const carousel = await carouselOf(page, book);
+      expect(carousel).not.toBeNull();
+      if (!carousel) return;
+      for (const [index, entry] of carousel.cards.entries()) {
+        const label = `${entry.id} (tarjeta ${index + 1}) a 390 px`;
+        // Sin el marcador del navegador.
+        expect(entry.listStyle, label).toBe('none');
+        // La tarjeta: borde de 1 px en #cea29c38 en los cuatro lados, del tamaño del <li>.
+        expect(
+          entry.frame,
+          `${label}: la tarjeta no tiene borde en los cuatro lados`,
+        ).not.toBeNull();
+        if (!entry.frame) continue;
+        expect(entry.frame.widths, label).toEqual(['1px', '1px', '1px', '1px']);
+        expect(entry.frame.styles, label).toEqual(['solid', 'solid', 'solid', 'solid']);
+        expectColor(entry.frame.color, carouselColors.cardBorder, `${label}: borde de la tarjeta`);
+        for (const key of ['x', 'y', 'width', 'height'] as const)
+          expect(
+            Math.abs(entry.frame.box[key] - entry.box[key]),
+            `${label}: el borde no rodea el <li> (${key})`,
+          ).toBeLessThanOrEqual(1);
+        // Fondo #150f11 en la tarjeta (en el elemento del borde o en el <li>).
+        const backgrounds = [entry.frame.background, entry.liBackground];
+        expect(
+          backgrounds.some((value) => isColor(value, carouselColors.cardBackground)),
+          `${label}: fondo de la tarjeta ${backgrounds.join(' / ')}`,
+        ).toBe(true);
+        // La imagen arriba, a todo el ancho de la tarjeta y cuadrada, pegada al borde: sin relleno.
+        const { image, visual, number, heading, synopsis } = entry;
+        if (!image || !visual || !number || !heading || !synopsis)
+          throw new Error(`${label}: faltan la imagen o el texto`);
+        expect(
+          Math.abs(image.x - (entry.box.x + 1)),
+          `${label}: imagen a la izquierda`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(image.y - (entry.box.y + 1)),
+          `${label}: imagen arriba del todo`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(image.width - (entry.box.width - 2)),
+          `${label}: la imagen no ocupa el ancho de la tarjeta (${image.width})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(image.width - image.height),
+          `${label}: la imagen no es cuadrada`,
+        ).toBeLessThanOrEqual(1);
+        // El marco de escritorio desaparece: solo una línea de 1 px debajo y ninguna sombra.
+        expect(visual.widths, `${label}: bordes de la imagen`).toEqual([
+          '0px',
+          '0px',
+          '1px',
+          '0px',
+        ]);
+        expect(visual.bottomStyle, label).toBe('solid');
+        expectColor(visual.bottomColor, colors.line, `${label}: línea bajo la imagen`);
+        expect(visibleShadowLayers(visual.shadow), `${label}: sombra ${visual.shadow}`).toEqual([]);
+        // El texto debajo de la imagen, con el relleno de .story-copy (1.05rem 1.1rem 1.35rem).
+        const visualBottom = visual.box.y + visual.box.height;
+        expect(
+          Math.abs(number.y - visualBottom - 1.05 * 16),
+          `${label}: relleno sobre el número`,
+        ).toBeLessThanOrEqual(1);
+        for (const box of [number, heading, synopsis]) {
+          expect(
+            Math.abs(box.x - (entry.box.x + 1 + 1.1 * 16)),
+            `${label}: relleno izquierdo del texto`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            box.x + box.width,
+            `${label}: el texto invade el relleno derecho`,
+          ).toBeLessThanOrEqual(entry.box.x + entry.box.width - 1 - 1.1 * 16 + 0.5);
+        }
+        expect(
+          entry.box.y + entry.box.height - 1 - (synopsis.y + synopsis.height),
+          `${label}: relleno bajo la sinopsis`,
+        ).toBeGreaterThanOrEqual(1.35 * 16 - 1);
+        // Titular de 2.15rem; .55rem bajo el número y .65rem bajo el titular.
+        expectPx(entry.headingSize, 2.15 * 16, `${label}: tamaño del titular`, 0.1);
+        expect(
+          Math.abs(heading.y - (number.y + number.height) - 0.55 * 16),
+          `${label}: separación entre número y titular`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(synopsis.y - (heading.y + heading.height) - 0.65 * 16),
+          `${label}: separación entre titular y sinopsis`,
+        ).toBeLessThanOrEqual(1);
+      }
+      // La tarjeta más alta marca la fila: su sinopsis queda justo a 1.35rem del borde de abajo.
+      const bottoms = carousel.cards.map(
+        (entry) =>
+          entry.box.y +
+          entry.box.height -
+          1 -
+          ((entry.synopsis?.y ?? 0) + (entry.synopsis?.height ?? 0)),
+      );
+      expect(
+        Math.abs(Math.min(...bottoms) - 1.35 * 16),
+        `rellenos de abajo ${bottoms}`,
+      ).toBeLessThanOrEqual(1);
+    });
+
+    test('at 390 px snaps every card to the start: scroll-snap-type x mandatory and scroll-snap-align start', async ({
+      page,
+    }) => {
+      const list = await openCarousel(page, url, book);
+      const carousel = await carouselOf(page, book);
+      expect(carousel).not.toBeNull();
+      if (!carousel) return;
+      expect(carousel.list.scrollSnapType).toBe('x mandatory');
+      expect(carousel.cards.map(({ id, snapAlign }) => [id, snapAlign])).toEqual(
+        ofBook.map(({ id }) => [id, 'start']),
+      );
+      // Un desplazamiento que se queda entre dos tarjetas acaba en una de ellas, alineada al inicio.
+      const { step } = carouselMetricsAt(390, carousel.clientWidth);
+      const max = carousel.list.scrollWidth - carousel.list.clientWidth;
+      const positions = snapPositionsOf(ofBook.length, step, max);
+      for (const [target, expected] of [
+        [1.3, 1],
+        [2.75, 3],
+      ] as const) {
+        await list.evaluate((element, left) => {
+          element.scrollLeft = left;
+        }, target * step);
+        const settled = await settledScrollLeftOf(list);
+        expect(
+          nearestSnapDistance(settled, positions),
+          `scrollLeft ${settled}: no se ajusta a ninguna tarjeta (${positions.join(', ')})`,
+        ).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(settled - expected * step), `scrollLeft ${settled}`).toBeLessThanOrEqual(
+          1.5,
+        );
+        const box = await storyItemOf(page, ofBook[expected] as Story).boundingBox();
+        expect(
+          Math.abs((box?.x ?? Number.NaN) - gutterOf(390)),
+          `${ofBook[expected]?.id}: no queda alineada al gutter`,
+        ).toBeLessThanOrEqual(1.5);
+      }
+    });
+
+    test('at 390 px slides with the wheel, without moving the page, to the last card, which ends whole and aligned', async ({
+      page,
+    }) => {
+      const list = await openCarousel(page, url, book);
+      const firstBox = await storyItemOf(page, ofBook[0] as Story).boundingBox();
+      if (!firstBox) throw new Error('Sin la primera tarjeta');
+      await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 3);
+      const before = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      // Un gesto corto se ajusta a la tarjeta siguiente o se queda; nunca a medias.
+      const carousel = await carouselOf(page, book);
+      if (!carousel) throw new Error('Sin carrusel');
+      const { step, gutter } = carouselMetricsAt(390, carousel.clientWidth);
+      const max = carousel.list.scrollWidth - carousel.list.clientWidth;
+      expect(max, 'la lista no tiene recorrido horizontal').toBeGreaterThan(step);
+      const positions = snapPositionsOf(ofBook.length, step, max);
+      await page.mouse.wheel(step * 0.8, 0);
+      const afterOne = await settledScrollLeftOf(list);
+      expect(afterOne, 'la rueda no desplaza la lista').toBeGreaterThan(0);
+      expect(
+        nearestSnapDistance(afterOne, positions),
+        `scrollLeft ${afterOne}: se queda entre dos tarjetas`,
+      ).toBeLessThanOrEqual(1.5);
+      // Hasta el final: la lista deja de avanzar en su máximo.
+      for (let attempt = 0; attempt < ofBook.length * 2; attempt += 1) {
+        if ((await listScrollLeftOf(list)) >= max - 1) break;
+        await page.mouse.wheel(step, 0);
+        await settledScrollLeftOf(list);
+      }
+      const end = await settledScrollLeftOf(list);
+      expect(
+        Math.abs(end - max),
+        `la rueda no llega al final (${end} de ${max})`,
+      ).toBeLessThanOrEqual(1);
+      // La última tarjeta, entera y alineada al gutter derecho; la página no se ha movido de lado.
+      const lastBox = await storyItemOf(page, last).boundingBox();
+      if (!lastBox) throw new Error('Sin la última tarjeta');
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(lastBox.x, `${last.id}: no se ve entera`).toBeGreaterThanOrEqual(0);
+      expect(
+        Math.abs(lastBox.x + lastBox.width - (clientWidth - gutter)),
+        `${last.id}: no queda alineada al gutter derecho`,
+      ).toBeLessThanOrEqual(1.5);
+      const after = await page.evaluate(() => ({
+        x: window.scrollX,
+        y: window.scrollY,
+        width: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(after.x, 'la página se ha desplazado de lado').toBe(0);
+      expect(after.y, 'la rueda horizontal ha movido la página').toBe(before.y);
+      expect(after.width).toBeLessThanOrEqual(after.client);
+      // La imagen de la última tarjeta se ha cargado al llegar a ella (también si es diferida).
+      await expect
+        .poll(
+          () =>
+            storyImageOf(page, last).evaluate(
+              (img) =>
+                (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0,
+            ),
+          { message: `${last.id}: la imagen de la última tarjeta no se carga` },
+        )
+        .toBe(true);
+      // La rueda vertical sobre el carrusel sigue moviendo la página: la lista solo atrapa el eje x.
+      // Hacia abajo si queda página por debajo y, si no (la lista está al final), hacia arriba.
+      const vertical = await page.evaluate(() => ({
+        y: window.scrollY,
+        max: document.documentElement.scrollHeight - window.innerHeight,
+      }));
+      expect(vertical.y, 'la página no se puede mover en vertical').toBeGreaterThan(100);
+      const down = vertical.max - vertical.y > 100;
+      await page.mouse.wheel(0, down ? 200 : -200);
+      await expect
+        .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - vertical.y), {
+          message: 'la rueda vertical sobre el carrusel no mueve la página',
+        })
+        .toBeGreaterThan(50);
+      expect(Math.abs((await listScrollLeftOf(list)) - max)).toBeLessThanOrEqual(1);
+    });
+
+    test('at 390 px the list is reached with Tab and scrolls with the arrow keys', async ({
+      page,
+    }) => {
+      const list = await openCarousel(page, url, book);
+      // Desde el último enlace del selector, Tab hasta la lista (o algo dentro de ella).
+      await switcherLinksOf(page).last().focus();
+      let reached = false;
+      for (let step = 0; step < 6 && !reached; step += 1) {
+        await page.keyboard.press('Tab');
+        reached = await list.evaluate((element) => element.contains(document.activeElement));
+      }
+      expect(reached, 'la lista de relatos no recibe el foco con Tab').toBe(true);
+      // El foco se ve: :focus-visible con un contorno de verdad (ni «none», ni 0 px, ni transparente).
+      const focus = await page.evaluate(() => {
+        const active = document.activeElement;
+        if (!active) return null;
+        const style = getComputedStyle(active);
+        return {
+          visible: active.matches(':focus-visible'),
+          style: style.outlineStyle,
+          width: style.outlineWidth,
+          color: style.outlineColor,
+        };
+      });
+      expect(focus?.visible, 'la lista enfocada no está en :focus-visible').toBe(true);
+      expect(focus?.style, 'la lista enfocada no muestra el foco').not.toBe('none');
+      expect(px(focus?.width ?? '0px'), 'contorno del foco de 0 px').toBeGreaterThanOrEqual(1);
+      expect(
+        parseColor(focus?.color ?? '')?.[3] ?? 0,
+        `contorno del foco transparente (${focus?.color})`,
+      ).toBeGreaterThan(0);
+      expect(await listScrollLeftOf(list)).toBe(0);
+      await page.keyboard.press('ArrowRight');
+      const carousel = await carouselOf(page, book);
+      if (!carousel) throw new Error('Sin carrusel');
+      const { step } = carouselMetricsAt(390, carousel.clientWidth);
+      const max = carousel.list.scrollWidth - carousel.list.clientWidth;
+      const positions = snapPositionsOf(ofBook.length, step, max);
+      const moved = await settledScrollLeftOf(list);
+      expect(moved, 'la flecha derecha no desplaza la lista').toBeGreaterThan(0);
+      expect(
+        nearestSnapDistance(moved, positions),
+        `scrollLeft ${moved}: la flecha deja la lista entre dos tarjetas`,
+      ).toBeLessThanOrEqual(1.5);
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
+      // Y la flecha izquierda la devuelve al principio.
+      await page.keyboard.press('ArrowLeft');
+      expect(await settledScrollLeftOf(list), 'la flecha izquierda no vuelve atrás').toBeLessThan(
+        moved,
+      );
+      for (let attempt = 0; attempt < 4 && (await listScrollLeftOf(list)) > 0.5; attempt += 1) {
+        await page.keyboard.press('ArrowLeft');
+        await settledScrollLeftOf(list);
+      }
+      expect(
+        await listScrollLeftOf(list),
+        'la flecha izquierda no llega al principio',
+      ).toBeLessThanOrEqual(0.5);
+      // Una sola parada de tabulación para todo el carrusel: el siguiente Tab sale de la lista (con
+      // un tabindex en cada tarjeta habría que pulsar Tab una vez por relato para pasarlo).
+      await page.keyboard.press('Tab');
+      expect(
+        await list.evaluate((element) => element.contains(document.activeElement)),
+        'el carrusel tiene más de una parada de tabulación',
+      ).toBe(false);
+    });
+
+    test('at 390 px the scrollable list passes axe scrollable-region-focusable', async ({
+      page,
+      browser,
+    }) => {
+      await withAxePage(page, browser, url, async (target, status) => {
+        expect(status).toBe(200);
+        await target.setViewportSize({ width: 390, height: 844 });
+        await target.evaluate(() => document.fonts.ready.then(() => undefined));
+        const results = await new AxeBuilder({ page: target })
+          .include('main')
+          .withRules(['scrollable-region-focusable'])
+          .analyze();
+        expect(
+          results.violations.flatMap(({ id, nodes }) =>
+            nodes.map((node) => `${id}: ${node.target.join(' ')}`),
+          ),
+        ).toEqual([]);
+        // La regla se ha aplicado a la lista: axe la ve como una región desplazable.
+        const applied = results.passes
+          .filter(({ id }) => id === 'scrollable-region-focusable')
+          .flatMap(({ nodes }) => nodes.map((node) => node.html));
+        expect(
+          applied.some((html) => /^<ol\b/i.test(html)),
+          'axe no encuentra la lista como región desplazable',
+        ).toBe(true);
+      });
+    });
+
+    test('at 390 px without JavaScript the carousel shows no arrows and no counter', async ({
+      page,
+    }) => {
+      test.skip(isJsProject(), 'con JavaScript el script muestra las flechas (tarea 9)');
+      await openCarousel(page, url, book);
+      // Ningún botón visible en la página: las flechas están ocultas (hidden) o no existen.
+      const buttons = mainOf(page).getByRole('button');
+      for (const button of await buttons.all()) await expect(button).toBeHidden();
+      await expect(mainOf(page).locator('button:visible')).toHaveCount(0);
+      // Ni el contador «01 / 10».
+      await expect(
+        mainOf(page)
+          .getByText(/^\s*\d{2}\s*\/\s*\d{2}\s*$/)
+          .filter({ visible: true }),
+      ).toHaveCount(0);
+    });
+
+    // Chromium oculta la barra con scrollbar-width; Safari anterior a la 18.2 solo atiende a
+    // ::-webkit-scrollbar. El Chromium de las pruebas no pinta barras, así que se mira en el CSSOM
+    // que alguna regla ::-webkit-scrollbar activa en esta ventana alcanza a la lista y la oculta.
+    test('at 390 px also hides the scrollbar for engines that only read ::-webkit-scrollbar', async ({
+      page,
+    }) => {
+      const list = await openCarousel(page, url, book);
+      const rules = await list.evaluate((element) => {
+        const found: string[] = [];
+        const splitSelectors = (text: string) => {
+          const parts: string[] = [];
+          let depth = 0;
+          let current = '';
+          for (const char of text) {
+            if (char === '(') depth += 1;
+            if (char === ')') depth -= 1;
+            if (char === ',' && depth === 0) {
+              parts.push(current.trim());
+              current = '';
+            } else current += char;
+          }
+          if (current.trim()) parts.push(current.trim());
+          return parts;
+        };
+        const hides = (style: CSSStyleDeclaration) =>
+          style.getPropertyValue('display') === 'none' ||
+          ['0', '0px'].includes(style.getPropertyValue('height').trim());
+        const visit = (list: CSSRuleList, parent: string | null) => {
+          for (const rule of [...list]) {
+            if (rule instanceof CSSMediaRule) {
+              if (window.matchMedia(rule.media.mediaText).matches) visit(rule.cssRules, parent);
+            } else if (rule instanceof CSSSupportsRule) {
+              if (CSS.supports(rule.conditionText)) visit(rule.cssRules, parent);
+            } else if (rule instanceof CSSStyleRule) {
+              const resolved = splitSelectors(rule.selectorText).map((selector) => {
+                if (!parent) return selector;
+                return selector.includes('&')
+                  ? selector.replaceAll('&', `:is(${parent})`)
+                  : `:is(${parent}) ${selector}`;
+              });
+              for (const selector of resolved) {
+                const match = selector.match(/^(.*?)::-webkit-scrollbar(?![-\w])/);
+                if (!match) continue;
+                const base = (match[1] ?? '').trim() || '*';
+                try {
+                  if (element.matches(base) && hides(rule.style)) found.push(selector);
+                } catch {
+                  // Selector que matches() no entiende: no cuenta.
+                }
+              }
+              visit(rule.cssRules, resolved.join(', '));
+            } else if ('cssRules' in rule) visit((rule as CSSGroupingRule).cssRules, parent);
+          }
+        };
+        for (const sheet of [...document.styleSheets]) {
+          try {
+            visit(sheet.cssRules, null);
+          } catch {
+            // Hoja de otro origen: no se puede leer.
+          }
+        }
+        return found;
+      });
+      expect(rules, 'ninguna regla ::-webkit-scrollbar oculta la barra de la lista').not.toEqual(
+        [],
+      );
+    });
+
+    // El ancla del ejemplo de la especificación (/susurros-de-terror/#la-foto es el primer relato)
+    // también funciona con el carrusel ya movido: la lista vuelve atrás hasta su tarjeta.
+    test(`at 390 px following #${ofBook[0]?.id} after sliding to the end brings its card back`, async ({
+      page,
+    }) => {
+      const first = ofBook[0];
+      if (!first) throw new Error(`${book.id} no tiene relatos`);
+      const list = await openCarousel(page, url, book);
+      await list.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth;
+      });
+      const carousel = await carouselOf(page, book);
+      if (!carousel) throw new Error('Sin carrusel');
+      const { step, gutter } = carouselMetricsAt(390, carousel.clientWidth);
+      expect(
+        await settledScrollLeftOf(list),
+        'la lista no se ha podido llevar al final',
+      ).toBeGreaterThan(step);
+      await page.evaluate((id) => {
+        window.location.hash = id;
+      }, first.id);
+      await expect
+        .poll(() => listScrollLeftOf(list), {
+          message: `${first.id}: la lista no vuelve a su tarjeta`,
+        })
+        .toBeLessThanOrEqual(0.5);
+      const box = await storyItemOf(page, first).boundingBox();
+      expect(
+        Math.abs((box?.x ?? Number.NaN) - gutter),
+        `${first.id}: no queda alineada al gutter`,
+      ).toBeLessThanOrEqual(1.5);
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
+      await expect(storyHeadingOf(page, first)).toBeInViewport();
+    });
+
+    // El penúltimo se alinea al inicio; el último no puede y queda entero al final de la lista.
+    for (const story of [beforeLast, last])
+      test(`at 390 px opening ${url}#${story.id} brings its card into the viewport`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const response = await page.goto(`${url}#${story.id}`);
+        expect(response?.status()).toBe(200);
+        await expect(storyItemOf(page, story)).toHaveCount(1);
+        const list = listLocatorOf(page, book);
+        await expect(list).toHaveCount(1);
+        const measure = () =>
+          page.evaluate((id) => {
+            const item = document.getElementById(id);
+            const header = document.querySelector('header');
+            const list = item?.parentElement;
+            if (!item || !header || !list) return null;
+            const rect = item.getBoundingClientRect();
+            return {
+              left: rect.left,
+              right: rect.right,
+              top: rect.top,
+              headerBottom: header.getBoundingClientRect().bottom,
+              innerHeight: window.innerHeight,
+              clientWidth: document.documentElement.clientWidth,
+              listScrollLeft: list.scrollLeft,
+              listMax: list.scrollWidth - list.clientWidth,
+              scrollX: window.scrollX,
+              scrollY: window.scrollY,
+              // Donde tiene que quedar la página: el relato justo bajo la cabecera, o el final.
+              verticalOffBy: Math.abs(
+                window.scrollY -
+                  Math.min(
+                    Math.max(rect.top + window.scrollY - header.getBoundingClientRect().height, 0),
+                    document.documentElement.scrollHeight - window.innerHeight,
+                  ),
+              ),
+            };
+          }, story.id);
+        const gutter = gutterOf(390);
+        const isLast = story.id === last.id;
+        // html lleva scroll-behavior: smooth: se espera a que la página termine de bajar.
+        await expect
+          .poll(async () => Math.round((await measure())?.verticalOffBy ?? Number.NaN), {
+            message: `${story.id}: la página no baja hasta el relato, justo bajo la cabecera`,
+          })
+          .toBeLessThanOrEqual(2);
+        await expect
+          .poll(
+            async () => {
+              const result = await measure();
+              if (!result) return Number.NaN;
+              return Math.round(
+                isLast
+                  ? Math.abs(result.right - (result.clientWidth - gutter))
+                  : Math.abs(result.left - gutter),
+              );
+            },
+            { message: `${story.id}: su tarjeta no se alinea en el carrusel` },
+          )
+          .toBeLessThanOrEqual(1);
+        const result = await measure();
+        if (!result) throw new Error(`${story.id}: sin tarjeta`);
+        // La lista se ha movido de lado y la página, no.
+        expect(result.listScrollLeft, `${story.id}: la lista no se ha desplazado`).toBeGreaterThan(
+          0,
+        );
+        if (isLast) expect(Math.abs(result.listScrollLeft - result.listMax)).toBeLessThanOrEqual(1);
+        expect(result.scrollX).toBe(0);
+        // La tarjeta, entera en horizontal y bajo la cabecera, dentro de la pantalla.
+        expect(result.left, `${story.id}: se sale por la izquierda`).toBeGreaterThanOrEqual(0);
+        expect(result.right, `${story.id}: se sale por la derecha`).toBeLessThanOrEqual(
+          result.clientWidth,
+        );
+        expect(result.scrollY, `${story.id}: la página no ha bajado`).toBeGreaterThan(0);
+        expect(result.top, `${story.id}: la cabecera la tapa`).toBeGreaterThanOrEqual(
+          result.headerBottom - 1,
+        );
+        expect(result.top, `${story.id}: queda fuera de la pantalla`).toBeLessThan(
+          result.innerHeight - 40,
+        );
+        await expect(storyHeadingOf(page, story)).toBeInViewport();
+      });
+  });
+
+  test.describe(`story list from 42rem on ${url}`, () => {
+    // 672 px es justo 42rem: el corte lo excluye y ya no hay carrusel.
+    for (const width of [1440, 672])
+      test(`at ${width} px the list does not scroll sideways and keeps the alternating rows`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openStories(page, url, book);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const carousel = await carouselOf(page, book);
+        expect(carousel).not.toBeNull();
+        if (!carousel) return;
+        expect(carousel.list.scrollWidth, `${width} px`).toBeLessThanOrEqual(
+          carousel.list.clientWidth,
+        );
+        expect(carousel.list.scrollSnapType, `${width} px`).toBe('none');
+        expect(carousel.list.gridAutoFlow === 'column' && carousel.list.display === 'grid').toBe(
+          false,
+        );
+        expect(carousel.cards.map(({ snapAlign }) => snapAlign)).toEqual(ofBook.map(() => 'none'));
+        // Los estilos de tarjeta del carrusel no se escapan del corte: ni borde alrededor ni fondo.
+        for (const entry of carousel.cards) {
+          expect(
+            entry.frame,
+            `${entry.id} a ${width} px: sigue siendo una tarjeta con borde`,
+          ).toBeNull();
+          expect(
+            isColor(entry.liBackground, carouselColors.cardBackground),
+            `${entry.id} a ${width} px: fondo de tarjeta ${entry.liBackground}`,
+          ).toBe(false);
+        }
+        await expectStoryRows(page, book);
+      });
   });
 }
 

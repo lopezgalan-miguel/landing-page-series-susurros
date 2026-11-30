@@ -59,12 +59,21 @@ const pageDescription = seo?.description ?? plainText(summary);
         abajo en el último), el relleno vertical y la clase group con la que MediaBlock alterna el
         lado en los pares. El número decorativo es `order` a dos cifras. role="list": Safari quita
         la semántica de lista con list-style none.
+        Por debajo de 42rem, carrusel horizontal solo con CSS (.story-list del mockup en ese corte):
+        columnas de 84 %, sangrada hasta los bordes con el gutter, ajuste por tarjeta y sin barra;
+        cada <li> es una tarjeta. tabindex="0": una sola parada de tabulación para desplazar la
+        lista con el teclado (scrollable-region-focusable); el foco se pinta por dentro, porque los
+        lados de la lista coinciden con los de la pantalla.
       */}
-      <ol class="mx-auto max-w-[62rem] list-none p-0" role="list">
+      <ol
+        class="mx-auto max-w-[62rem] list-none p-0 max-mobile:-mx-gutter max-mobile:grid max-mobile:max-w-none max-mobile:auto-cols-[84%] max-mobile:grid-flow-col max-mobile:gap-[.9rem] max-mobile:overflow-x-auto max-mobile:overscroll-x-contain max-mobile:scroll-px-gutter max-mobile:px-gutter max-mobile:pt-[.25rem] max-mobile:pb-[1rem] max-mobile:snap-x max-mobile:snap-mandatory max-mobile:scrollbar-none max-mobile:focus-visible:-outline-offset-2 max-mobile:[&::-webkit-scrollbar]:hidden"
+        role="list"
+        tabindex="0"
+      >
         {stories.map(({ id, data }) => (
           <li
             id={id}
-            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b"
+            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b max-mobile:snap-start max-mobile:border max-mobile:border-[#cea29c38] max-mobile:bg-[#150f11] max-mobile:py-0"
           >
             <MediaBlock
               variant="story"
