@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { books, expectSoundPage, foreignRequests, ui } from './support';
+import { books, expectSoundPage, foreignRequests, series, ui } from './support';
 
 for (const book of books) {
   test.describe(`book page /${book.slug}/`, () => {
@@ -26,8 +26,64 @@ for (const book of books) {
       await expectSoundPage(page, `/${book.slug}/`);
       expect(foreign).toEqual([]);
     });
+
+    test('shows the fixed series phrase right under the summary, once @no-js', async ({ page }) => {
+      await page.goto(`/${book.slug}/`);
+      // Idéntica a la de la portada: el texto exacto de serie.yaml, una sola vez en toda la página.
+      await expect(page.getByText(series.description)).toHaveCount(1);
+
+      // En la cabecera, con el h1 y el resumen: un párrafo propio, ni dentro del resumen ni del
+      // título, y expuesto a los lectores de pantalla (ni aria-hidden ni oculto) en este orden.
+      const header = page.getByRole('heading', { level: 1 }).locator('xpath=..');
+      const paragraphs = header.locator('p');
+      await expect(paragraphs).toHaveCount(2);
+      await expect(paragraphs.nth(0)).toHaveText(book.summary);
+      await expect(paragraphs.nth(1)).toHaveText(series.description);
+      await expect(header).toMatchAriaSnapshot(
+        [
+          '- /children: equal',
+          `- heading ${JSON.stringify(book.title)} [level=1]`,
+          `- paragraph: ${JSON.stringify(book.summary)}`,
+          `- paragraph: ${JSON.stringify(series.description)}`,
+        ].join('\n'),
+      );
+
+      // Se ve, y debajo del resumen también en pantalla, no solo en el HTML.
+      const [summary, phrase] = [paragraphs.nth(0), paragraphs.nth(1)];
+      await expect(phrase).toBeVisible();
+      const summaryBox = await summary.boundingBox();
+      const phraseBox = await phrase.boundingBox();
+      if (!summaryBox || !phraseBox) throw new Error('El resumen o la frase no tienen caja');
+      expect(phraseBox.y).toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height - 1);
+
+      // Antes del selector de libros y del bloque de premisa.
+      const switcher = page.getByRole('navigation', { name: ui.bookSwitcher.label });
+      await expect(switcher).toBeVisible();
+      const before = await phrase.evaluate(
+        (el, target) =>
+          !!target && !!(el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING),
+        await switcher.elementHandle(),
+      );
+      expect(before).toBe(true);
+    });
   });
 }
+
+// La frase fija sale de la misma fuente en la portada y en los libros: el mismo marcado en las tres.
+test('the series phrase is identical on the home page and on both book pages @no-js', async ({
+  page,
+}) => {
+  const phraseHtml = async (path: string) => {
+    await page.goto(path);
+    const phrase = page.getByText(series.description, { exact: true });
+    await expect(phrase).toHaveCount(1);
+    return phrase.evaluate((el) => el.innerHTML.trim());
+  };
+  const home = await phraseHtml('/');
+  for (const book of books) {
+    expect(await phraseHtml(`/${book.slug}/`), book.slug).toBe(home);
+  }
+});
 
 test.describe('book switcher', () => {
   test('marks the current book and goes to the other one @no-js', async ({ page }) => {

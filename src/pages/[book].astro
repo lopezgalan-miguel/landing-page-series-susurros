@@ -28,6 +28,9 @@ const { book } = Astro.props as Props;
 const { title, summary, premise, closing, excerpt, seo } = book.data;
 // Ya ordenados por `order` (stories.ts).
 const stories = await getStoriesByBook(book.id);
+// Frase fija de la serie: la misma fuente que la portada. Si falta, no se pinta.
+const [seriesEntry] = await getCollection('series');
+const seriesPhrase = seriesEntry?.data.description;
 
 // Otro libro del cierre (frontend.md, «Acciones del cierre»): el siguiente de la serie por number
 // (bookActions.nextBook) o, desde el último, el primero (bookActions.previousBook).
@@ -61,6 +64,11 @@ const pageDescription = seo?.description ?? plainText(summary);
         <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
           <RichText text={summary} />
         </p>
+        {seriesPhrase && (
+          <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
+            <RichText text={seriesPhrase} />
+          </p>
+        )}
       </div>
       <BookSwitcher book={book} />
       <MediaBlock
