@@ -18,6 +18,10 @@
     "scroll": "Desplázate para explorar",
     "seeStories": "Ver los {count} relatos"
   },
+  "author": {
+    "booksHeading": "Sus libros",
+    "profilesHeading": "Perfiles oficiales"
+  },
   "notFound": {
     "title": "Página no encontrada",
     "description": "La página que buscas no existe o ha cambiado de dirección.",

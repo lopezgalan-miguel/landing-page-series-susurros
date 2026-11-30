@@ -46,6 +46,13 @@ export const series = {
     description:
       'Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.',
   },
+  // author: la frase fija tal como se lee, sin asteriscos (lleva dos cursivas, los títulos).
+  author: {
+    name: 'Mic Llorente',
+    phrase:
+      'Mic Llorente es el autor de Susurros de terror y Lamentos de terror, dos libros de relatos de terror.',
+    profiles: [{ name: 'Web del autor', url: 'https://micllorente.com/' }],
+  },
 };
 
 // Lo que toda página tiene que cumplir: un solo h1, cabecera y pie, metadatos, sin

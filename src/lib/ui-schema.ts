@@ -35,6 +35,9 @@ export const uiSchema = z.strictObject({
     scroll: text,
     seeStories: countTemplate,
   }),
+  // Página del autor (PR-04): titulares de la lista de sus libros y de sus perfiles oficiales.
+  // Nombre, frase fija, biografía y perfiles salen de `series`.
+  author: z.strictObject({ booksHeading: text, profilesHeading: text }),
   notFound: z.strictObject({
     title: text,
     description: text,
