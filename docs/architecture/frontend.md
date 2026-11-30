@@ -20,7 +20,8 @@ src/
                        ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados
                        (stories.ts: `sortStoriesOfBook` pura y `getStoriesByBook(bookId)`),
                        schema.ts (JSON-LD)
-                       y links.ts (URL de Amazon con etiqueta)
+                       links.ts (URL de Amazon de un libro y un formato; la etiqueta de Attribution se añade en el PR-07)
+                       y rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima
 public/                favicon e imágenes de Open Graph
@@ -40,7 +41,7 @@ Las páginas no contienen textos ni rutas de imagen: recorren las colecciones y 
 | Página | Plantilla | Qué compone |
 | --- | --- | --- |
 | La serie | `index.astro` | `MediaBlock` (`hero`), dos `MediaBlock` (`book`), autor en dos líneas y `Faq` |
-| Libro | `[book].astro`, una plantilla para los dos | `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` y `MediaBlock` (`closing`) |
+| Libro | `[book].astro`, una plantilla para los dos | `h1` con resumen, `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` (solo con preguntas) y `MediaBlock` (`closing`) |
 | El autor | `mic-llorente.astro` | Frase fija, biografía, libros y perfiles |
 | Legales | `aviso-legal.astro` y `privacidad.astro` | Texto con el layout |
 | No encontrada | `404.astro` | Texto y enlace a la portada |
@@ -57,11 +58,11 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
 | `Footer` | Nada | `Brand` y enlaces legales |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular y texto; las acciones van en un slot | Imagen y texto en la composición de su variante |
-| `BookDetails` | Una entrada de `books` | Tabla de datos; una fila sin dato no se pinta |
-| `AmazonButton` | Libro, formato y posición | Enlace a Amazon con su etiqueta de Attribution y los datos del evento de analítica |
-| `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta |
-| `BookSwitcher` | El libro actual | Dos enlaces entre las páginas de libro, con el actual marcado |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`h2` o `h3`) y texto; las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
+| `AmazonButton` | Libro y formato | Enlace a la edición, en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts`. Hasta el PR-07 no lleva etiqueta de Attribution ni datos de analítica; entonces recibirá también la posición |
+| `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
+| `BookSwitcher` | El libro actual | Dos enlaces normales entre las páginas de libro (título y número de relatos), con el actual marcado con `aria-current="page"` |
 
 Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
 
@@ -69,11 +70,13 @@ El favicon es un archivo del sitio, no una imagen de contenido: está en `public
 
 ### Navegación y pie
 
-- La navegación solo muestra «Inicio» (`/`). Cada PR añade su entrada al crear su página. La cabecera no lleva el enlace «Web del autor» en el PR-01.
+- La navegación solo muestra «Inicio» (`/`). El PR-03 no añade entradas: las de los libros y el autor las añade el PR-04 (especificación 004). La cabecera no lleva el enlace «Web del autor» en el PR-01.
 - El pie lleva `Brand` y los enlaces legales «Aviso legal» y «Privacidad». Hasta el PR-05, que crea esas páginas, son elementos `<a>` con texto y sin atributo `href`.
 - Las entradas de la navegación y del pie, con su texto y su ruta, están en `ui.json`.
 
 ### Variantes de `MediaBlock`
+
+En el PR-03 el tipo de `variant` admite `premise`, `story` y `closing`; una variante que no existe es un error de tipos. `hero` y `book` llegan con el PR-04 y el tipo se amplía entonces. El tope sigue siendo cinco (ADR-005).
 
 | Variante | Dónde | Composición |
 | --- | --- | --- |
@@ -82,6 +85,20 @@ El favicon es un archivo del sitio, no una imagen de contenido: está en `public
 | `premise` | Inicio de cada libro | Imagen apaisada del A+ junto al texto |
 | `story` | Lista de relatos | Imagen cuadrada y texto, alternando el lado en escritorio |
 | `closing` | Final de cada libro | Tarjeta con imagen, texto y acciones |
+
+### Página de libro
+
+- **Estructura.** `[book].astro` genera una ruta por entrada de `books` (`getStaticPaths`); un libro que no existe da la 404. `title` y descripción de la página son el título y el `summary` del libro mientras no exista `seo` (PR-06). Excepción provisional y aceptada: hasta el PR-06 la descripción puede superar los 155 caracteres de web.md (el `summary` de Lamentos mide 159) y no se recorta ni se cambia el dato; el límite se exige cuando exista `seo`.
+- **Orden.** `h1` con el título y el resumen debajo, `BookSwitcher`, `premise`, relatos, `BookDetails`, `Faq` (solo si el libro tiene preguntas), `closing`.
+- **Titulares sin saltos.** El título del libro es el único `h1`. El titular de `premise`, de la ficha, de las preguntas y del cierre es `h2`; el título de cada relato, también `h2` dentro de la lista, y cada pregunta de `Faq`, `h3`.
+- **Anclas.** Cada relato es un elemento con `id` igual al id de la entrada (`la-foto`) y `scroll-margin-top` de la altura de la cabecera fija (`--spacing-header`), para que no quede tapado.
+- **Faq vacía.** Los dos libros tienen hoy `faq: []`: la sección no se pinta. El orden con preguntas se prueba con una copia compilada.
+- **Relatos.** En escritorio, filas de imagen cuadrada y texto en rejilla `.82fr/1fr` que alterna con `nth-child(even)`; el número del relato sale de `order`. Las imágenes de Lamentos son de 600 × 600.
+- **Imágenes.** `Picture` de `astro:assets` con AVIF y WebP, varios anchos que nunca superan el del original, `alt`, `width` y `height`.
+- **`BookDetails`.** Filas, en este orden: género, relatos, páginas, idioma y fecha de publicación. Las etiquetas y el titular salen de `ui.json`. `details.language` guarda el código (`es`): el nombre visible («Español») es un texto de interfaz de `ui.json`, no de la colección; un código sin nombre en `ui.json` no se pinta. La fecha se formatea con la localización `es`. Una fila sin dato no se pinta (hoy faltan páginas y fecha).
+- **`Faq` y ficha.** No están en el mockup: se componen con los tokens y las medidas de las secciones vecinas (márgenes `gutter`, ancho `container`, `line` para separadores, `serif` en titulares).
+- **Acciones del cierre** (slot de `closing`): «Ver en Amazon» (`AmazonButton`), el fragmento (`excerpt`, pestaña nueva con `rel="noopener"`) y el enlace al otro libro. Todas con 44 px de alto como mínimo.
+- **Carrusel, marcado.** Las flechas y el contador están en el HTML pero ocultos (`hidden`) hasta que el script los activa; sin JavaScript no aparecen y el carrusel se desliza igual.
 
 ## Estilos
 
@@ -114,7 +131,7 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 Todo funciona sin JavaScript. Con él se añade:
 
 - **Navegación:** marca la sección actual y da fondo a la cabecera al bajar más de 40 px. El script solo pone o quita el atributo `data-scrolled` en la cabecera; el fondo opaco y la línea inferior salen de clases de Tailwind (`data-scrolled:`), y sus transiciones solo se aplican sin movimiento reducido. Sin JavaScript la cabecera conserva el degradado.
-- **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS. El script solo mueve con las flechas y actualiza el contador.
+- **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS (rejilla en columna, `grid-auto-columns: 84%`, `scroll-snap-type: x mandatory`, sin barra). El script muestra las flechas y el contador, calcula el índice con `scrollLeft` entre el paso de una tarjeta, escribe el contador a dos cifras, desactiva la flecha del extremo y mueve la lista al pulsar una flecha (sin animación con movimiento reducido).
 - **Analítica:** envía los eventos de los botones.
 
 El selector de libro, que en el mockup son pestañas con JavaScript, aquí son dos enlaces normales.

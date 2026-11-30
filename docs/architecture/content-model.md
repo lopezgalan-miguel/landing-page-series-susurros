@@ -30,7 +30,7 @@ Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en in
 
 ## Cursiva y salto de línea
 
-Los textos se guardan en texto plano, sin HTML, para que los metadatos y el JSON-LD salgan del mismo dato. La cursiva que el mockup marca con `<i>` o `<em>` va entre asteriscos (`*Susurros de terror*`); el salto de línea `<br>`, como `\n` dentro del texto. Los componentes convierten estas marcas en `<em>` y `<br>` al pintar; las pruebas que comparan con el mockup normalizan según esta convención. Afecta a la sinopsis de «La mujer», al cierre de *Lamentos de terror*, y al lema y al texto de `hero`.
+Los textos se guardan en texto plano, sin HTML, para que los metadatos y el JSON-LD salgan del mismo dato. La cursiva que el mockup marca con `<i>` o `<em>` va entre asteriscos (`*Susurros de terror*`); el salto de línea `<br>`, como `\n` dentro del texto. Los componentes convierten estas marcas en `<em>` y `<br>` al pintar; las pruebas que comparan con el mockup normalizan según esta convención. Afecta a la sinopsis de «La mujer», al cierre de *Lamentos de terror*, y al lema y al texto de `hero`. La función de `lib/rich-text.ts` los parte en fragmentos de texto, cursiva y salto de línea, sin HTML intermedio, y `MediaBlock` los pinta como texto, `<em>` y `<br>`.
 
 ## `books` · 2 entradas
 
@@ -108,12 +108,23 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 | Clave | Contenido | Desde |
 | --- | --- | --- |
 | `brand` | Iniciales del cuadro («ML»), nombre del autor («Mic Llorente») y nombre accesible del enlace (`label`: «ML Mic Llorente, inicio»). `label` empieza por el texto visible, las iniciales y el nombre, y sigue con el destino, «inicio» (WCAG 2.5.3, «Label in Name») | PR-01 |
-| `nav` | Etiqueta accesible de la navegación y lista de entradas con texto y ruta; solo «Inicio» (`/`) en el PR-01 | PR-01; cada PR añade su entrada |
+| `nav` | Etiqueta accesible de la navegación y lista de entradas con texto y ruta; solo «Inicio» (`/`) en el PR-01 | PR-01; las entradas de libros y autor las añade el PR-04 |
 | `footer` | Enlaces legales con su texto («Aviso legal» y «Privacidad»); la ruta se añade en el PR-05 | PR-01 |
 | `home` | Título, descripción y textos de la portada provisional | PR-01; la sustituye la colección `series` en el PR-04 |
 | `notFound` | Título, descripción, titular, texto y enlace a la portada de la página 404 | PR-01 |
 
-Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las etiquetas de los botones o del carrusel.
+Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: cada una se declara allí). Los valores salen del mockup salvo los de la ficha y las preguntas, que el mockup no tiene: titular de la ficha, etiquetas de fila, nombre visible del idioma y titular de preguntas los fija la implementación (decisión del PR-03) y viven solo en `ui.json`.
+
+| Clave | Contenido | Desde |
+| --- | --- | --- |
+| `bookSwitcher` | Etiqueta accesible del selector de libro y plantilla del recuento de relatos | PR-03 |
+| `amazon` | Texto del botón («Ver en Amazon») | PR-03 |
+| `bookActions` | Texto del enlace al fragmento y del enlace al otro libro del cierre | PR-03 |
+| `carousel` | Etiquetas de las flechas anterior y siguiente y del contador | PR-03 |
+| `bookDetails` | Titular de la ficha, etiqueta de cada fila (género, relatos, páginas, idioma, fecha) y nombres visibles de los idiomas por código (`es`: «Español») | PR-03 |
+| `faq` | Titular de la sección de preguntas | PR-03 |
+
+Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etiquetas de Attribution y los eventos de analítica (PR-07) y la navegación de libros y autor (PR-04) quedan fuera del PR-03.
 
 ## Validaciones
 
@@ -142,7 +153,7 @@ Salen del mockup:
 - `excerpt` (`https://micllorente.com/books/<id>#fragment`).
 - `details.genre`: «Relatos de terror», del antetítulo del hero.
 - `details.stories`: un número entero, 10 en *Susurros de terror* y 7 en *Lamentos de terror*.
-- `details.language`: el código `es`, tomado del atributo `lang` de `<html>`. El mockup no tiene ningún texto visible de idioma y no se escribe uno («Español») que no venga de él; el código es un dato, no un texto.
+- `details.language`: el código `es`, tomado del atributo `lang` de `<html>`. El dato de la colección es el código; el nombre visible («Español») es un texto de interfaz de `ui.json` (clave `bookDetails`, decisión del PR-03), no del mockup ni de la colección.
 
 ## Origen de los datos
 
