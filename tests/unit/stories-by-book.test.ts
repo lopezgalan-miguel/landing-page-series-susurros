@@ -1,7 +1,7 @@
 import { type CollectionEntry, getCollection } from 'astro:content';
 import { beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { getStoriesByBook, sortStoriesOfBook } from '../../src/lib/stories';
-import { type BuildResult, buildProject, writeInCopy } from './support/project';
+import { BUILD_TIMEOUT, type BuildResult, buildProject, writeInCopy } from './support/project';
 import { expectedStories, LAMENTOS, SUSURROS } from './support/stories';
 
 // getCollection('stories') lee .astro/data-store.json, que solo crea `astro dev` y no existe en una
@@ -231,7 +231,6 @@ describe('getStoriesByBook (real content)', () => {
 // las referencias reales de Astro (data.book tal como lo entrega reference('books')) y no solo con
 // la simulación. El endpoint solo existe en la copia temporal.
 describe('getStoriesByBook (real Astro build)', () => {
-  const BUILD_TIMEOUT = 60_000;
   const probe = 'stories-by-book-probe.json';
   const probedBooks = [SUSURROS, LAMENTOS, 'no-existe', 'la-foto'];
   interface ProbedStory {

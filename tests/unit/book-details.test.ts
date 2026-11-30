@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildProject, fromRoot, type BuildResult } from './support/project';
+import { BUILD_TIMEOUT, buildProject, fromRoot, type BuildResult } from './support/project';
 import { parseYaml } from './support/yaml';
 
 // Ficha del libro (docs/specs/003-libro.md, tarea 11 del plan; frontend.md, «BookDetails»):
@@ -14,8 +14,6 @@ import { parseYaml } from './support/yaml';
 //
 // Las pruebas compilan el proyecto real y dos copias temporales (buildProject): una con páginas y
 // fecha en un libro y null en el otro, y otra con otros textos en ui.json y otros idiomas.
-
-const BUILD_TIMEOUT = 180_000;
 
 const componentPath = fromRoot('src/components/BookDetails.astro');
 const templatePath = fromRoot('src/pages/[book].astro');

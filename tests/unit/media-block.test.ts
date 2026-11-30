@@ -3,6 +3,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import type { MediaBlockVariant } from '../../src/lib/media-block';
 import {
+  BUILD_TIMEOUT,
   buildProject,
   checkProject,
   fromRoot,
@@ -19,9 +20,6 @@ import {
 // Contrato que fijan estas pruebas: src/lib/media-block.ts exporta `mediaBlockVariants` (la lista
 // de variantes, de la que sale el tipo) y `MediaBlockVariant`; MediaBlock declara
 // `variant: MediaBlockVariant` y [book].astro le pasa `variant="premise"` literal.
-
-const CHECK_TIMEOUT = 60_000;
-const BUILD_TIMEOUT = 180_000;
 
 const bookPage = 'src/pages/[book].astro';
 
@@ -154,7 +152,7 @@ const h3ValueOf = (prop: LevelProp): string => (prop.values.includes('"values:h3
 describe('MediaBlock variant checked by astro check on a copy of the project', () => {
   it(
     'the book page uses <MediaBlock variant="premise"> and the copy passes astro check as is',
-    { timeout: CHECK_TIMEOUT },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const source = readFileSync(fromRoot(bookPage), 'utf8');
       expect(source).toMatch(
@@ -172,7 +170,7 @@ describe('MediaBlock variant checked by astro check on a copy of the project', (
 
   it.each(['poster', 'hero', 'book', 'Premise', ''])(
     'fails astro check when the book page passes variant="%s"',
-    { timeout: CHECK_TIMEOUT },
+    { timeout: BUILD_TIMEOUT },
     (value) => {
       const result = checkProject({ prepare: setPremiseVariant(value) });
       expect(result.status, result.output).not.toBe(0);
@@ -185,7 +183,7 @@ describe('MediaBlock variant checked by astro check on a copy of the project', (
 
   it.each(['story', 'closing'])(
     'passes astro check when the book page passes the valid variant="%s"',
-    { timeout: CHECK_TIMEOUT },
+    { timeout: BUILD_TIMEOUT },
     (value) => {
       const result = checkProject({ prepare: setPremiseVariant(value) });
       expect(result.status, result.output).toBe(0);
@@ -195,7 +193,7 @@ describe('MediaBlock variant checked by astro check on a copy of the project', (
 
   it(
     'types the variant prop of MediaBlock as exactly MediaBlockVariant, and required',
-    { timeout: CHECK_TIMEOUT },
+    { timeout: BUILD_TIMEOUT },
     () => {
       // El tipo de la prop y la unión se asignan en los dos sentidos (string, una unión más corta
       // o una prop opcional no pasarían).
@@ -227,7 +225,7 @@ describe('MediaBlock variant checked by astro check on a copy of the project', (
 
   it(
     'has one optional heading level prop that admits h2 and h3 (or 2 and 3) and nothing else',
-    { timeout: CHECK_TIMEOUT },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const prop = discoverLevelProp();
       expect(

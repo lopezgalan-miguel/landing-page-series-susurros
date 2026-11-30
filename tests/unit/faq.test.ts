@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildProject, fromRoot, type BuildResult } from './support/project';
+import { BUILD_TIMEOUT, buildProject, fromRoot, type BuildResult } from './support/project';
 import { parseYaml } from './support/yaml';
 
 // Preguntas del libro (docs/specs/003-libro.md, tarea 12 del plan; frontend.md, «Faq»): Faq recibe
@@ -13,8 +13,6 @@ import { parseYaml } from './support/yaml';
 //
 // Las pruebas compilan el proyecto real (los dos libros con faq: []) y una copia temporal en la que
 // uno de los libros tiene dos preguntas.
-
-const BUILD_TIMEOUT = 180_000;
 
 const componentPath = fromRoot('src/components/Faq.astro');
 const templatePath = fromRoot('src/pages/[book].astro');

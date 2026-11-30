@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildProject, fromRoot, type BuildResult } from './support/project';
+import { BUILD_TIMEOUT, buildProject, fromRoot, type BuildResult } from './support/project';
 import { parseYaml } from './support/yaml';
 
 // Nitidez de la imagen del cierre (docs/specs/003-libro.md: «Las imágenes se sirven en AVIF o
@@ -21,7 +21,6 @@ import { parseYaml } from './support/yaml';
 // con el contenido actual (la altura la pone el texto de la tarjeta); la e2e
 // (tests/e2e/book.spec.ts, «closing on …») las mide en el navegador a varias anchuras.
 
-const BUILD_TIMEOUT = 180_000;
 const rem = 16;
 
 interface Box {

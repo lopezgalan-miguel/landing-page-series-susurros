@@ -1,20 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ui, uiSchema } from '../../src/lib/ui';
+import { BUILD_TIMEOUT, buildProject, writeInCopy } from './support/project';
 
 // Textos de interfaz en src/content/ui.json (ADR-017): claves en inglés, valores en castellano,
 // sin multidioma y validados con un esquema que hace fallar la compilación.
@@ -932,107 +921,76 @@ describe('ui (typed access)', () => {
 });
 
 // Compila una copia del proyecto con otro ui.json, para comprobar que el esquema actúa en la
-// compilación real y no solo en Vitest. Con el esqueleto, cada compilación tarda alrededor de 1 s.
-const buildWith = (data: unknown) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'ui-build-'));
-  try {
-    for (const entry of readdirSync(root)) {
-      if (
-        /^astro\.config\./.test(entry) ||
-        ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
-      )
-        cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
-    }
-    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
-    mkdirSync(path.join(dir, 'src/content'), { recursive: true });
-    writeFileSync(path.join(dir, 'src/content/ui.json'), JSON.stringify(data, null, 2));
-    // Sin las variables de Vitest, para que Astro compile como en `pnpm build`.
-    const env: NodeJS.ProcessEnv = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')),
-      ),
-      NODE_ENV: 'production',
-      ASTRO_TELEMETRY_DISABLED: '1',
-    };
-    const result = spawnSync(
-      process.execPath,
-      [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'],
-      { cwd: dir, encoding: 'utf8', env },
-    );
-    return {
-      status: result.status,
-      output: `${result.stdout}\n${result.stderr}`,
-      built: existsSync(path.join(dir, 'dist/index.html')),
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-};
+// compilación real y no solo en Vitest.
+const buildWith = (data: unknown) =>
+  buildProject({
+    prepare: (dir) => writeInCopy(dir, 'src/content/ui.json', JSON.stringify(data, null, 2)),
+  });
 
 describe('build-time validation', () => {
-  it('builds with the real ui.json', { timeout: 60_000 }, () => {
+  it('builds with the real ui.json', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(readRaw());
     expect(result.status, result.output).toBe(0);
     expect(result.built).toBe(true);
   });
 
-  it('fails the build when a required text is missing', { timeout: 60_000 }, () => {
+  it('fails the build when a required text is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['notFound', 'homeLink']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/homeLink/);
   });
 
-  it('fails the build when a text is empty', { timeout: 60_000 }, () => {
+  it('fails the build when a text is empty', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(withValue(['brand', 'name'], ''));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/brand/);
   });
 
-  it('fails the build when a book switcher text is missing', { timeout: 60_000 }, () => {
+  it('fails the build when a book switcher text is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['bookSwitcher', 'storyCount']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/storyCount/);
   });
 
-  it('fails the build when a carousel arrow label is missing', { timeout: 60_000 }, () => {
+  it('fails the build when a carousel arrow label is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['carousel', 'next']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/carousel|next/);
   });
 
-  it('fails the build when the Amazon button text is missing', { timeout: 60_000 }, () => {
+  it('fails the build when the Amazon button text is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['amazon', 'label']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/amazon|label/);
   });
 
-  it('fails the build when a closing action text is missing', { timeout: 60_000 }, () => {
+  it('fails the build when a closing action text is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['bookActions', 'previousBook']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/bookActions|previousBook/);
   });
 
-  it('fails the build when a book details label is missing', { timeout: 60_000 }, () => {
+  it('fails the build when a book details label is missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['bookDetails', 'labels', 'publicationDate']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/bookDetails|publicationDate/);
   });
 
-  it('fails the build when the language names are missing', { timeout: 60_000 }, () => {
+  it('fails the build when the language names are missing', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWith(without(['bookDetails', 'languages']));
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/bookDetails|languages/);
   });
 
-  it('fails the build when a legal link has a destination', { timeout: 60_000 }, () => {
+  it('fails the build when a legal link has a destination', { timeout: BUILD_TIMEOUT }, () => {
     const data = withValue(['footer', 'legalLinks', 0], {
       label: 'Aviso legal',
       href: '/aviso-legal/',
