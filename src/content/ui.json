@@ -7,7 +7,12 @@
   },
   "nav": {
     "label": "Navegación principal",
-    "items": [{ "label": "Inicio", "href": "/" }]
+    "items": [
+      { "label": "Inicio", "href": "/" },
+      { "label": "Susurros", "href": "/susurros-de-terror/" },
+      { "label": "Lamentos", "href": "/lamentos-de-terror/" },
+      { "label": "Autor", "href": "/mic-llorente/" }
+    ]
   },
   "footer": {
     "legalLinks": [{ "label": "Aviso legal" }, { "label": "Privacidad" }]
