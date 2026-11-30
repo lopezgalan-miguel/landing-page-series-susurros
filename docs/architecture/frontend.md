@@ -20,6 +20,7 @@ src/
                        ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados
                        (stories.ts: `sortStoriesOfBook` pura y `getStoriesByBook(bookId)`),
                        schema.ts (JSON-LD)
+                       media-block.ts (variantes de `MediaBlock` y anchos de sus imágenes, `imageWidthsFor`),
                        links.ts (URL de Amazon de un libro y un formato; la etiqueta de Attribution se añade en el PR-07)
                        books.ts (`otherBookOf`: el otro libro de la serie para el enlace del cierre)
                        y rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)

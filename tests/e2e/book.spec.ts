@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import {
@@ -7629,3 +7630,948 @@ for (const book of books) {
     });
   });
 }
+
+// Página terminada (docs/specs/003-libro.md, tarea 13 del plan): pruebas transversales de las dos
+// páginas de libro con todas sus secciones. Orden completo en el DOM y en pantalla (frontend.md,
+// «Orden»), áreas táctiles de 44 × 44 px a 390 px (web.md, «Accesibilidad»), axe también con el
+// carrusel usado, un solo h1 y titulares sin saltos, lectura completa sin JavaScript, imágenes en
+// AVIF y WebP en varios anchos, JavaScript propio de 10 KB comprimidos como máximo (web.md) y sin
+// errores de consola al usar el carrusel. El orden con preguntas se compila en site.spec.ts.
+
+const finalStoriesOf = (book: Book) => storiesOfBook(book, stories);
+const finalPlain = (text: string) => normalizeSpace(plainOf(text));
+
+interface FinalSection {
+  count: number;
+  index: number;
+  top: number;
+  bottom: number;
+}
+
+interface FinalSections {
+  h1: FinalSection;
+  switcher: FinalSection;
+  premise: FinalSection;
+  stories: FinalSection;
+  pager: FinalSection;
+  details: FinalSection;
+  closing: FinalSection;
+  faqHeadings: number;
+  h2: string[];
+  deeperHeadings: string[];
+  storyIds: string[];
+  lastHeading: string | null;
+  lastLinkHref: string | null;
+  lastImageAlt: string | null;
+}
+
+// Cada sección de la página con su posición en el orden del documento (índice entre todos los
+// elementos de main) y su caja en coordenadas de la página. La premisa y el cierre se reconocen
+// por su titular h2; la ficha, por la sección que contiene su titular; los relatos, por la lista
+// que contiene el <li> del primero; las flechas, por el botón «siguiente».
+const finalSectionsOf = (page: Page, book: Book): Promise<FinalSections | null> =>
+  page.evaluate(
+    ({ switcherLabel, premise, details, faq, closing, firstStory, next }) => {
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const norm = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
+      const all = [...main.querySelectorAll('*')];
+      const h2Named = (text: string) =>
+        [...main.querySelectorAll('h2')].filter((heading) => norm(heading.textContent) === text);
+      const describe = (elements: Element[]) => {
+        if (elements.length !== 1)
+          return { count: elements.length, index: -1, top: Number.NaN, bottom: Number.NaN };
+        const element = elements[0] as Element;
+        const box = element.getBoundingClientRect();
+        return {
+          count: 1,
+          index: all.indexOf(element),
+          top: box.top + window.scrollY,
+          bottom: box.bottom + window.scrollY,
+        };
+      };
+      const list = main.querySelector(`li[id="${firstStory}"]`)?.closest('ol, ul') ?? null;
+      const detailsHeadings = h2Named(details);
+      const detailsSection =
+        detailsHeadings.length === 1
+          ? (detailsHeadings[0]?.closest('section') ?? detailsHeadings[0]?.parentElement ?? null)
+          : null;
+      const nextButton = [...main.querySelectorAll('button')].filter(
+        (button) => button.getAttribute('aria-label') === next,
+      );
+      const headings = [...main.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+      const links = [...main.querySelectorAll('a[href]')];
+      const images = [...main.querySelectorAll('img')];
+      return {
+        h1: describe([...main.querySelectorAll('h1')]),
+        switcher: describe(
+          [...main.querySelectorAll('nav')].filter(
+            (nav) => nav.getAttribute('aria-label') === switcherLabel,
+          ),
+        ),
+        premise: describe(h2Named(premise)),
+        stories: describe(list ? [list] : []),
+        pager: describe(nextButton),
+        details: describe(detailsSection ? [detailsSection] : []),
+        closing: describe(h2Named(closing)),
+        faqHeadings: h2Named(faq).length,
+        h2: [...main.querySelectorAll('h2')].map((heading) => norm(heading.textContent)),
+        deeperHeadings: [...main.querySelectorAll('h3, h4, h5, h6')].map(
+          (heading) => `${heading.tagName}: ${norm(heading.textContent)}`,
+        ),
+        storyIds: list ? [...list.children].map((item) => item.id) : [],
+        lastHeading: norm(headings.at(-1)?.textContent ?? null) || null,
+        lastLinkHref: links.at(-1)?.getAttribute('href') ?? null,
+        lastImageAlt: images.at(-1)?.getAttribute('alt') ?? null,
+      };
+    },
+    {
+      switcherLabel: ui.bookSwitcher.label,
+      premise: finalPlain(book.data.premise.heading),
+      details: detailsTexts().heading,
+      faq: faqHeading(),
+      closing: finalPlain(book.data.closing.heading),
+      firstStory: finalStoriesOf(book)[0]?.id ?? '',
+      next: ui.carousel.next,
+    },
+  );
+
+interface FinalTarget {
+  tag: string;
+  href: string | null;
+  name: string;
+  region: 'header' | 'main' | 'footer' | 'outside';
+  width: number;
+  height: number;
+}
+
+// Todos los enlaces y botones que ocupan sitio en la página (no display: none ni visibility
+// hidden), con su caja. Los <a> sin href del pie cuentan: son enlaces para quien los ve. También
+// cualquier otro control que se pulse (summary de un desplegable, campos, pestañas): si una
+// implementación los usa, se miden igual.
+const finalTargetSelector =
+  'a, button, summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"]';
+const finalTargetsOf = (page: Page): Promise<FinalTarget[]> =>
+  page.evaluate(
+    (selector) =>
+      [...document.querySelectorAll(selector)]
+        .filter(
+          (element) =>
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).visibility === 'visible',
+        )
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          const region = element.closest('header')
+            ? 'header'
+            : element.closest('main')
+              ? 'main'
+              : element.closest('footer')
+                ? 'footer'
+                : 'outside';
+          return {
+            tag: element.tagName.toLowerCase(),
+            href: element.getAttribute('href'),
+            name: (element.getAttribute('aria-label') ?? element.textContent ?? '')
+              .replace(/\s+/g, ' ')
+              .trim(),
+            region,
+            width: box.width,
+            height: box.height,
+          } as const;
+        }),
+    finalTargetSelector,
+  );
+
+// Niveles de todos los titulares del documento, en orden: h1…h6 y role="heading" con aria-level.
+const finalHeadingsOf = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].map((element) => ({
+      level: element.hasAttribute('aria-level')
+        ? Number(element.getAttribute('aria-level'))
+        : Number(element.tagName.slice(1)),
+      text: (element.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    })),
+  );
+
+const expectNoHeadingJumps = (levels: number[], label: string) => {
+  expect(levels[0], `${label}: el primer titular no es el h1`).toBe(1);
+  expect(
+    levels.filter((level) => level === 1),
+    `${label}: más de un h1`,
+  ).toEqual([1]);
+  const jumps = levels
+    .map((level, index) => ({ level, previous: levels[index - 1] ?? 0, index }))
+    .filter(({ level, previous }) => level > previous + 1)
+    .map(({ level, previous, index }) => `#${index}: h${previous} → h${level}`);
+  expect(jumps, `${label}: saltos de nivel`).toEqual([]);
+};
+
+// Texto de un fragmento de HTML como lo lee una persona: sin scripts ni comentarios, las
+// etiquetas de línea (em, span, a…) quitadas sin espacio y el resto, br incluido, como espacio.
+const finalTextOfHtml = (html: string) =>
+  normalizeSpace(
+    decodeEntities(
+      html
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/?(?:em|i|strong|b|span|a|small|abbr|cite|q)\b[^>]*>/gi, '')
+        .replace(/<[^>]+>/g, ' '),
+    ),
+  );
+
+// Todos los textos que la página tiene que dar a leer, sacados de las colecciones y de ui.json.
+const finalExpectedTextsOf = (book: Book): string[] => {
+  const { premise, closing } = book.data;
+  return [
+    finalPlain(book.data.title),
+    finalPlain(book.data.summary),
+    ...books.flatMap((each) => [finalPlain(each.data.title), storyCountOf(each)]),
+    finalPlain(premise.eyebrow),
+    finalPlain(premise.heading),
+    finalPlain(premise.text),
+    finalPlain(premise.quote),
+    ...finalStoriesOf(book).flatMap((story) => [
+      storyNumberOf(story),
+      finalPlain(story.data.title),
+      finalPlain(story.data.synopsis),
+    ]),
+    detailsTexts().heading,
+    ...expectedDetailsRows(book).flatMap(({ term, definition }) => [term, definition]),
+    finalPlain(closing.heading),
+    finalPlain(closing.text),
+    actionTexts().amazon,
+    actionTexts().excerpt,
+    otherBookNameOf(book),
+  ];
+};
+
+// Enlaces que la página tiene que llevar en su HTML: el selector, Amazon, el fragmento y el otro
+// libro.
+const finalExpectedHrefsOf = (book: Book): string[] => [
+  ...books.map(bookPath),
+  book.data.editions[0]?.url ?? '(sin edición)',
+  book.data.excerpt,
+  bookPath(otherBookOf(book)),
+];
+
+// Imágenes de la página por su alt, con el original del que salen.
+const finalImagesOf = (book: Book) => [
+  { alt: book.data.premise.alt, file: premiseImageFileOf(book) },
+  ...finalStoriesOf(book).map((story) => ({
+    alt: story.data.alt,
+    file: storyImageFileOf(story),
+  })),
+  { alt: book.data.closing.alt, file: closingImageFileOf(book) },
+];
+
+const isMobileProject = () => test.info().project.use.viewport?.width === 390;
+
+test.describe('finished book pages: data used by these tests', () => {
+  test('each book has its stories, and every image of the page has a distinct alt', () => {
+    expect(books.map((book) => finalStoriesOf(book).length)).toEqual([10, 7]);
+    for (const book of books) {
+      const alts = finalImagesOf(book).map(({ alt }) => alt);
+      expect(new Set(alts).size, book.id).toBe(alts.length);
+      expect(
+        alts.every((alt) => alt.trim() !== ''),
+        book.id,
+      ).toBe(true);
+      // Las preguntas están vacías: la página no tiene sección de preguntas.
+      expect(book.data.faq, book.id).toEqual([]);
+    }
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+  const bookStories = finalStoriesOf(book);
+
+  test.describe(`finished book page ${url}`, () => {
+    test('has, in DOM order, h1, switcher, premise, the story list, the pager, details and closing; no faq', async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const sections = await finalSectionsOf(page, book);
+      expect(sections, 'la página no tiene main').not.toBeNull();
+      if (!sections) return;
+      const order = [
+        'h1',
+        'switcher',
+        'premise',
+        'stories',
+        'pager',
+        'details',
+        'closing',
+      ] as const;
+      for (const key of order) expect(sections[key].count, `${key}: elementos`).toBe(1);
+      const indexes = order.map((key) => sections[key].index);
+      expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+      expect(new Set(indexes).size).toBe(order.length);
+      // Sin preguntas: ni el titular de la sección ni titulares h3 de preguntas.
+      expect(sections.faqHeadings).toBe(0);
+      expect(sections.deeperHeadings).toEqual([]);
+    });
+
+    test(`has exactly these h2, in order: premise, the ${bookStories.length} stories, details and closing`, async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const sections = await finalSectionsOf(page, book);
+      expect(sections?.h2).toEqual([
+        finalPlain(book.data.premise.heading),
+        ...bookStories.map((story) => finalPlain(story.data.title)),
+        detailsTexts().heading,
+        finalPlain(book.data.closing.heading),
+      ]);
+    });
+
+    test(`lists its ${bookStories.length} stories, in order, as the items of the story list`, async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const sections = await finalSectionsOf(page, book);
+      expect(sections?.storyIds).toEqual(bookStories.map(({ id }) => id));
+      // Ningún relato del otro libro.
+      for (const other of books.filter(({ id }) => id !== book.id))
+        for (const story of finalStoriesOf(other))
+          await expect(page.locator(`[id="${story.id}"]`)).toHaveCount(0);
+    });
+
+    test('ends main with the closing: last heading, last link (the other book) and last image', async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const sections = await finalSectionsOf(page, book);
+      expect(sections?.lastHeading).toBe(finalPlain(book.data.closing.heading));
+      expect(sections?.lastLinkHref).toBe(bookPath(otherBookOf(book)));
+      expect(sections?.lastImageAlt).toBe(book.data.closing.alt);
+    });
+
+    test('shows the sections on screen in the same order, one below the other', async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const sections = await finalSectionsOf(page, book);
+      expect(sections, 'la página no tiene main').not.toBeNull();
+      if (!sections) return;
+      const order = ['h1', 'switcher', 'premise', 'stories', 'details', 'closing'] as const;
+      const overlaps = order.slice(1).flatMap((key, index) => {
+        const previous = order[index] as (typeof order)[number];
+        const above = sections[previous];
+        const below = sections[key];
+        return below.top + 1 >= above.bottom && Number.isFinite(below.top)
+          ? []
+          : [`${key} (${below.top}) no va debajo de ${previous} (${above.bottom})`];
+      });
+      expect(overlaps).toEqual([]);
+    });
+
+    test('has a single h1 and no jumps in the heading levels of the whole document', async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const headings = await finalHeadingsOf(page);
+      expectNoHeadingJumps(
+        headings.map(({ level }) => level),
+        url,
+      );
+      // Ningún titular vacío y el h1 es el del libro.
+      expect(headings.filter(({ text }) => text === '')).toEqual([]);
+      expect(headings[0]?.text).toBe(finalPlain(book.data.title));
+      // Solo h1 y h2 sin preguntas: no hay h3 ni más profundos.
+      expect(new Set(headings.map(({ level }) => level))).toEqual(new Set([1, 2]));
+    });
+
+    test('every link and button that takes up space measures at least 44 × 44 px at 390 px', async ({
+      page,
+    }) => {
+      test.skip(!isMobileProject(), 'las áreas táctiles se miden a 390 px');
+      await openBook(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      if (isJsProject()) await expect(pagerButtonOf(page, 'next')).toBeVisible();
+      const targets = await finalTargetsOf(page);
+      const small = targets
+        .filter(
+          ({ width, height }) => width < minTouchTarget - 0.01 || height < minTouchTarget - 0.01,
+        )
+        .map(
+          ({ region, tag, name, href, width, height }) =>
+            `${region} <${tag}> «${name}» ${href ?? '(sin href)'}: ${width.toFixed(2)} × ${height.toFixed(2)}`,
+        );
+      expect(small).toEqual([]);
+      // Se midieron todos: enlace de salto, marca y navegación de la cabecera, selector, flechas
+      // (solo con JavaScript), las tres acciones del cierre, marca y textos legales del pie.
+      const count = (region: FinalTarget['region']) =>
+        targets.filter((target) => target.region === region).length;
+      expect(count('outside'), 'enlace de salto').toBe(1);
+      expect(count('header')).toBe(1 + ui.nav.items.length);
+      expect(count('main')).toBe(books.length + (isJsProject() ? 2 : 0) + 3);
+      expect(count('footer')).toBe(1 + ui.footer.legalLinks.length);
+    });
+
+    test('no other element covers the centre of any link or button at 390 px', async ({ page }) => {
+      test.skip(!isMobileProject(), 'las áreas táctiles se miden a 390 px');
+      await openBook(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const covered = await page.evaluate((selector) => {
+        const skip = document.querySelector('a[href^="#"]');
+        const targets = [...document.querySelectorAll(selector)].filter(
+          (element) =>
+            element !== skip &&
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).visibility === 'visible',
+        );
+        return targets.flatMap((element) => {
+          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return hit && (hit === element || element.contains(hit))
+            ? []
+            : [`${element.outerHTML.slice(0, 90)} → ${hit?.outerHTML.slice(0, 60) ?? 'nada'}`];
+        });
+      }, finalTargetSelector);
+      expect(covered).toEqual([]);
+    });
+
+    test('the skip link, once focused, is inside the viewport and measures at least 44 × 44 px', async ({
+      page,
+    }) => {
+      test.skip(!isMobileProject(), 'las áreas táctiles se miden a 390 px');
+      await openBook(page, url);
+      await page.keyboard.press('Tab');
+      const skip = page.getByRole('link', { name: ui.skipLink, exact: true });
+      await expect(skip).toBeFocused();
+      await expect
+        .poll(async () => {
+          const box = await skip.boundingBox();
+          return box ? box.y >= 0 && box.x >= 0 && box.x + box.width <= 390 : false;
+        })
+        .toBe(true);
+      const box = await skip.boundingBox();
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(minTouchTarget - 0.01);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(minTouchTarget - 0.01);
+    });
+
+    test('has no serious or critical axe violations after using the carousel to its last card', async ({
+      page,
+    }) => {
+      test.skip(
+        !isJsProject() || !isMobileProject(),
+        'el carrusel con flechas es de 390 px con JavaScript',
+      );
+      await openBook(page, url);
+      const next = pagerButtonOf(page, 'next');
+      await expect(next).toBeVisible();
+      for (let index = 1; index < bookStories.length; index += 1) {
+        await expect(next).toBeEnabled();
+        await next.click();
+        await expect(pagerCounterOf(page)).toHaveText(
+          new RegExp(`^\\s*${twoDigits(index + 1)}\\s*/\\s*${twoDigits(bookStories.length)}\\s*$`),
+        );
+      }
+      await expect(next).toBeDisabled();
+      const results = await new AxeBuilder({ page }).analyze();
+      const serious = results.violations
+        .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+        .flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(' ')}`));
+      expect(serious).toEqual([]);
+    });
+
+    test('shows every text of the page in main, with or without JavaScript', async ({ page }) => {
+      await openBook(page, url);
+      // innerText y no textContent: solo cuenta lo que se pinta. Un texto que está en el HTML pero
+      // oculto (display: none, visibility: hidden, hidden) hasta que lo muestre un script no vale.
+      // innerText aplica text-transform (antetítulos en mayúsculas): se compara sin mayúsculas.
+      const text = await mainOf(page).evaluate((main) =>
+        (main as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+      );
+      const lower = (value: string) => value.toLocaleLowerCase('es');
+      const missing = finalExpectedTextsOf(book).filter(
+        (expected) => !lower(text).includes(lower(expected)),
+      );
+      expect(missing).toEqual([]);
+      // Ningún texto queda con marcas sin convertir.
+      expect(text).not.toMatch(/\*[^*\s][^*]*\*/);
+      // Y cada texto pintado es opaco: ningún contenedor del texto de un relato, de la ficha o del
+      // cierre está transparente esperando a un script.
+      const transparent = await mainOf(page).evaluate((main) => {
+        const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        const found: string[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const value = (node.textContent ?? '').trim();
+          if (!/\p{L}/u.test(value)) continue;
+          let opacity = 1;
+          for (let element = node.parentElement; element; element = element.parentElement) {
+            if (element.closest('[hidden]')) {
+              opacity = -1;
+              break;
+            }
+            opacity *= Number(getComputedStyle(element).opacity);
+          }
+          if (opacity >= 0 && opacity < 0.99) found.push(`${value.slice(0, 40)} (${opacity})`);
+        }
+        return found;
+      });
+      expect(transparent).toEqual([]);
+    });
+
+    test('loads, uses the carousel and resizes without console errors or page errors', async ({
+      page,
+    }) => {
+      test.skip(!isJsProject(), 'sin JavaScript no hay consola de scripts que vigilar');
+      const errors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(`console: ${message.text()}`);
+      });
+      page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+      // Tampoco peticiones fallidas: un módulo, una fuente o una imagen diferida que no llega.
+      // Una carga que el navegador cancela al cambiar de tamaño (ERR_ABORTED) no es un fallo.
+      page.on('requestfailed', (request) => {
+        const reason = request.failure()?.errorText ?? '';
+        if (!reason.includes('ERR_ABORTED'))
+          errors.push(`requestfailed: ${request.url()} ${reason}`);
+      });
+      page.on('response', (response) => {
+        if (response.status() >= 400) errors.push(`${response.status()}: ${response.url()}`);
+      });
+      await openBook(page, url);
+      await page.waitForLoadState('networkidle');
+      const width = page.viewportSize()?.width ?? 0;
+      if (isMobileProject()) {
+        const next = pagerButtonOf(page, 'next');
+        const previous = pagerButtonOf(page, 'previous');
+        await expect(next).toBeVisible();
+        await next.click();
+        await next.click();
+        await previous.click();
+        const list = mainOf(page).locator(`li[id="${bookStories[0]?.id}"]`).locator('xpath=..');
+        await list.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
+        await expect(next).toBeDisabled();
+        await list.focus();
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Home');
+      }
+      await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 900 });
+      await page.setViewportSize({ width, height: 900 });
+      await page.mouse.wheel(0, 2000);
+      await page.waitForTimeout(300);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  test.describe(`finished book page ${url}: served HTML (no JavaScript involved)`, () => {
+    test('contains every text of the page in main', async ({ request }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      expect(main).not.toBe('');
+      const text = finalTextOfHtml(main);
+      const missing = finalExpectedTextsOf(book).filter((expected) => !text.includes(expected));
+      expect(missing).toEqual([]);
+      expect(text).not.toMatch(/\*[^*\s][^*]*\*/);
+    });
+
+    test('contains every link of the page and the anchor of every story in main', async ({
+      request,
+    }) => {
+      const html = await (await request.get(url)).text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const hrefs = tagsOf(main, 'a').map((tag) => decodeEntities(attrOf(tag, 'href') ?? ''));
+      // Exactamente estos enlaces, en este orden: selector, Amazon, fragmento y el otro libro.
+      expect(hrefs).toEqual(finalExpectedHrefsOf(book));
+      const ids = tagsOf(main, 'li')
+        .map((tag) => attrOf(tag, 'id'))
+        .filter(Boolean);
+      expect(ids).toEqual(bookStories.map(({ id }) => id));
+      // Y las imágenes con su alt: premisa, relatos y cierre.
+      const alts = tagsOf(main, 'img').map((tag) => decodeEntities(attrOf(tag, 'alt') ?? ''));
+      expect(alts).toEqual(finalImagesOf(book).map(({ alt }) => alt));
+    });
+
+    test('has a single h1 and no jumps in the heading levels', async ({ request }) => {
+      const html = await (await request.get(url)).text();
+      const levels = [...html.matchAll(/<h([1-6])\b/gi)].map((match) => Number(match[1]));
+      expectNoHeadingJumps(levels, url);
+      expect(levels).toEqual([1, ...Array<number>(bookStories.length + 3).fill(2)]);
+      expect(html).not.toMatch(/\srole\s*=\s*"heading"/i);
+    });
+
+    test('carries at most 10 KB of its own JavaScript, compressed, and no script of other origins', async ({
+      request,
+    }) => {
+      const html = await (await request.get(url)).text();
+      const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+      // Los bloques de datos (JSON-LD, PR-06) no se ejecutan: no cuentan para el presupuesto. Todo
+      // lo que se ejecuta es un módulo: ni scripts clásicos que bloqueen ni otros tipos.
+      const isData = (tag: string) =>
+        /^application\/(ld\+)?json$/i.test(attrOf(tag, 'type')?.trim() ?? '');
+      const scripts = allScripts.filter(([tag]) => !isData(tag));
+      const inline = scripts.filter(([, attributes]) => !/\ssrc\s*=/.test(attributes ?? ''));
+      const external = scripts
+        .map(([tag]) => attrOf(tag, 'src'))
+        .filter((src): src is string => src !== undefined);
+      // Ningún script de fuera: todos los externos son rutas del propio sitio.
+      expect(external.filter((src) => /^(https?:)?\/\//.test(src))).toEqual([]);
+      const bodies = [
+        ...inline.map(([, , body]) => body ?? ''),
+        ...(await Promise.all(external.map(async (src) => (await request.get(src)).text()))),
+      ];
+      // Hay JavaScript propio (cabecera y carrusel): no se midió una página sin scripts.
+      expect(bodies.join('').trim()).not.toBe('');
+      const compressed = gzipSync(Buffer.from(bodies.join('\n'))).length;
+      expect(compressed).toBeLessThanOrEqual(10 * 1024);
+      for (const [tag] of scripts) expect(attrOf(tag, 'type'), tag).toBe('module');
+      // Los módulos externos se miden tal como llegan: ninguno responde con error.
+      for (const src of external) expect((await request.get(src)).status(), src).toBe(200);
+    });
+  });
+
+  test.describe(`finished book page ${url}: images`, () => {
+    test(`every <img> of the page (${bookStories.length + 2}) is in a <picture> with AVIF and WebP sources of several widths, alt, width and height`, async ({
+      page,
+    }) => {
+      await openBook(page, url);
+      const images = await page.evaluate(() =>
+        [...document.querySelectorAll('img')].map((img) => {
+          const picture = img.parentElement?.tagName === 'PICTURE' ? img.parentElement : null;
+          return {
+            alt: img.getAttribute('alt'),
+            width: img.getAttribute('width'),
+            height: img.getAttribute('height'),
+            src: img.getAttribute('src'),
+            srcset: img.getAttribute('srcset'),
+            sources: picture
+              ? [...picture.querySelectorAll('source')].map((source) => ({
+                  type: source.getAttribute('type'),
+                  srcset: source.getAttribute('srcset') ?? '',
+                }))
+              : null,
+          };
+        }),
+      );
+      const expected = finalImagesOf(book);
+      expect(images.map(({ alt }) => alt)).toEqual(expected.map(({ alt }) => alt));
+      for (const [index, image] of images.entries()) {
+        const label = `${image.alt}`;
+        const original = imageFileSize(expected[index]?.file ?? '');
+        expect(image.sources, `${label}: no está en un <picture>`).not.toBeNull();
+        const types = (image.sources ?? []).map(({ type }) => type);
+        expect(types, label).toContain('image/avif');
+        expect(types, label).toContain('image/webp');
+        expect(
+          types.every((type) => type === 'image/avif' || type === 'image/webp'),
+          label,
+        ).toBe(true);
+        for (const source of image.sources ?? []) {
+          const widths = parseSrcset(source.srcset).map(({ descriptor }) => widthOf(descriptor));
+          expect(widths.length, `${label} ${source.type}: un solo ancho`).toBeGreaterThan(1);
+          expect(widths.every(Number.isFinite), `${label} ${source.type}: ${widths}`).toBe(true);
+          expect(new Set(widths).size, `${label} ${source.type}: anchos repetidos`).toBe(
+            widths.length,
+          );
+          expect(Math.max(...widths), `${label} ${source.type}`).toBeLessThanOrEqual(
+            original.width,
+          );
+        }
+        // width y height enteros, con la proporción del original; el <img> de reserva en WebP.
+        const width = Number(image.width);
+        const height = Number(image.height);
+        expect(Number.isInteger(width) && width > 0, `${label}: width ${image.width}`).toBe(true);
+        expect(Number.isInteger(height) && height > 0, `${label}: height ${image.height}`).toBe(
+          true,
+        );
+        expect(width / height).toBeCloseTo(original.width / original.height, 2);
+        expect(image.src ?? '', label).toMatch(/\.webp(\?|$)/);
+        for (const { url: candidate } of parseSrcset(image.srcset ?? ''))
+          expect(candidate, label).toMatch(/\.webp(\?|$)/);
+      }
+    });
+
+    test('serves every candidate of every source in its declared format and width, never wider than the original', async ({
+      page,
+      request,
+    }) => {
+      test.skip(
+        test.info().project.name !== 'desktop',
+        'los archivos son los mismos en todos los proyectos',
+      );
+      await openBook(page, url);
+      const sources = await page.evaluate(() =>
+        [...document.querySelectorAll('picture')].flatMap((picture) =>
+          [...picture.querySelectorAll('source')].map((source) => ({
+            alt: picture.querySelector('img')?.getAttribute('alt') ?? '',
+            type: source.getAttribute('type') ?? '',
+            srcset: source.getAttribute('srcset') ?? '',
+          })),
+        ),
+      );
+      const originals = new Map(finalImagesOf(book).map(({ alt, file }) => [alt, file]));
+      expect(sources.length).toBe(2 * originals.size);
+      const wrong: string[] = [];
+      for (const { alt, type, srcset } of sources) {
+        const original = imageFileSize(originals.get(alt) ?? '');
+        for (const { url: candidate, descriptor } of parseSrcset(srcset)) {
+          const response = await request.get(candidate);
+          const size = imageSizeOf(Buffer.from(await response.body()));
+          const expectedFormat = type === 'image/avif' ? 'avif' : 'webp';
+          if (
+            response.status() !== 200 ||
+            response.headers()['content-type'] !== type ||
+            size?.format !== expectedFormat ||
+            size.width !== widthOf(descriptor) ||
+            size.width > original.width
+          )
+            wrong.push(
+              `${alt} ${candidate}: ${response.status()} ${response.headers()['content-type']} ${size?.format} ${size?.width} (${descriptor})`,
+            );
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    test('requests no PNG, JPEG or GIF image and paints no CSS background image in main', async ({
+      page,
+    }) => {
+      const types: string[] = [];
+      page.on('response', (response) => {
+        if (response.request().resourceType() === 'image')
+          types.push(`${response.headers()['content-type']} ${new URL(response.url()).pathname}`);
+      });
+      await page.goto(url, { waitUntil: 'networkidle' });
+      // Al final de la página, para que se pidan también las imágenes diferidas (loading="lazy").
+      // Sin promesas en la página: sin JavaScript sus temporizadores no corren.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(300);
+      await page.waitForLoadState('networkidle');
+      expect(types.filter((type) => /image\/(png|jpe?g|gif)/.test(type))).toEqual([]);
+      // Se pidió alguna imagen de contenido, en AVIF o WebP.
+      expect(types.some((type) => /^image\/(avif|webp) /.test(type))).toBe(true);
+      const backgrounds = await mainOf(page).evaluate((main) =>
+        [main, ...main.querySelectorAll('*')]
+          .map((element) => getComputedStyle(element).backgroundImage)
+          .filter((value) => /url\(/.test(value)),
+      );
+      expect(backgrounds).toEqual([]);
+    });
+  });
+}
+
+// Página terminada con preguntas (tarea 13 del plan, con la copia de la tarea 12): hoy ningún
+// libro tiene preguntas, así que la sección nunca se pinta en un navegador con los datos reales.
+// Se compila una copia en la que el primer libro tiene dos y se sirve su dist/ a 390 y 1440 px,
+// con y sin JavaScript. En pantalla, las preguntas van entre la ficha y el cierre, una sección
+// debajo de otra; los titulares siguen sin saltos (h2 de la sección y h3 por pregunta); las
+// respuestas se leen, con su cursiva; a 390 px todo control mide al menos 44 × 44 px y no hay
+// desplazamiento lateral; y axe no encuentra violaciones serias ni críticas.
+const finalFaqItems = [
+  {
+    question: '¿Pregunta de prueba uno sobre el libro?',
+    answer: 'Respuesta de prueba uno con *cursiva de respuesta*\ny una segunda línea',
+  },
+  {
+    question: '¿Pregunta de prueba dos?',
+    answer: 'Respuesta de prueba dos, sin marcas.',
+  },
+];
+
+interface FinalFaqLayout {
+  order: { key: string; index: number; top: number; bottom: number; count: number }[];
+  headings: string[];
+  faqText: string;
+  emCount: number;
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+const finalFaqLayoutOf = (page: Page, book: Book) =>
+  page.evaluate(
+    ({ switcherLabel, premise, details, faq, closing, firstStory }): FinalFaqLayout | null => {
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const norm = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
+      const all = [...main.querySelectorAll('*')];
+      const h2Named = (text: string) =>
+        [...main.querySelectorAll('h2')].filter((heading) => norm(heading.textContent) === text);
+      const sectionOf = (text: string) =>
+        h2Named(text).map((heading) => heading.closest('section') ?? heading.parentElement);
+      const describe = (key: string, found: (Element | null)[]) => {
+        const elements = found.filter((element): element is Element => element !== null);
+        const element = elements[0];
+        if (elements.length !== 1 || !element)
+          return { key, count: elements.length, index: -1, top: Number.NaN, bottom: Number.NaN };
+        const box = element.getBoundingClientRect();
+        return {
+          key,
+          count: 1,
+          index: all.indexOf(element),
+          top: box.top + window.scrollY,
+          bottom: box.bottom + window.scrollY,
+        };
+      };
+      const faqSection = sectionOf(faq)[0] ?? null;
+      return {
+        order: [
+          describe('h1', [...main.querySelectorAll('h1')]),
+          describe(
+            'switcher',
+            [...main.querySelectorAll('nav')].filter(
+              (nav) => nav.getAttribute('aria-label') === switcherLabel,
+            ),
+          ),
+          describe('premise', h2Named(premise)),
+          describe('stories', [
+            main.querySelector(`li[id="${firstStory}"]`)?.closest('ol, ul') ?? null,
+          ]),
+          describe('details', sectionOf(details)),
+          describe('faq', [faqSection]),
+          describe('closing', h2Named(closing)),
+        ],
+        headings: [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].map(
+          (heading) => `${heading.tagName.toLowerCase()} ${norm(heading.textContent)}`,
+        ),
+        faqText: faqSection ? norm((faqSection as HTMLElement).innerText) : '',
+        emCount: faqSection ? faqSection.querySelectorAll('em').length : 0,
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      };
+    },
+    {
+      switcherLabel: ui.bookSwitcher.label,
+      premise: finalPlain(book.data.premise.heading),
+      details: detailsTexts().heading,
+      faq: faqHeading(),
+      closing: finalPlain(book.data.closing.heading),
+      firstStory: finalStoriesOf(book)[0]?.id ?? '',
+    },
+  );
+
+test.describe('finished book page built from a copy where the first book has questions', () => {
+  test.describe.configure({ timeout: 300_000 });
+
+  test('shows the faq between details and closing at 390 and 1440 px, with and without JavaScript, accessible and with 44 px targets', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'mobile', 'compila una sola vez, en mobile');
+    const [withFaq, withoutFaq] = books;
+    if (!withFaq || !withoutFaq) throw new Error('Faltan los libros');
+    const dir = copyProject();
+    try {
+      const file = path.join(booksDir(dir), `${withFaq.id}.yaml`);
+      const source = readFileSync(file, 'utf8');
+      expect(source).toMatch(/^faq: \[\]$/m);
+      const yaml = [
+        'faq:',
+        ...finalFaqItems.flatMap(({ question, answer }) => [
+          `  - question: ${JSON.stringify(question)}`,
+          `    answer: ${JSON.stringify(answer)}`,
+        ]),
+      ].join('\n');
+      writeFileSync(file, source.replace(/^faq: \[\]$/m, yaml));
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+
+      const baseURL = test.info().project.use.baseURL ?? 'http://localhost:4321';
+      const variants = [
+        { width: 390, height: 844, javaScriptEnabled: true },
+        { width: 390, height: 844, javaScriptEnabled: false },
+        { width: 1440, height: 900, javaScriptEnabled: true },
+        { width: 1440, height: 900, javaScriptEnabled: false },
+      ];
+      for (const { width, height, javaScriptEnabled } of variants) {
+        const label = `${width} px ${javaScriptEnabled ? 'con' : 'sin'} JavaScript`;
+        const context = await browser.newContext({
+          viewport: { width, height },
+          baseURL,
+          javaScriptEnabled,
+        });
+        try {
+          await context.route(`${baseURL}/**`, async (route) => {
+            const { pathname } = new URL(route.request().url());
+            let served = path.join(result.outDir, decodeURIComponent(pathname));
+            if (pathname.endsWith('/')) served = path.join(served, 'index.html');
+            if (!existsSync(served)) return route.fulfill({ status: 404, body: 'Not found' });
+            return route.fulfill({ path: served });
+          });
+          const page = await context.newPage();
+          page.setDefaultTimeout(15_000);
+
+          // El libro con preguntas.
+          expect((await page.goto(bookPath(withFaq)))?.status(), label).toBe(200);
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          const layout = await finalFaqLayoutOf(page, withFaq);
+          expect(layout, `${label}: la página no tiene main`).not.toBeNull();
+          if (!layout) continue;
+          for (const { key, count } of layout.order) expect(count, `${label}: ${key}`).toBe(1);
+          const indexes = layout.order.map(({ index }) => index);
+          expect(indexes, `${label}: orden en el DOM`).toEqual([...indexes].sort((a, b) => a - b));
+          // En pantalla, cada sección debajo de la anterior.
+          const overlaps = layout.order.slice(1).flatMap((below, index) => {
+            const above = layout.order[index];
+            return above && Number.isFinite(below.top) && below.top + 1 >= above.bottom
+              ? []
+              : [`${below.key} (${below.top}) no va debajo de ${above?.key} (${above?.bottom})`];
+          });
+          expect(overlaps, label).toEqual([]);
+          // Titulares de todo el documento: h1, premisa, relatos, ficha, preguntas con sus h3 y
+          // cierre; sin saltos de nivel.
+          expect(layout.headings, label).toEqual([
+            `h1 ${finalPlain(withFaq.data.title)}`,
+            `h2 ${finalPlain(withFaq.data.premise.heading)}`,
+            ...finalStoriesOf(withFaq).map((story) => `h2 ${finalPlain(story.data.title)}`),
+            `h2 ${detailsTexts().heading}`,
+            `h2 ${faqHeading()}`,
+            ...finalFaqItems.map(({ question }) => `h3 ${question}`),
+            `h2 ${finalPlain(withFaq.data.closing.heading)}`,
+          ]);
+          // Las respuestas se leen enteras, con la cursiva en <em> y sin asteriscos.
+          for (const { question, answer } of finalFaqItems) {
+            expect(layout.faqText, label).toContain(question);
+            for (const part of answer
+              .split(/\*|\n/)
+              .map((each) => each.trim())
+              .filter(Boolean))
+              expect(layout.faqText, label).toContain(part);
+          }
+          expect(layout.faqText, label).not.toContain('*');
+          expect(layout.emCount, `${label}: cursiva de la respuesta`).toBe(1);
+          // Sin desplazamiento lateral.
+          expect(layout.scrollWidth, label).toBeLessThanOrEqual(layout.clientWidth);
+          // A 390 px, todo control que ocupa sitio mide al menos 44 × 44 px.
+          if (width === 390) {
+            const small = (await finalTargetsOf(page))
+              .filter(
+                ({ width: w, height: h }) => w < minTouchTarget - 0.01 || h < minTouchTarget - 0.01,
+              )
+              .map(
+                ({ region, tag, name, width: w, height: h }) =>
+                  `${region} <${tag}> «${name}» ${w} × ${h}`,
+              );
+            expect(small, label).toEqual([]);
+          }
+          // axe necesita JavaScript en la página: solo en los contextos con él.
+          if (javaScriptEnabled) {
+            const results = await new AxeBuilder({ page }).analyze();
+            const serious = results.violations
+              .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+              .flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(' ')}`));
+            expect(serious, label).toEqual([]);
+          }
+
+          // El otro libro, sin preguntas: ni su sección ni sus h3.
+          expect((await page.goto(bookPath(withoutFaq)))?.status(), label).toBe(200);
+          await expect(
+            mainOf(page).getByRole('heading', { name: faqHeading(), exact: true }),
+          ).toHaveCount(0);
+          await expect(mainOf(page).getByRole('heading', { level: 3 })).toHaveCount(0);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
+});
