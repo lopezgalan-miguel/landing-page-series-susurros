@@ -28,12 +28,13 @@ export const uiSchema = z.strictObject({
   }),
   // Interfaz de la portada (PR-04): titular de la sección de libros, botón del hero hacia ella,
   // aviso de desplazamiento y enlace de cada tarjeta a la página de su libro, con el número de
-  // relatos. Título, descripción y textos de la portada salen de `series`.
+  // relatos, y enlace del bloque del autor a su página. Título, descripción y textos de la portada salen de `series`.
   home: z.strictObject({
     booksHeading: text,
     discover: text,
     scroll: text,
     seeStories: countTemplate,
+    authorLink: text,
   }),
   // Página del autor (PR-04): titulares de la lista de sus libros y de sus perfiles oficiales.
   // Nombre, frase fija, biografía y perfiles salen de `series`.

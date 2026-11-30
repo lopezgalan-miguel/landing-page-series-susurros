@@ -335,3 +335,155 @@ test.describe('books section', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+// Enlace del bloque del autor en la portada: el único de <main> con el texto home.authorLink.
+const authorLinkOf = (page: Page) =>
+  page.getByRole('main').getByRole('link', { name: ui.home.authorLink, exact: true });
+
+// El bloque del autor es el elemento más hondo de <main> que contiene el enlace, la frase fija y
+// un elemento con solo el nombre. Sirve igual si nombre y frase van en elementos hermanos o en el
+// mismo párrafo separados por un salto. Los localizadores de `has` se buscan dentro de cada
+// candidato, así que no pueden partir de <main>.
+const authorBlockOf = (page: Page) =>
+  page
+    .locator('main *')
+    .filter({ has: page.getByRole('link', { name: ui.home.authorLink, exact: true }) })
+    .filter({ hasText: series.author.phrase })
+    .filter({ has: page.getByText(series.author.name, { exact: true }) })
+    .last();
+
+// Lo que hay en <main> después del bloque del autor y fuera de él: texto, imágenes o titulares.
+const contentAfter = (block: Locator) =>
+  block.evaluate((root) => {
+    const main = root.closest('main');
+    if (!main) return ['<sin main>'];
+    return [...main.querySelectorAll('*')]
+      .filter(
+        (el) =>
+          !root.contains(el) &&
+          !!(root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          (/\S/.test(el.textContent ?? '') ||
+            el.matches('img, picture, svg, video, h1, h2, h3, h4, h5, h6, [aria-labelledby]')),
+      )
+      .map((el) => el.outerHTML.slice(0, 120));
+  });
+
+// Margen lateral mínimo del texto (--spacing-gutter: clamp(1.25rem, …)).
+const minGutter = 1.25 * 16;
+
+test.describe('author block and questions', () => {
+  test('shows the author name, the fixed phrase and a link to the author page @no-js', async ({
+    page,
+  }) => {
+    expect(ui.home.authorLink, 'falta home.authorLink en ui.json').toEqual(expect.any(String));
+    const foreign = foreignRequests(page);
+    const response = await page.goto('/');
+    expect(response?.status()).toBe(200);
+
+    // Un solo enlace con ese texto, a la página del autor y en la misma pestaña.
+    const link = authorLinkOf(page);
+    await expect(link).toHaveCount(1);
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/mic-llorente/');
+    expect(await link.getAttribute('target')).toBeNull();
+    await link.scrollIntoViewIfNeeded();
+    const box = await link.boundingBox();
+    expect(box?.height ?? 0, 'el enlace del autor mide menos de 44 px').toBeGreaterThanOrEqual(44);
+
+    const block = authorBlockOf(page);
+    await expect(block, 'el enlace no está junto a la frase fija del autor').toHaveCount(1);
+
+    // Línea 1: el nombre, solo, visible y no como titular.
+    const name = block.getByText(series.author.name, { exact: true });
+    await expect(name).toHaveCount(1);
+    await expect(name).toBeVisible();
+    await expect(page.getByRole('heading', { name: series.author.name, exact: true })).toHaveCount(
+      0,
+    );
+
+    // Línea 2: la frase fija, una sola vez en la portada y visible. Pasa por RichText: dos
+    // cursivas (los títulos de los libros) y ningún asterisco.
+    const phrase = block.getByText(series.author.phrase);
+    await expect(phrase).toHaveCount(1);
+    await expect(phrase).toBeVisible();
+    await expect(page.getByRole('main').getByText(series.author.phrase)).toHaveCount(1);
+    await expect(phrase.locator('em')).toHaveText(books.map((book) => book.title));
+    await expect(block).not.toContainText('*');
+
+    // Dos líneas: el nombre arriba; la frase y el enlace, debajo de él, en ese orden. La línea de
+    // la frase se mide por su primera cursiva: el elemento de la frase puede contener el nombre.
+    const [nameBox, phraseBox, phraseLineBox, linkBox] = await Promise.all([
+      name.boundingBox(),
+      phrase.boundingBox(),
+      phrase.locator('em').first().boundingBox(),
+      link.boundingBox(),
+    ]);
+    expect(
+      nameBox && phraseLineBox && nameBox.y + nameBox.height <= phraseLineBox.y + 1,
+      'la frase no va debajo del nombre',
+    ).toBe(true);
+    expect(
+      nameBox && linkBox && nameBox.y + nameBox.height <= linkBox.y + 1,
+      'el enlace no va debajo del nombre',
+    ).toBe(true);
+    expect(await comesBefore(name, link), 'el enlace va antes que el nombre').toBe(true);
+
+    // Con margen lateral, sin pegarse a los bordes de la pantalla (390 y 1440 px).
+    const screen = await page.evaluate(() => document.documentElement.clientWidth);
+    for (const [what, rect] of [
+      ['el nombre', nameBox],
+      ['la frase', phraseBox],
+      ['el enlace', linkBox],
+    ] as const) {
+      expect(rect?.x ?? 0, `${what} se pega al borde izquierdo`).toBeGreaterThanOrEqual(
+        minGutter - 1,
+      );
+      expect(
+        (rect?.x ?? 0) + (rect?.width ?? screen),
+        `${what} se pega al borde derecho`,
+      ).toBeLessThanOrEqual(screen - minGutter + 1);
+    }
+
+    // El bloque va después de «Los libros», fuera de la sección.
+    const booksSection = booksSectionOf(page);
+    expect(await comesBefore(booksSection, block), 'el autor va antes que «Los libros»').toBe(true);
+    expect(
+      await booksSection.evaluate((el, other) => el.contains(other), await block.elementHandle()),
+    ).toBe(false);
+
+    // Titulares de <main> sin saltos: h1 → h2 → h3 y vuelta atrás libre.
+    const levels = await page
+      .locator('main h1, main h2, main h3, main h4, main h5, main h6')
+      .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
+    expect(levels[0]).toBe(1);
+    levels.forEach((level, i) => {
+      if (i > 0)
+        expect(level - (levels[i - 1] ?? 0), 'salto en la jerarquía').toBeLessThanOrEqual(1);
+    });
+
+    await expectSoundPage(page, '/');
+    expect(foreign).toEqual([]);
+
+    // El enlace lleva a la página del autor, que abre con su nombre como h1.
+    await link.click();
+    await expect(page).toHaveURL('/mic-llorente/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(series.author.name);
+  });
+
+  test('has no questions section while the series has no questions @no-js', async ({ page }) => {
+    expect(ui.home.authorLink, 'falta home.authorLink en ui.json').toEqual(expect.any(String));
+    const response = await page.goto('/');
+    expect(response?.status()).toBe(200);
+
+    // Ni el titular de las preguntas ni la sección que lo nombra.
+    await expect(page.getByRole('heading', { name: ui.faq.heading })).toHaveCount(0);
+    await expect(page.getByText(ui.faq.heading)).toHaveCount(0);
+    await expect(page.locator('#faq-heading, [aria-labelledby="faq-heading"]')).toHaveCount(0);
+
+    // La portada sí está entera: con la lista vacía, el bloque del autor es lo último de <main>
+    // y después no queda ningún contenedor de preguntas vacío ni a medias.
+    const block = authorBlockOf(page);
+    await expect(block, 'falta el bloque del autor').toHaveCount(1);
+    expect(await contentAfter(block), 'hay contenido después del bloque del autor').toEqual([]);
+  });
+});

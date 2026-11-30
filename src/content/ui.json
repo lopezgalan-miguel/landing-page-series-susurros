@@ -16,7 +16,8 @@
     "booksHeading": "Los libros",
     "discover": "Descubrir los libros",
     "scroll": "Desplázate para explorar",
-    "seeStories": "Ver los {count} relatos"
+    "seeStories": "Ver los {count} relatos",
+    "authorLink": "Conoce al autor"
   },
   "author": {
     "booksHeading": "Sus libros",

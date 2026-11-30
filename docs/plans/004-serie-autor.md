@@ -6,7 +6,7 @@
 4. Variante `book` y sección «Los libros»: titular, frase fija de la serie y las dos tarjetas en orden, cada una con cubierta, título, resumen, `AmazonButton` (`card`), fragmento y enlace a la página del libro. A 390 px el botón ocupa todo el ancho y no hay desplazamiento horizontal.
 5. Frase fija de la serie en las dos páginas de libro, idéntica a la de la portada.
 6. Página del autor, `mic-llorente.astro`: `h1` con el nombre, frase fija, biografía solo si la hay, los dos libros enlazados y los perfiles oficiales. `tests/e2e/author.spec.ts`.
-7. Autor en dos líneas y `Faq` en la portada: nombre y frase fija con enlace a su página; sin preguntas la sección no aparece. Pruebas con una copia que sí tiene preguntas.
+7. Autor en dos líneas y `Faq` en la portada: nombre y frase fija con enlace a su página; sin preguntas la sección no aparece. La prueba solo comprueba que la sección no aparece (no se compila ninguna copia con preguntas, ADR-018).
 8. Navegación: entradas de la serie, los dos libros y el autor en `ui.json`, con la página actual marcada con `aria-current`; cabe a 390 px sin desplazamiento horizontal y con áreas de 44 px. Cualquier página queda a dos clics de la portada.
 9. Cierre: áreas táctiles de 44 px a 390 px, axe, titulares sin saltos, lectura completa sin JavaScript, textos solo de `src/content/` en las dos páginas nuevas y el Estado del `README`.
 

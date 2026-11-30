@@ -6,13 +6,14 @@ import Base from '../layouts/Base.astro';
 import MediaBlock from '../components/MediaBlock.astro';
 import RichText from '../components/RichText.astro';
 import AmazonButton from '../components/AmazonButton.astro';
+import Faq from '../components/Faq.astro';
 import { plainText } from '../lib/rich-text';
 import { ui } from '../lib/ui';
 
 // La colección tiene una sola entrada (serie.yaml).
 const [entry] = await getCollection('series');
 if (!entry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
-const { hero, description, booksBackground, seo } = entry.data;
+const { hero, description, booksBackground, seo, author, faq } = entry.data;
 
 // Las dos tarjetas, por su número en la serie.
 const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
@@ -125,4 +126,29 @@ const storiesLink = `${textLink} text-rose`;
       </div>
     </div>
   </section>
+
+  {/*
+    Autor en dos líneas (no está en el mockup: tokens y medidas vecinas). Línea 1, el nombre, sin
+    ser un titular; línea 2, la frase fija y el enlace a su página. Sin frase, solo nombre y enlace.
+    Después, la Faq de la serie, que con la lista vacía no pinta nada.
+  */}
+  <div class="bg-ink px-gutter pb-[clamp(3rem,6vw,5rem)]">
+    <div class="mx-auto max-w-container border-t border-line pt-[clamp(2rem,4vw,3rem)] text-center">
+      <p class="font-serif text-[clamp(1.6rem,2.6vw,2.2rem)] leading-[1.1] text-paper">
+        {author.name}
+      </p>
+      {author.phrase && (
+        <p class="mx-auto mt-[.6rem] max-w-[45rem] text-[clamp(1rem,1.5vw,1.12rem)] text-pretty text-muted">
+          <RichText text={author.phrase} />
+        </p>
+      )}
+      <a
+        class="mt-[.4rem] inline-flex min-h-11 items-center text-[.875rem] font-medium text-rose underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current"
+        href="/mic-llorente/"
+      >
+        {ui.home.authorLink}
+      </a>
+    </div>
+    <Faq items={faq} />
+  </div>
 </Base>
