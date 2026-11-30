@@ -22,7 +22,7 @@ Hasta el PR-09, `site` vale `https://example.com`, un valor provisional. El PR-0
 
 ## ADR-005 · Un componente de imagen y texto
 
-**Aceptada.** `MediaBlock` cubre las cinco composiciones del mockup: `hero`, `book`, `premise`, `story` y `closing`. Recibe siempre los mismos datos y la variante solo cambia la composición, con las clases de Tailwind de cada variante (ADR-016). Cinco variantes es el tope: una composición que necesite otro HTML es otro componente.
+**Aceptada.** `MediaBlock` cubre las cinco composiciones del mockup: `hero`, `book`, `premise`, `story` y `closing`. Recibe los mismos datos en todas las variantes, con dos excepciones opcionales (`quote`, solo `premise`, y `mobileImage`, solo `hero`), y la variante solo cambia la composición, con las clases de Tailwind de cada variante (ADR-016). Cinco variantes es el tope: una composición que necesite otro HTML es otro componente.
 
 ## ADR-006 · Relatos en carrusel en móvil
 

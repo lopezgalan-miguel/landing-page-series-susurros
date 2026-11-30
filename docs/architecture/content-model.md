@@ -25,8 +25,10 @@ Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en in
 | Cabecera (`premise`) | `src/assets/books/<id>-premise.webp` |
 | Cierre (`closing`) | `src/assets/books/<id>-closing.webp` |
 | Portada de la serie | `src/assets/series/hero.webp` |
+| Portada de la serie en móvil (`hero.mobileImage`, 900 × 507) | `src/assets/series/corridor-mobile.webp` |
+| Fondo decorativo de «Los libros» (`booksBackground`, 1740 × 980) | `src/assets/series/gallery.webp` |
 
-`corridor-mobile.webp` y `gallery.webp` del mockup no entran en este PR: la especificación pide solo «la portada». Llegan con el PR-04, que las necesita.
+`corridor-mobile.webp` y `gallery.webp` son del mockup, copiadas byte a byte, y entran con el PR-04.
 
 ## Cursiva y salto de línea
 
@@ -88,18 +90,22 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 | Campo | Contenido | Regla |
 | --- | --- | --- |
 | `name` | Nombre de la serie | Opcional hasta la fase 0 (se omite o se deja sin valor): el mockup no contiene ningún nombre de serie (su `<title>` es «El miedo tiene voz · Mic Llorente») y no se inventa; si está, no vacío |
-| `description` | Frase fija que define la serie | Opcional hasta la fase 0 (se omite si falta); si está, no vacía, y se usa sin variaciones en toda la web |
-| `hero` | Imagen, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
-| `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `phrase` y `bio` opcionales hasta la fase 0 (se omiten si faltan) |
+| `description` | Frase fija que define la serie | Opcional (se omite si falta); si está, no vacía, y se usa sin variaciones en la portada y en las dos páginas de libro. Valor provisional del PR-04, tomado del párrafo de `.library-intro` del mockup y pendiente de la fase 0: «Del miedo que se esconde en lo cotidiano al horror psicológico y sobrenatural.» |
+| `hero` | Imagen, imagen de móvil, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio; `mobileImage` es obligatoria y se resuelve con `image()`. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
+| `booksBackground` | Imagen decorativa de fondo de la sección «Los libros» | Obligatoria, resuelta con `image()`; sin texto alternativo, porque es decorativa. La usan el fondo de la sección y el `.book-display` de las tarjetas de libro, como en el mockup (una sola URL, ver frontend.md) |
+| `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `bio` opcional hasta la fase 0 (se omite y no se pinta). `phrase` es opcional, y el PR-04 la rellena con un valor provisional compuesto solo con datos del hero del mockup: «Mic Llorente es el autor de *Susurros de terror* y *Lamentos de terror*, dos libros de relatos de terror.» (pendiente de la fase 0) |
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
 | `owner` | Datos del titular de la web para el aviso legal | Opcional hasta el PR-05 (se omite si falta); obligatorio desde entonces. Su estructura la fija el PR-05: hasta entonces el esquema no admite ningún valor, solo que la clave falte |
-| `seo` | Título, descripción e imagen de Open Graph de la portada | Opcional hasta el PR-06; si está, mismos límites que en `books` |
+| `seo` | Título, descripción e imagen de Open Graph de la portada | Opcional hasta el PR-06; si está, mismos límites que en `books`. El PR-04 lo rellena con el título del mockup, «El miedo tiene voz · Mic Llorente», y la descripción de su `<meta>`: «Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.» |
 
 Subcampos de `series`, en inglés:
 
-- `hero`: `image`, `alt` (puede ser `""`, imagen decorativa), `eyebrow`, `tagline` (lema), `text`.
+- `hero`: `image`, `mobileImage`, `alt` (puede ser `""`, imagen decorativa), `eyebrow`, `tagline` (lema), `text`.
 - `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`).
+- `booksBackground`: imagen decorativa (`gallery.webp`).
 - `owner` y `seo`: como en la tabla.
+
+**Título y descripción de las páginas.** `Base` exige título y descripción como cadenas, así que cada página fija sus reservas, siempre con datos de `src/content/` (ninguna plantilla escribe separadores ni textos). Portada: `series.seo`; si falta, título `author.name` y descripción `series.description` sin marcas (`plainText`) o, si tampoco está, `hero.text` sin marcas. Página del autor: título `author.name`; descripción `author.phrase` sin marcas o, si falta, `series.description` y, si tampoco está, `hero.text`. El título con separador del mockup («El miedo tiene voz · Mic Llorente») solo existe como valor de `series.seo`.
 
 ## `ui` · `src/content/ui.json`
 
@@ -108,9 +114,10 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 | Clave | Contenido | Desde |
 | --- | --- | --- |
 | `brand` | Iniciales del cuadro («ML»), nombre del autor («Mic Llorente») y nombre accesible del enlace (`label`: «ML Mic Llorente, inicio»). `label` empieza por el texto visible, las iniciales y el nombre, y sigue con el destino, «inicio» (WCAG 2.5.3, «Label in Name») | PR-01 |
-| `nav` | Etiqueta accesible de la navegación y lista de entradas con texto y ruta; solo «Inicio» (`/`) en el PR-01 | PR-01; las entradas de libros y autor las añade el PR-04 |
+| `nav` | Etiqueta accesible de la navegación y lista de entradas con texto y ruta: «Inicio» (`/`), «Susurros», «Lamentos» y «Autor» (etiquetas cortas, por la anchura de 390 px) | PR-01; cuatro entradas desde el PR-04 |
 | `footer` | Enlaces legales con su texto («Aviso legal» y «Privacidad»); la ruta se añade en el PR-05 | PR-01 |
-| `home` | Título, descripción y textos de la portada provisional | PR-01; la sustituye la colección `series` en el PR-04 |
+| `home` | Textos de interfaz de la portada: titular de la sección de libros (`booksHeading`: «Los libros»), botón del hero (`discover`: «Descubrir los libros»), aviso (`scroll`: «Desplázate para explorar»), plantilla del enlace de la tarjeta (`seeStories`: «Ver los {count} relatos») y enlace al autor (`authorLink`). Dejan de ser la portada provisional: título, descripción y texto salen de `series` | PR-01 (provisional); interfaz de la portada desde el PR-04 |
+| `author` | Titulares de la página del autor: libros (`booksHeading`) y perfiles (`profilesHeading`) | PR-04 |
 | `notFound` | Título, descripción, titular, texto y enlace a la portada de la página 404 | PR-01 |
 
 Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: cada una se declara allí). Los valores salen del mockup salvo los de la ficha y las preguntas, que el mockup no tiene: titular de la ficha, etiquetas de fila, nombre visible del idioma y titular de preguntas los fija la implementación (decisión del PR-03) y viven solo en `ui.json`.
@@ -124,7 +131,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | `bookDetails` | Titular de la ficha (`heading`: «Ficha del libro»), etiqueta de cada fila con el nombre del campo de `details` (`labels`: `genre`, `stories`, `pages`, `language` y `publicationDate`; las de páginas y fecha son obligatorias aunque hoy falte el dato) y nombres visibles de los idiomas por código (`languages`: `{ "es": "Español" }`, un mapa con claves ISO 639 en minúsculas y solo los idiomas que usa algún libro). Es la única clave con nombres de idioma: no son textos por idioma de la web, sino el nombre del idioma en que está escrito cada libro | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |
 
-Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etiquetas de Attribution y los eventos de analítica (PR-07) y la navegación de libros y autor (PR-04) quedan fuera del PR-03.
+Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etiquetas de Attribution y los eventos de analítica quedan para el PR-07.
 
 ## Validaciones
 
@@ -142,7 +149,7 @@ Campo a campo:
 - **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
 - **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio`, `owner`, y `seo` de `books`, `series` y `stories`.
 
-- `series.name` (el mockup no tiene nombre de serie), `series.description` (frase fija de la serie), `author.phrase` y `author.bio` (frase fija y biografía), y `owner` (obligatorio desde el PR-05).
+- `series.name` (el mockup no tiene nombre de serie), `author.bio` (biografía) y `owner` (obligatorio desde el PR-05). `series.description` y `author.phrase` tienen valor provisional del mockup en el PR-04 y siguen pendientes de la fase 0.
 - `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
 - `details.pages`, `details.publicationDate` y el `isbn` de cada edición.
 
@@ -159,5 +166,5 @@ Salen del mockup:
 
 - Textos, imágenes y textos alternativos: los del mockup, sin cambios.
 - ISBN, ASIN por formato, páginas y fechas: los reúne Miguel en la fase 0.
-- Frase fija de la serie y frase fija del autor: las escribe Miguel en la fase 0.
+- Frase fija de la serie y frase fija del autor: las escribe Miguel en la fase 0; hasta entonces, valores provisionales del mockup (ver `series`), anotados como pendientes en el PR-04.
 - «El viaje» lleva una imagen provisional y las siete de *Lamentos de terror* están a 600 × 600. Se sustituyen cuando aparezcan los originales, sin tocar código.

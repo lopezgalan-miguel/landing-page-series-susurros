@@ -20,7 +20,7 @@
 - El primer párrafo responde a la pregunta que trae al visitante, con datos concretos.
 - Un solo `h1`; titulares en forma de pregunta donde encaje.
 - Fecha de última actualización visible.
-- La frase fija de la serie y la del autor, sin variaciones.
+- La frase fija de la serie y la del autor, sin variaciones: la de la serie aparece idéntica en la portada y en las dos páginas de libro; la del autor, en la portada y en su página.
 - Solo reseñas reales, con nombre y procedencia.
 
 ## SEO técnico
