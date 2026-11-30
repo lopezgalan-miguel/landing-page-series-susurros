@@ -4,25 +4,65 @@ Tres colecciones en `src/content/`, cada una con su esquema, y un archivo de tex
 
 Los nombres de las colecciones y de los campos van en inglés; los valores que ve el visitante, en castellano (ADR-015).
 
+## Formato de los archivos
+
+Las tres colecciones usan el loader `glob` de Astro 7, que admite Markdown y YAML. El id de la entrada es el nombre del archivo sin extensión y es también la URL o el ancla.
+
+| Colección | Archivos | Formato |
+| --- | --- | --- |
+| `books` | `src/content/books/<id>.yaml` | YAML |
+| `stories` | `src/content/stories/<id>.md` | Markdown con frontmatter; el cuerpo es el fragmento de apertura opcional de la v1 |
+| `series` | `src/content/series/<id>.yaml` (`serie.yaml`) | YAML |
+
+## Imágenes
+
+Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en inglés por id de entrada, y se copian del mockup sin recomprimir. Las entradas las referencian con una ruta relativa y el helper `image()` del esquema; ninguna ruta de imagen aparece fuera de `src/content/`.
+
+| Imagen | Ruta |
+| --- | --- |
+| Relato (17) | `src/assets/stories/<id>.webp` |
+| Cubierta de libro | `src/assets/books/<id>-cover.webp` |
+| Cabecera (`premise`) | `src/assets/books/<id>-premise.webp` |
+| Cierre (`closing`) | `src/assets/books/<id>-closing.webp` |
+| Portada de la serie | `src/assets/series/hero.webp` |
+
+`corridor-mobile.webp` y `gallery.webp` del mockup no entran en este PR: la especificación pide solo «la portada». Llegan con el PR-04, que las necesita.
+
+## Cursiva y salto de línea
+
+Los textos se guardan en texto plano, sin HTML, para que los metadatos y el JSON-LD salgan del mismo dato. La cursiva que el mockup marca con `<i>` o `<em>` va entre asteriscos (`*Susurros de terror*`); el salto de línea `<br>`, como `\n` dentro del texto. Los componentes convierten estas marcas en `<em>` y `<br>` al pintar; las pruebas que comparan con el mockup normalizan según esta convención. Afecta a la sinopsis de «La mujer», al cierre de *Lamentos de terror*, y al lema y al texto de `hero`.
+
 ## `books` · 2 entradas
 
 El nombre del archivo es la URL: `susurros-de-terror` y `lamentos-de-terror`.
 
+Subcampos, en inglés:
+
+- `cover`: `image`, `alt`.
+- `premise`: `image`, `alt`, `eyebrow`, `heading`, `text`, `quote`.
+- `closing`: `image`, `alt`, `heading`, `text`.
+- `details`: `genre`, `stories` (número de relatos), `pages`, `language`, `publicationDate`.
+- `editions`: lista de `format`, `asin`, `isbn`, `url`.
+- `attribution`: `card` (tarjeta de la portada) y `closing` (cierre del libro), cada una opcional.
+- `faq`: lista de `question` y `answer`.
+- `links`: lista de `name` y `url`.
+- `seo`: `title`, `description`, `image`.
+
 | Campo | Contenido | Regla |
 | --- | --- | --- |
-| `title` | Título del libro | Obligatorio |
+| `title` | Título del libro | Obligatorio; no vale vacío, solo espacios ni `null` (clave YAML sin valor), como en todos los textos obligatorios |
 | `number` | Posición en la serie | 1 o 2, sin repetir |
 | `summary` | Dos o tres frases con datos, para el primer párrafo y la tarjeta | Obligatorio |
 | `cover` | Imagen de la cubierta y su texto alternativo | Obligatorio |
 | `premise` | Imagen, texto alternativo, antetítulo, titular, texto y cita | Obligatorio |
 | `closing` | Imagen, texto alternativo, titular y texto | Obligatorio |
-| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Páginas y fecha pueden faltar hasta la fase 0 |
-| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 caracteres; URL de amazon.es |
-| `excerpt` | URL del fragmento | Obligatorio en la v0 |
-| `attribution` | Etiqueta de Amazon Attribution por posición del botón | Opcional; sin etiqueta el botón enlaza sin ella |
-| `faq` | Lista de pregunta y respuesta | Puede estar vacía |
-| `links` | Goodreads y otros perfiles del libro | Opcional |
-| `seo` | Título, descripción e imagen de Open Graph | Título de 60 caracteres como máximo; descripción de 155 |
+| `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor, `null`). Relatos y páginas, enteros positivos; la fecha, una fecha |
+| `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite o se deja sin valor) |
+| `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
+| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
+| `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
+| `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
+| `seo` | Título, descripción e imagen de Open Graph | Opcional hasta el PR-06 (se omite si falta); si está, título (1 a 60 caracteres) y descripción (1 a 155) obligatorios e imagen opcional, resuelta con `image()` |
 
 ## `stories` · 17 entradas
 
@@ -37,21 +77,29 @@ El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurant
 | `image` y `alt` | Imagen cuadrada y su texto alternativo | Obligatorios |
 | `short` | Identificador del vídeo de YouTube | Opcional; se usa en la v1 |
 | Cuerpo | Fragmento de apertura | Opcional; se usa en la v1 |
-| `seo` | Título y descripción | Opcional; se usa en la v1 |
+| `seo` | Título y descripción | Opcional (se omite si falta; se usa en la v1); si está, mismos límites que en `books`: título de 1 a 60 caracteres y descripción de 1 a 155 |
 
 Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 de *Lamentos de terror*, con órdenes consecutivos desde 1.
+
+`image` es la imagen cuadrada de `src/assets/stories/` y `alt` su texto alternativo.
 
 ## `series` · 1 entrada
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
-| `name` | Nombre de la serie | Obligatorio |
-| `description` | Frase fija que define la serie | Obligatoria; se usa sin variaciones en toda la web |
-| `hero` | Imagen, antetítulo, lema y texto de la portada | Obligatorio |
-| `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio |
+| `name` | Nombre de la serie | Opcional hasta la fase 0 (se omite o se deja sin valor): el mockup no contiene ningún nombre de serie (su `<title>` es «El miedo tiene voz · Mic Llorente») y no se inventa; si está, no vacío |
+| `description` | Frase fija que define la serie | Opcional hasta la fase 0 (se omite si falta); si está, no vacía, y se usa sin variaciones en toda la web |
+| `hero` | Imagen, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
+| `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `phrase` y `bio` opcionales hasta la fase 0 (se omiten si faltan) |
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
-| `owner` | Datos del titular de la web para el aviso legal | Obligatorio antes del PR-05 |
-| `seo` | Título, descripción e imagen de Open Graph de la portada | Mismos límites que en `books` |
+| `owner` | Datos del titular de la web para el aviso legal | Opcional hasta el PR-05 (se omite si falta); obligatorio desde entonces. Su estructura la fija el PR-05: hasta entonces el esquema no admite ningún valor, solo que la clave falte |
+| `seo` | Título, descripción e imagen de Open Graph de la portada | Opcional hasta el PR-06; si está, mismos límites que en `books` |
+
+Subcampos de `series`, en inglés:
+
+- `hero`: `image`, `alt` (puede ser `""`, imagen decorativa), `eyebrow`, `tagline` (lema), `text`.
+- `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`).
+- `owner` y `seo`: como en la tabla.
 
 ## `ui` · `src/content/ui.json`
 
@@ -66,6 +114,35 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 | `notFound` | Título, descripción, titular, texto y enlace a la portada de la página 404 | PR-01 |
 
 Los PR siguientes añaden aquí los textos de interfaz que necesiten, como las etiquetas de los botones o del carrusel.
+
+## Validaciones
+
+- **De una entrada:** en el esquema Zod de `src/lib/`, importado por `content.config.ts` y sin datos. Astro dice la entrada y el campo al fallar.
+- **Entre entradas:** funciones puras en `src/lib/` que se ejecutan en la compilación aunque ninguna página use la colección, de modo que `astro build` falla. Comprueban: `order` sin repetir y consecutivo desde 1 en cada libro, `number` sin repetir, libro referenciado existente (`reference()` de Astro 7 solo registra un error si la entrada no existe y la compilación sigue) y que cada libro tenga los relatos que dice su `details.stories` (10 y 7). Cada error dice la entrada y el campo, y salen todos a la vez.
+- **Dónde se ejecutan:** en `content.config.ts`, los loaders `glob` de `books` y `stories` van envueltos (`src/lib/validated-loaders.ts`). Astro carga las colecciones en paralelo; el último de los dos en terminar valida el almacén entero de ambas, también las entradas que `glob` no vuelve a analizar porque no han cambiado desde la compilación anterior.
+- La función de `lib/` que devuelve los relatos de un libro los entrega ya ordenados por `order`.
+
+## Datos que faltan hasta la fase 0
+
+Un dato que falta se **omite** (la clave no aparece en el archivo) y, solo en los campos que lo indican abajo, también puede dejarse **sin valor** (clave YAML con `null`). La entrada compila y no se inventa su texto. «Dejarlo vacío» en la especificación significa esto. No se escribe una cadena vacía. Los textos obligatorios (por ejemplo `title`) rechazan `null`, la cadena vacía y los espacios.
+
+Campo a campo:
+
+- **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
+- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio`, `owner`, y `seo` de `books`, `series` y `stories`.
+
+- `series.name` (el mockup no tiene nombre de serie), `series.description` (frase fija de la serie), `author.phrase` y `author.bio` (frase fija y biografía), y `owner` (obligatorio desde el PR-05).
+- `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
+- `details.pages`, `details.publicationDate` y el `isbn` de cada edición.
+
+Salen del mockup:
+
+- `author.name` («Mic Llorente») y el perfil `https://micllorente.com/`.
+- El ASIN y la URL de Amazon (`https://www.amazon.es/dp/<ASIN>`). El ASIN del mockup se registra como edición `kindle` hasta que la fase 0 dé el ASIN por formato.
+- `excerpt` (`https://micllorente.com/books/<id>#fragment`).
+- `details.genre`: «Relatos de terror», del antetítulo del hero.
+- `details.stories`: un número entero, 10 en *Susurros de terror* y 7 en *Lamentos de terror*.
+- `details.language`: el código `es`, tomado del atributo `lang` de `<html>`. El mockup no tiene ningún texto visible de idioma y no se escribe uno («Español») que no venga de él; el código es un dato, no un texto.
 
 ## Origen de los datos
 

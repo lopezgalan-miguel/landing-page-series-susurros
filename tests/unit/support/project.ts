@@ -1,0 +1,155 @@
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Utilidades de las pruebas unitarias de contenido: rutas del proyecto y compilaciones de una
+// copia temporal, como buildWith de ui.test.ts, con cambios en src/ antes de compilar.
+
+export const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+export const fromRoot = (...parts: string[]): string => path.join(root, ...parts);
+
+// Archivos de una carpeta (sin recorrer subcarpetas), ordenados.
+export const fileNames = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+
+export interface BuildResult {
+  status: number | null;
+  output: string;
+  // dist/index.html existe: la compilación llegó a generar páginas.
+  built: boolean;
+  // Contenido de los archivos de dist/ pedidos en `read` (undefined si no se generaron).
+  files: Record<string, string | undefined>;
+  // Con `warm`, la compilación previa de la copia sin cambios.
+  warmup?: { status: number | null; output: string };
+}
+
+export interface BuildOptions {
+  // Cambios en la copia antes de compilar; recibe la carpeta de la copia.
+  prepare?: (dir: string) => void;
+  // Rutas dentro de dist/ que se leen antes de borrar la copia.
+  read?: string[];
+  // Compila antes una vez la copia sin cambios, para que la compilación de prueba encuentre la
+  // caché de contenido de una compilación anterior, como un segundo `pnpm build` en local: el
+  // loader glob no vuelve a validar las entradas que no han cambiado.
+  warm?: boolean;
+}
+
+// Cachés que Astro y Vite escriben en node_modules/ (la caché de contenido de Astro está en
+// node_modules/.astro/data-store.json, su cacheDir por defecto). No se comparten con la copia.
+const sharedCaches = new Set(['.astro', '.vite', '.vite-temp', '.vitest-cache']);
+
+// node_modules/ propio de la copia: enlaces simbólicos a cada paquete del proyecto, sin sus
+// cachés. Si la copia enlazara la carpeta entera, todas las compilaciones de prueba (y la real)
+// leerían y escribirían la misma caché de contenido: una prueba vería las entradas de otra y una
+// validación que dependa del orden en que terminan los loaders pasaría en local gracias a la caché
+// y fallaría en la CI, que compila sin ella.
+const linkNodeModules = (dir: string): void => {
+  const source = path.join(root, 'node_modules');
+  const target = path.join(dir, 'node_modules');
+  mkdirSync(target);
+  for (const entry of readdirSync(source))
+    if (!sharedCaches.has(entry)) symlinkSync(path.join(source, entry), path.join(target, entry));
+};
+
+// Compila una copia del proyecto con `astro build`, sin las variables de Vitest, para que Astro
+// compile como en `pnpm build`. Cada compilación tarda unos segundos.
+export const buildProject = ({
+  prepare,
+  read = [],
+  warm = false,
+}: BuildOptions = {}): BuildResult => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'content-build-'));
+  try {
+    for (const entry of readdirSync(root)) {
+      if (
+        /^astro\.config\./.test(entry) ||
+        ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
+      )
+        cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
+    }
+    linkNodeModules(dir);
+    const env: NodeJS.ProcessEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')),
+      ),
+      NODE_ENV: 'production',
+      ASTRO_TELEMETRY_DISABLED: '1',
+    };
+    const astroBuild = () =>
+      spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env,
+      });
+    let warmup: BuildResult['warmup'];
+    if (warm) {
+      const first = astroBuild();
+      warmup = { status: first.status, output: `${first.stdout}\n${first.stderr}` };
+      // Sin el dist/ de la primera: `built` dice si la segunda llegó a generar páginas.
+      rmSync(path.join(dir, 'dist'), { recursive: true, force: true });
+    }
+    prepare?.(dir);
+    const result = astroBuild();
+    const files = Object.fromEntries(
+      read.map((file) => {
+        const full = path.join(dir, 'dist', file);
+        return [file, existsSync(full) ? readFileSync(full, 'utf8') : undefined];
+      }),
+    );
+    return {
+      status: result.status,
+      output: `${result.stdout}\n${result.stderr}`,
+      built: existsSync(path.join(dir, 'dist/index.html')),
+      files,
+      ...(warmup && { warmup }),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+// Escribe un archivo dentro de la copia, creando sus carpetas.
+export const writeInCopy = (dir: string, file: string, content: string): void => {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, content);
+};
+
+// Página de prueba que vuelca una colección a JSON en dist/content-probe-<colección>.json (sin _
+// delante: Astro no genera las rutas que empiezan por _). Permite ver qué entrega
+// getCollection en la compilación real (ids, datos e imágenes ya resueltas por image()). Solo
+// existe en la copia temporal.
+export const probePath = (collection: string): string => `content-probe-${collection}.json`;
+
+export const addCollectionProbe = (dir: string, collection: string): void =>
+  writeInCopy(
+    dir,
+    `src/pages/${probePath(collection)}.ts`,
+    [
+      "import { getCollection } from 'astro:content';",
+      '',
+      'export async function GET() {',
+      `  const entries = await getCollection('${collection}');`,
+      '  return new Response(JSON.stringify(entries.map(({ id, data }) => ({ id, data }))));',
+      '}',
+      '',
+    ].join('\n'),
+  );

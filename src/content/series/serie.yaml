@@ -1,0 +1,15 @@
+# Serie. Textos e imagen del mockup; nombre, frase fija, biografía, titular y seo llegan en la fase 0.
+hero:
+  image: ../../assets/series/hero.webp
+  alt: ''
+  eyebrow: Relatos de terror
+  tagline: El miedo *tiene voz.*
+  text: |-
+    *Susurros de terror* y *Lamentos de terror*.
+    Dos libros de Mic Llorente.
+author:
+  name: Mic Llorente
+  profiles:
+    - name: Web del autor
+      url: https://micllorente.com/
+faq: []

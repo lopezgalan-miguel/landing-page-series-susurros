@@ -4,7 +4,7 @@ Landing para vender la serie de Mic Llorente: *Susurros de terror* (libro 1, die
 
 ## Estado
 
-El esqueleto existe: Astro 7 con Tailwind, layout base, cabecera, pie, portada provisional y página 404. El desarrollo sigue el plan de [`docs/plan.md`](docs/plan.md), un PR por especificación.
+El esqueleto existe: Astro 7 con Tailwind, layout base, cabecera, pie, portada provisional y página 404. El modelo de contenido también existe: colecciones `books`, `stories` y `series` con sus imágenes, validaciones y los relatos de un libro ordenados (`getStoriesByBook`), aún sin páginas que los usen. El desarrollo sigue el plan de [`docs/plan.md`](docs/plan.md), un PR por especificación.
 
 ```sh
 pnpm install          # dependencias

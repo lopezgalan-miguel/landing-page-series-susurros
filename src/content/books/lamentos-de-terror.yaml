@@ -1,0 +1,30 @@
+# Libro 2 de la serie. Textos e imágenes del mockup; páginas, fecha, ISBN y seo llegan en la fase 0.
+title: Lamentos de terror
+number: 2
+summary: Un año después, una puerta se abre sola en la noche de Samhain. Al otro lado, una voz conocida trae siete historias de culpa, pérdida y horror sobrenatural.
+cover:
+  image: ../../assets/books/lamentos-de-terror-cover.webp
+  alt: Portada de Lamentos de terror
+premise:
+  image: ../../assets/books/lamentos-de-terror-premise.webp
+  alt: Lamentos de terror. Siete lamentos, siete historias. Una luna roja vista desde una ventana.
+  eyebrow: Libro 2 · Siete relatos
+  heading: Un año después, la muerte vuelve a hablar.
+  text: Hace un año, durante Samhain, el susurro de la muerte le salvó la vida a Mic Llorente. Ahora aparca frente a la casa de su exmujer con un revólver en la guantera. Viene a recuperar a su hijo.
+  quote: 'La casa le da la bienvenida y la voz vuelve. Solo que ya no susurra: se lamenta.'
+closing:
+  image: ../../assets/books/lamentos-de-terror-closing.webp
+  alt: Una calle de pueblo vacía bajo un cielo rojo, iluminada por una sola farola.
+  heading: Algunas voces no deberían escucharse nunca.
+  # La cursiva del mockup (<i>) va entre asteriscos (content-model.md, «Cursiva y salto de línea»).
+  text: '*Lamentos de terror* continúa la noche que empezó en *Susurros de terror*. Puede leerse de forma independiente, pero quien conozca el primer libro reconocerá algunas voces.'
+details:
+  genre: Relatos de terror
+  stories: 7
+  language: es
+editions:
+  - format: kindle
+    asin: B0HN65S3HJ
+    url: https://www.amazon.es/dp/B0HN65S3HJ
+excerpt: https://micllorente.com/books/lamentos-de-terror#fragment
+faq: []
