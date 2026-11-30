@@ -6,6 +6,7 @@ import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import RichText from '../components/RichText.astro';
+import BookSwitcher from '../components/BookSwitcher.astro';
 import { plainText } from '../lib/rich-text';
 
 export const getStaticPaths = (async () => {
@@ -32,5 +33,6 @@ const pageDescription = seo?.description ?? plainText(summary);
     <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
       <RichText text={summary} />
     </p>
+    <BookSwitcher book={book} />
   </div>
 </Base>

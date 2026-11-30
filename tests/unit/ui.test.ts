@@ -30,6 +30,7 @@ interface RawUi {
   footer: Entry & { legalLinks: Entry[] };
   home: Entry;
   notFound: Entry;
+  bookSwitcher: Entry;
 }
 type Path = (string | number)[];
 
@@ -95,6 +96,8 @@ const textPaths: Path[] = [
   ['notFound', 'heading'],
   ['notFound', 'text'],
   ['notFound', 'homeLink'],
+  ['bookSwitcher', 'label'],
+  ['bookSwitcher', 'storyCount'],
 ];
 // Todos los objetos del archivo, para comprobar que el esquema es estricto en cada nivel.
 const objectPaths: Path[] = [
@@ -106,6 +109,7 @@ const objectPaths: Path[] = [
   ['footer', 'legalLinks', 0],
   ['home'],
   ['notFound'],
+  ['bookSwitcher'],
 ];
 const name = (route: Path) => (route.length ? route.join('.') : '(raíz)');
 
@@ -117,7 +121,7 @@ describe('ui.json file', () => {
   it('has exactly the expected keys at every level, in English', () => {
     const raw = readRaw();
     expect(Object.keys(raw).sort()).toEqual(
-      ['brand', 'footer', 'home', 'nav', 'notFound', 'skipLink'].sort(),
+      ['bookSwitcher', 'brand', 'footer', 'home', 'nav', 'notFound', 'skipLink'].sort(),
     );
     expect(Object.keys(raw.brand).sort()).toEqual(['initials', 'label', 'name']);
     expect(Object.keys(raw.nav).sort()).toEqual(['items', 'label']);
@@ -130,6 +134,7 @@ describe('ui.json file', () => {
       'text',
       'title',
     ]);
+    expect(Object.keys(raw.bookSwitcher).sort()).toEqual(['label', 'storyCount']);
   });
 
   it('only uses ASCII camelCase keys (no Spanish names, no accents)', () => {
@@ -201,6 +206,16 @@ describe('ui.json file', () => {
     for (const word of ['Libros', 'Relatos', 'Web del autor', 'micllorente.com', '#']) {
       expect(text).not.toContain(word);
     }
+  });
+
+  // Selector de libro del PR-03 (content-model.md, clave bookSwitcher): la etiqueta accesible y la
+  // plantilla del recuento salen del mockup (.story-tabs aria-label y «10 relatos»).
+  it('has the book switcher label and story count template from the mockup', () => {
+    const raw = readRaw();
+    expect(raw.bookSwitcher).toEqual({ label: 'Elige un libro', storyCount: '{count} relatos' });
+    // La etiqueta del selector no es la de la navegación principal: son dos navegaciones
+    // distintas en la misma página y cada una necesita su propio nombre.
+    expect(raw.bookSwitcher.label).not.toBe(raw.nav.label);
   });
 
   it('has the two legal links with text and without any destination', () => {
@@ -284,14 +299,14 @@ describe('uiSchema', () => {
     },
   );
 
-  it.each(['skipLink', 'brand', 'nav', 'footer', 'home', 'notFound'])(
+  it.each(['skipLink', 'brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher'])(
     'rejects a missing section %s',
     (section) => {
       expect(accepts(without([section]))).toBe(false);
     },
   );
 
-  it.each(['brand', 'nav', 'footer', 'home', 'notFound'])(
+  it.each(['brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher'])(
     'rejects section %s when it is empty, a string or a list',
     (section) => {
       expect(accepts(withValue([section], {}))).toBe(false);
@@ -299,6 +314,67 @@ describe('uiSchema', () => {
       expect(accepts(withValue([section], []))).toBe(false);
     },
   );
+
+  // La plantilla del recuento lleva {count} una sola vez: es donde el selector pone el número de
+  // relatos del libro. Sin él, el selector diría «relatos» sin número.
+  it.each(['{count} relatos', 'Relatos: {count}', '{count} historias de terror'])(
+    'accepts a story count template with exactly one {count}: %s',
+    (template) => {
+      expect(accepts(withValue(['bookSwitcher', 'storyCount'], template))).toBe(true);
+    },
+  );
+
+  it.each([
+    'relatos',
+    '10 relatos',
+    '{n} relatos',
+    '{ count } relatos',
+    '{Count} relatos',
+    '{{count}} relatos',
+    'count relatos',
+    '{count} relatos de {count}',
+    '{count}{count}',
+  ])('rejects a story count template without exactly one {count}: %s', (template) => {
+    expect(accepts(withValue(['bookSwitcher', 'storyCount'], template))).toBe(false);
+  });
+
+  // Solo el número no dice qué se cuenta: el selector mostraría «10» bajo el título.
+  it.each(['{count}', ' {count} ', '{count} ·', '{count} 10'])(
+    'rejects a story count template with no words besides {count}: %j',
+    (template) => {
+      expect(accepts(withValue(['bookSwitcher', 'storyCount'], template))).toBe(false);
+    },
+  );
+
+  it('does not accept the story count as a number or a list of forms', () => {
+    expect(accepts(withValue(['bookSwitcher', 'storyCount'], 10))).toBe(false);
+    expect(
+      accepts(
+        withValue(['bookSwitcher', 'storyCount'], {
+          one: '{count} relato',
+          other: '{count} relatos',
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('accepts other switcher labels (it validates the shape, not the text)', () => {
+    expect(accepts(withValue(['bookSwitcher', 'label'], 'Libros de la serie'))).toBe(true);
+  });
+
+  it('rejects an unknown key or a missing text in the book switcher', () => {
+    expect(accepts(withValue(['bookSwitcher'], { label: 'Elige un libro' }))).toBe(false);
+    expect(accepts(withValue(['bookSwitcher'], { storyCount: '{count} relatos' }))).toBe(false);
+    expect(
+      accepts(
+        withValue(['bookSwitcher'], {
+          label: 'Elige un libro',
+          storyCount: '{count} relatos',
+          href: '/susurros-de-terror/',
+        }),
+      ),
+    ).toBe(false);
+  });
 
   it('rejects an empty object and non-objects', () => {
     expect(accepts({})).toBe(false);
@@ -385,6 +461,11 @@ describe('ui (typed access)', () => {
     expect(ui.nav.items).toEqual([{ label: 'Inicio', href: '/' }]);
   });
 
+  it('gives access to the book switcher texts', () => {
+    expect(ui.bookSwitcher.label).toBe('Elige un libro');
+    expect(ui.bookSwitcher.storyCount).toBe('{count} relatos');
+  });
+
   it('gives access to legal links without href', () => {
     expect(ui.footer.legalLinks.map((link) => link.label)).toEqual(['Aviso legal', 'Privacidad']);
     for (const link of ui.footer.legalLinks) expect(link).not.toHaveProperty('href');
@@ -396,6 +477,8 @@ describe('ui (typed access)', () => {
     expectTypeOf(ui.skipLink).toEqualTypeOf<string>();
     expectTypeOf(ui.nav.items[0].href).toEqualTypeOf<string>();
     expectTypeOf(ui.notFound.homeLink).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookSwitcher.label).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookSwitcher.storyCount).toEqualTypeOf<string>();
     expectTypeOf(ui.footer.legalLinks[0]).not.toHaveProperty('href');
   });
 });
@@ -457,6 +540,13 @@ describe('build-time validation', () => {
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/brand/);
+  });
+
+  it('fails the build when a book switcher text is missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['bookSwitcher', 'storyCount']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/storyCount/);
   });
 
   it('fails the build when a legal link has a destination', { timeout: 60_000 }, () => {

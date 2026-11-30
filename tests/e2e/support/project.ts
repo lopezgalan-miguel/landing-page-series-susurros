@@ -27,6 +27,8 @@ export interface Ui {
   footer: { legalLinks: { label: string }[] };
   home: { title: string; description: string; heading: string; text: string };
   notFound: { title: string; description: string; heading: string; text: string; homeLink: string };
+  // Selector de libro (PR-03): etiqueta accesible y plantilla del recuento con {count}.
+  bookSwitcher: { label: string; storyCount: string };
 }
 
 // Se lee el archivo real: las pruebas comparan con lo que dice src/content/ui.json.
@@ -212,13 +214,19 @@ export const stringsOf = (value: unknown, key = ''): string[] => {
 
 // Copia de ui.json con cada texto sustituido por otro distinto y único (las rutas no cambian).
 // `special` fuerza el valor de algunas claves, con la ruta separada por puntos (p. ej. home.text).
+// Las marcas de sustitución de una plantilla ({count}) se conservan al final del texto marcado:
+// el esquema las exige.
 export const markedUi = (ui: Ui, special: Record<string, string> = {}): Ui => {
   let counter = 0;
   const mark = (value: unknown, keyPath: string, key: string): unknown => {
     if (typeof value === 'string') {
       if (key === 'href') return value;
       counter += 1;
-      return special[keyPath] ?? `Texto marcado ${counter} con eñe y tilde: añá`;
+      const placeholders = value.match(/\{[a-z]+\}/gi) ?? [];
+      return (
+        special[keyPath] ??
+        [`Texto marcado ${counter} con eñe y tilde: añá`, ...placeholders].join(' ')
+      );
     }
     if (Array.isArray(value))
       return value.map((item, index) => mark(item, `${keyPath}.${index}`, ''));

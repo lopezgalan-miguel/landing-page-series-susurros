@@ -13,6 +13,7 @@ import {
   type Book,
 } from './support/books';
 import {
+  attrOf,
   buildCopy,
   canonicalsOf,
   copyProject,
@@ -26,7 +27,17 @@ import {
   stringsOf,
   textNodesOf,
   titlesOf,
+  writeUiInCopy,
 } from './support/project';
+import {
+  colors,
+  expectColor,
+  expectPx,
+  hasBottomLine,
+  isColor,
+  px,
+  stylesOf,
+} from './support/styles';
 
 // Página de libro (docs/specs/003-libro.md, tarea 4 del plan): una ruta por cada entrada de books
 // con su title, su descripción, un h1 con el título y el resumen como primer párrafo; un libro que
@@ -122,6 +133,8 @@ test.describe('books collection used by these tests', () => {
       ['susurros-de-terror', 1],
       ['lamentos-de-terror', 2],
     ]);
+    // Cada libro dice cuántos relatos tiene (lo comprueba la compilación): 10 y 7.
+    expect(books.map(({ data }) => data.details.stories)).toEqual([10, 7]);
     // Cada libro tiene su propio título y su propio resumen: las pruebas distinguen los dos.
     expect(new Set(books.map(pageTitleOf)).size).toBe(2);
     expect(new Set(books.map(pageDescriptionOf)).size).toBe(2);
@@ -688,4 +701,728 @@ test.describe('accessibility of the book pages (axe)', () => {
       });
     });
   }
+});
+
+// Selector de libro (docs/specs/003-libro.md, tarea 5 del plan; frontend.md, «BookSwitcher»): una
+// navegación dentro de main, justo después del h1 y el resumen, con un enlace normal por libro en
+// el orden de la serie (title y recuento de relatos, como .story-tabs/.story-tab del mockup) y el
+// actual marcado con aria-current="page". En el mockup son pestañas con JavaScript; aquí son
+// enlaces <a href="/<id>/"> que funcionan sin él (ADR-002). La etiqueta del selector y la
+// plantilla del recuento («{count} relatos») salen de ui.json (bookSwitcher).
+
+const switcherComponent = 'src/components/BookSwitcher.astro';
+
+// Recuento de un libro con la plantilla de ui.json: «{count} relatos» → «10 relatos».
+const storyCountOf = (book: Book, template = ui.bookSwitcher.storyCount) =>
+  template.replace('{count}', String(book.data.details.stories));
+
+// Nombre accesible de cada enlace: el título y, separado por un espacio, el recuento. Sin el
+// espacio, un lector de pantalla leería «Susurros de terror10 relatos».
+const switcherLinkNameOf = (book: Book) => `${plainOf(book.data.title)} ${storyCountOf(book)}`;
+
+const switcherOf = (page: Page) =>
+  mainOf(page).getByRole('navigation', { name: ui.bookSwitcher.label, exact: true });
+const switcherLinksOf = (page: Page) => switcherOf(page).locator('a');
+const switcherLinkOf = (page: Page, book: Book) =>
+  switcherOf(page).getByRole('link', { name: switcherLinkNameOf(book), exact: true });
+
+// Medidas del mockup (.story-tabs y .story-tab), en px con 1rem = 16 px.
+const switcherMaxWidth = 41 * 16;
+const clamp = (min: number, value: number, max: number) => Math.min(Math.max(value, min), max);
+const isMobileWidth = (width: number) => width < 42 * 16;
+const switcherTitleSize = (width: number) =>
+  isMobileWidth(width)
+    ? clamp(1.17 * 16, 0.0565 * width, 1.6 * 16)
+    : clamp(1.55 * 16, 0.024 * width, 2.15 * 16);
+const switcherGap = (width: number) => clamp(0.5 * 16, 0.03 * width, 2.5 * 16);
+const gutterOf = (width: number) => clamp(1.25 * 16, 0.0575 * width, 6.5 * 16);
+// min-height de .story-tab: 3.75rem; 3.5rem por debajo de 42rem.
+const switcherLinkMinHeight = (width: number) => (isMobileWidth(width) ? 3.5 : 3.75) * 16;
+
+// Subrayado de la pestaña seleccionada (.story-tab[aria-selected="true"]::after del mockup): una
+// línea rosa de 2 px, como pseudoelemento ::after o como borde inferior del propio enlace.
+const hasRoseUnderline = async (link: Locator) => {
+  const after = await stylesOf(
+    link,
+    ['content', 'display', 'height', 'background-color'],
+    '::after',
+  );
+  const own = await stylesOf(link, [
+    'border-bottom-width',
+    'border-bottom-style',
+    'border-bottom-color',
+  ]);
+  const pseudo =
+    after.content !== 'none' &&
+    after.content !== 'normal' &&
+    after.display !== 'none' &&
+    Math.abs(px(after.height) - 2) <= 0.05 &&
+    isColor(after['background-color'] ?? '', colors.rose);
+  const border =
+    own['border-bottom-style'] === 'solid' &&
+    Math.abs(px(own['border-bottom-width']) - 2) <= 0.05 &&
+    isColor(own['border-bottom-color'] ?? '', colors.rose);
+  return pseudo || border;
+};
+
+// Bloques <nav> del HTML servido con la etiqueta del selector, con su contenido y su posición.
+const switcherBlocksOf = (html: string, label: string) =>
+  [...html.matchAll(/<nav\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/nav>/gi)]
+    .filter((match) => decodeEntities(attrOf(`<nav${match[1]}>`, 'aria-label') ?? '') === label)
+    .map((match) => ({ inner: match[2], index: match.index }));
+
+// Enlaces de un fragmento del HTML servido: etiqueta de apertura y textos.
+const anchorsIn = (fragment: string) =>
+  [...fragment.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi)].map((match) => ({
+    tag: `<a${match[1]}>`,
+    texts: textNodesOf(match[2]),
+  }));
+
+test.describe('book switcher texts used by these tests', () => {
+  test('come from ui.json: label and a story count template with {count}', () => {
+    expect(ui.bookSwitcher.label.trim().length).toBeGreaterThan(0);
+    expect(ui.bookSwitcher.label).not.toBe(ui.nav.label);
+    expect(ui.bookSwitcher.storyCount.split('{count}')).toHaveLength(2);
+    // Con los datos de hoy, el recuento de cada libro es el del mockup.
+    expect(books.map((book) => storyCountOf(book))).toEqual(['10 relatos', '7 relatos']);
+  });
+});
+
+// Abre la página de un libro y exige el selector con sus dos enlaces: sin él, las pruebas que
+// miden o pulsan los enlaces esperarían hasta agotar el tiempo en lugar de fallar enseguida.
+const openSwitcher = async (page: Page, url: string) => {
+  await openBook(page, url);
+  await expect(
+    switcherLinksOf(page),
+    'no está el selector de libro con sus dos enlaces',
+  ).toHaveCount(2);
+};
+
+for (const book of books) {
+  const url = bookPath(book);
+  const heading = plainOf(book.data.title);
+  const others = books.filter((other) => other.id !== book.id);
+
+  test.describe(`book switcher on ${url}`, () => {
+    test('is a navigation inside main, named from ui.json, distinct from the site navigation', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await expect(switcherOf(page)).toHaveCount(1);
+      await expect(switcherOf(page)).toBeVisible();
+      await expect.poll(() => effectiveOpacity(switcherOf(page))).toBe(1);
+      // Solo hay un selector en la página y no está en la cabecera.
+      await expect(
+        page.getByRole('navigation', { name: ui.bookSwitcher.label, exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        page.getByRole('banner').getByRole('navigation', { name: ui.bookSwitcher.label }),
+      ).toHaveCount(0);
+      // Cada navegación de la página tiene su propio nombre, no vacío: la del sitio y el selector
+      // (y las que lleguen en otros PR) se distinguen en la lista de regiones del lector.
+      await expect(page.getByRole('navigation', { name: ui.nav.label, exact: true })).toHaveCount(
+        1,
+      );
+      const names = await page
+        .locator('nav, [role="navigation"]')
+        .evaluateAll((items) =>
+          items.map((item) => (item.getAttribute('aria-label') ?? '').trim() || item.id),
+        );
+      expect(names.length).toBeGreaterThanOrEqual(2);
+      expect(names.every((name) => name.length > 0)).toBe(true);
+      expect(new Set(names).size).toBe(names.length);
+    });
+
+    test('comes right after the summary and holds the first links of main', async ({ page }) => {
+      await openSwitcher(page, url);
+      await expect(switcherOf(page)).toHaveCount(1);
+      const position = await switcherOf(page).evaluate((nav) => {
+        const main = document.querySelector('main');
+        const h1 = main?.querySelector('h1');
+        if (!main || !h1) return null;
+        const follows = (a: Node, b: Node) =>
+          !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          !a.contains(b) &&
+          !b.contains(a);
+        const summary = [...main.querySelectorAll('p')].find(
+          (p) => follows(h1, p) && !nav.contains(p),
+        );
+        if (!summary) return null;
+        // Lo que hay entre el resumen y el selector: ni texto, ni enlaces, ni imágenes, ni titulares.
+        const between = (node: Node) => follows(summary, node) && follows(node, nav);
+        const texts: string[] = [];
+        const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+          if (
+            /\S/.test(node.textContent ?? '') &&
+            !node.parentElement?.closest('script, style, template, noscript') &&
+            between(node)
+          )
+            texts.push(node.textContent?.trim() ?? '');
+        const elements = [
+          ...main.querySelectorAll(
+            'a, button, img, picture, svg, figure, section, article, h2, h3, h4, h5, h6',
+          ),
+        ]
+          .filter(between)
+          .map((element) => element.outerHTML.slice(0, 80));
+        const links = [...main.querySelectorAll('a[href]')].slice(0, 2);
+        return {
+          afterH1: follows(h1, nav),
+          afterSummary: follows(summary, nav),
+          texts,
+          elements,
+          firstLinks: links.map((link) => link.getAttribute('href')),
+          firstLinksInSwitcher: links.map((link) => nav.contains(link)),
+        };
+      });
+      expect(position, 'faltan main, el h1 o el resumen').not.toBeNull();
+      expect(position).toEqual({
+        afterH1: true,
+        afterSummary: true,
+        texts: [],
+        elements: [],
+        firstLinks: books.map(bookPath),
+        firstLinksInSwitcher: [true, true],
+      });
+    });
+
+    test('has exactly one link per book, in series order, with its title and story count', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      const links = switcherLinksOf(page);
+      await expect(links).toHaveCount(2);
+      const hrefs = await links.evaluateAll((items) => items.map((a) => a.getAttribute('href')));
+      expect(hrefs).toEqual(books.map(bookPath));
+      expect(hrefs).toEqual(['/susurros-de-terror/', '/lamentos-de-terror/']);
+      // Texto visible de cada enlace: título y recuento, separados.
+      const texts = await links.evaluateAll((items) =>
+        items.map((a) => (a as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
+      );
+      expect(texts).toEqual(books.map(switcherLinkNameOf));
+      for (const [index, item] of books.entries()) {
+        const link = links.nth(index);
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAccessibleName(switcherLinkNameOf(item));
+        // El título y el recuento van cada uno en su propio elemento (el recuento lleva otro estilo).
+        await expect(link.getByText(plainOf(item.data.title), { exact: true })).toHaveCount(1);
+        await expect(link.getByText(storyCountOf(item), { exact: true })).toHaveCount(1);
+      }
+      // Nada más que se pueda pulsar o enfocar dentro del selector, ni texto fuera de los enlaces.
+      await expect(
+        switcherOf(page).locator('a, button, input, select, textarea, [tabindex]'),
+      ).toHaveCount(2);
+      const loose = await switcherOf(page).evaluate((nav) => {
+        const texts: string[] = [];
+        const walker = document.createTreeWalker(nav, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+          if (/\S/.test(node.textContent ?? '') && !node.parentElement?.closest('a'))
+            texts.push(node.textContent?.trim() ?? '');
+        return texts;
+      });
+      expect(loose).toEqual([]);
+      // Sin la plantilla sin sustituir.
+      await expect(page.getByText('{count}')).toHaveCount(0);
+      // El título del libro en el selector no es un titular: el único h1 es el de la página y los
+      // h2 son las secciones (frontend.md, «Titulares sin saltos»). Tampoco lleva imágenes.
+      await expect(switcherOf(page).getByRole('heading')).toHaveCount(0);
+      await expect(
+        switcherOf(page).locator('h1, h2, h3, h4, h5, h6, img, picture, svg'),
+      ).toHaveCount(0);
+      await expect(mainOf(page).getByRole('heading', { level: 1 })).toHaveCount(1);
+    });
+
+    test('is reached with Tab right after the site navigation, in series order, with a visible focus ring', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Sin viewport');
+      // El último enlace de la cabecera y, con Tab, los dos enlaces del selector en orden.
+      await page.getByRole('banner').getByRole('link').last().focus();
+      for (const item of books) {
+        await page.keyboard.press('Tab');
+        const link = switcherLinkOf(page, item);
+        await expect(link).toBeFocused();
+        // Anillo de foco visible (outline o sombra) que no queda fuera de la pantalla.
+        const ring = await link.evaluate((element) => {
+          const style = getComputedStyle(element);
+          const box = element.getBoundingClientRect();
+          const extent =
+            style.outlineStyle === 'none'
+              ? 0
+              : Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+          return {
+            focusVisible: element.matches(':focus-visible'),
+            outline: style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) >= 1,
+            shadow: style.boxShadow !== 'none',
+            left: box.left - Math.max(extent, 0),
+            right: box.right + Math.max(extent, 0),
+          };
+        });
+        expect(ring.focusVisible).toBe(true);
+        expect(ring.outline || ring.shadow, 'el enlace enfocado no muestra el foco').toBe(true);
+        expect(ring.left).toBeGreaterThanOrEqual(0);
+        expect(ring.right).toBeLessThanOrEqual(viewport.width);
+      }
+    });
+
+    test('marks only the current book with aria-current="page"', async ({ page }) => {
+      await openSwitcher(page, url);
+      const current = switcherLinkOf(page, book);
+      await expect(current).toHaveCount(1);
+      await expect(current).toHaveAttribute('aria-current', 'page');
+      await expect(current).toHaveAttribute('href', url);
+      for (const other of others) {
+        const link = switcherLinkOf(page, other);
+        await expect(link).toHaveCount(1);
+        expect(await link.getAttribute('aria-current')).toBeNull();
+      }
+      // En main, solo el enlace actual lleva aria-current (ni la nav ni un envoltorio).
+      await expect(mainOf(page).locator('[aria-current]')).toHaveCount(1);
+      await expect(switcherOf(page).locator('a[aria-current="page"]')).toHaveAttribute('href', url);
+    });
+
+    test('is made of plain links: no tab roles, no aria-selected, no hash or absolute hrefs', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await expect(page.getByRole('tab')).toHaveCount(0);
+      await expect(page.getByRole('tablist')).toHaveCount(0);
+      await expect(page.getByRole('tabpanel')).toHaveCount(0);
+      await expect(
+        page.locator(
+          '[role="tab"], [role="tablist"], [role="tabpanel"], [aria-selected], [aria-controls]',
+        ),
+      ).toHaveCount(0);
+      const attributes = await switcherLinksOf(page).evaluateAll((items) =>
+        items.map((a) => ({
+          tag: a.tagName,
+          role: a.getAttribute('role'),
+          target: a.getAttribute('target'),
+          onclick: a.getAttribute('onclick'),
+          download: a.hasAttribute('download'),
+        })),
+      );
+      expect(attributes).toEqual(
+        books.map(() => ({ tag: 'A', role: null, target: null, onclick: null, download: false })),
+      );
+      // Rutas internas con barra final: ni anclas del mockup (#relatos-…) ni el dominio.
+      for (const href of await switcherLinksOf(page).evaluateAll((items) =>
+        items.map((a) => a.getAttribute('href') ?? ''),
+      )) {
+        expect(href).toMatch(/^\/[a-z0-9-]+\/$/);
+        expect(href).not.toContain('#');
+      }
+    });
+
+    test('goes to the other book as a normal page load when its link is clicked', async ({
+      page,
+    }) => {
+      // Corre en los cuatro proyectos: con JavaScript desactivado también tiene que navegar.
+      for (const other of others) {
+        await openSwitcher(page, url);
+        const target = bookPath(other);
+        const [request] = await Promise.all([
+          page.waitForRequest(
+            (candidate) =>
+              candidate.isNavigationRequest() &&
+              candidate.frame() === page.mainFrame() &&
+              new URL(candidate.url()).pathname === target,
+          ),
+          switcherLinkOf(page, other).click(),
+        ]);
+        // Una carga de documento normal, no un cambio de pestaña ni un enrutador en el cliente.
+        expect((await request.response())?.status()).toBe(200);
+        await expect(page).toHaveURL((current) => current.pathname === target && !current.hash);
+        await expect(h1Of(page)).toHaveText(plainOf(other.data.title));
+        await expect(page).toHaveTitle(pageTitleOf(other));
+        // En la página nueva el actual es el otro libro.
+        await expect(switcherOf(page).locator('a[aria-current="page"]')).toHaveAttribute(
+          'href',
+          target,
+        );
+        await expect(switcherLinkOf(page, book)).not.toHaveAttribute('aria-current', /.*/);
+
+        // Y el selector de esa página devuelve al libro de partida.
+        await switcherLinkOf(page, book).click();
+        await expect(page).toHaveURL((current) => current.pathname === url && !current.hash);
+        await expect(h1Of(page)).toHaveText(heading);
+      }
+    });
+
+    test('follows the other book link with the keyboard', async ({ page }) => {
+      for (const other of others) {
+        await openSwitcher(page, url);
+        const link = switcherLinkOf(page, other);
+        await link.focus();
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL((current) => current.pathname === bookPath(other));
+        await expect(h1Of(page)).toHaveText(plainOf(other.data.title));
+      }
+    });
+
+    test('each link measures at least 44 × 44 px, stays inside the viewport and does not overflow', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Sin viewport');
+      const links = switcherLinksOf(page);
+      await expect(links).toHaveCount(2);
+      for (const index of books.keys()) {
+        const link = links.nth(index);
+        const box = await link.boundingBox();
+        if (!box) throw new Error(`El enlace ${index} no tiene caja`);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        // Altura del mockup: 3.5rem a 390 px y 3.75rem en escritorio.
+        expect(box.height).toBeGreaterThanOrEqual(switcherLinkMinHeight(viewport.width) - 0.5);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        // El título y el recuento caben en el enlace: no se salen por los lados.
+        const overflow = await link.evaluate((element) => {
+          const outer = element.getBoundingClientRect();
+          return [...element.querySelectorAll('*')].some((child) => {
+            const inner = child.getBoundingClientRect();
+            return inner.left < outer.left - 0.5 || inner.right > outer.right + 0.5;
+          });
+        });
+        expect(overflow).toBe(false);
+      }
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+
+    test('shows the two links side by side, centred, within 41rem and over a bottom line', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Sin viewport');
+      const [first, second] = await Promise.all(
+        [0, 1].map((index) => switcherLinksOf(page).nth(index).boundingBox()),
+      );
+      if (!first || !second) throw new Error('Faltan los enlaces del selector');
+      // En la misma fila (también a 390 px), el primero a la izquierda y con el mismo ancho.
+      expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+      expect(first.x + first.width).toBeLessThanOrEqual(second.x);
+      expect(Math.abs(first.width - second.width)).toBeLessThanOrEqual(1);
+      // Separación de .story-tabs: clamp(.5rem, 3vw, 2.5rem).
+      expect(
+        Math.abs(second.x - (first.x + first.width) - switcherGap(viewport.width)),
+      ).toBeLessThanOrEqual(1.5);
+      // Ancho: 41rem como máximo, dentro de los márgenes de la página, y centrado.
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      const left = first.x;
+      const right = second.x + second.width;
+      const expectedWidth = Math.min(switcherMaxWidth, clientWidth - 2 * gutterOf(viewport.width));
+      expect(Math.abs(right - left - expectedWidth)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs((left + right) / 2 - clientWidth / 2)).toBeLessThanOrEqual(1);
+      // Línea inferior de 1 px en el color line bajo los dos enlaces (border-bottom de .story-tabs).
+      const lines = await switcherOf(page).evaluate((nav) => {
+        const links = [...nav.querySelectorAll('a')];
+        return [nav, ...nav.querySelectorAll('*')]
+          .filter((element) => links.every((link) => element.contains(link)))
+          .map((element) => {
+            const style = getComputedStyle(element);
+            return {
+              'border-bottom-width': style.borderBottomWidth,
+              'border-bottom-style': style.borderBottomStyle,
+              'border-bottom-color': style.borderBottomColor,
+              'box-shadow': style.boxShadow,
+            };
+          });
+      });
+      expect(lines.some(hasBottomLine), JSON.stringify(lines)).toBe(true);
+    });
+
+    test('styles the current book as the selected tab and the other one as idle', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Sin viewport');
+      await page.mouse.move(0, 0);
+      const current = switcherLinkOf(page, book);
+      const titleIn = (link: Locator, item: Book) =>
+        link.getByText(plainOf(item.data.title), { exact: true });
+      const countIn = (link: Locator, item: Book) =>
+        link.getByText(storyCountOf(item), { exact: true });
+      const colorOf = async (locator: Locator) => (await stylesOf(locator, ['color'])).color;
+
+      // Seleccionado: título en paper, recuento en rosa y línea rosa de 2 px debajo.
+      await expect
+        .poll(async () => isColor(await colorOf(titleIn(current, book)), colors.paper))
+        .toBe(true);
+      expectColor(await colorOf(countIn(current, book)), colors.rose, 'recuento del libro actual');
+      expect(await hasRoseUnderline(current)).toBe(true);
+
+      for (const other of others) {
+        const link = switcherLinkOf(page, other);
+        // Sin seleccionar: título y recuento en muted y sin línea rosa.
+        await expect
+          .poll(async () => isColor(await colorOf(titleIn(link, other)), colors.muted))
+          .toBe(true);
+        expectColor(await colorOf(countIn(link, other)), colors.muted, 'recuento del otro libro');
+        expect(await hasRoseUnderline(link)).toBe(false);
+      }
+
+      // Tipografía de .story-tab: título en Instrument Serif 400 y recuento en DM Sans 500 de 12 px,
+      // sin partirse.
+      for (const item of books) {
+        const link = switcherLinkOf(page, item);
+        const title = await stylesOf(titleIn(link, item), [
+          'font-family',
+          'font-weight',
+          'font-size',
+        ]);
+        expect(title['font-family']).toMatch(/^"?Instrument Serif"?/);
+        expect(title['font-weight']).toBe('400');
+        expectPx(title['font-size'], switcherTitleSize(viewport.width), 'tamaño del título', 0.1);
+        const count = await stylesOf(countIn(link, item), [
+          'font-family',
+          'font-weight',
+          'font-size',
+          'white-space',
+        ]);
+        expect(count['font-family']).toMatch(/^"?DM Sans"?/);
+        expect(count['font-weight']).toBe('500');
+        expectPx(count['font-size'], 12, 'tamaño del recuento');
+        expect(count['white-space']).toMatch(/^(nowrap|pre)$/);
+        // Como .story-tab: el recuento debajo del título y los dos centrados en el enlace.
+        const [linkBox, titleBox, countBox] = await Promise.all([
+          link.boundingBox(),
+          titleIn(link, item).boundingBox(),
+          countIn(link, item).boundingBox(),
+        ]);
+        if (!linkBox || !titleBox || !countBox) throw new Error('Faltan las cajas del enlace');
+        expect(countBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+        const centre = (box: { x: number; width: number }) => box.x + box.width / 2;
+        expect(Math.abs(centre(titleBox) - centre(linkBox))).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(centre(countBox) - centre(linkBox))).toBeLessThanOrEqual(1.5);
+      }
+    });
+
+    test('the selected style depends on aria-current and an idle link turns paper on hover', async ({
+      page,
+    }) => {
+      await openSwitcher(page, url);
+      await page.mouse.move(0, 0);
+      const current = switcherLinkOf(page, book);
+      const title = current.getByText(heading, { exact: true });
+      // Sin aria-current, el enlace del libro actual es uno más: muted y sin línea rosa.
+      await current.evaluate((element) => element.removeAttribute('aria-current'));
+      await expect
+        .poll(async () => isColor((await stylesOf(title, ['color'])).color, colors.muted))
+        .toBe(true);
+      await expect.poll(() => hasRoseUnderline(current)).toBe(false);
+
+      for (const other of others) {
+        const link = switcherLinkOf(page, other);
+        const otherTitle = link.getByText(plainOf(other.data.title), { exact: true });
+        await link.hover();
+        await expect
+          .poll(async () => isColor((await stylesOf(otherTitle, ['color'])).color, colors.paper))
+          .toBe(true);
+      }
+    });
+  });
+
+  test.describe(`served HTML of the book switcher on ${url} (no JavaScript involved)`, () => {
+    test('already contains the switcher after the summary, with both links and the current one marked', async ({
+      request,
+    }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const switchers = switcherBlocksOf(main, ui.bookSwitcher.label);
+      expect(switchers, 'no hay un <nav> con la etiqueta del selector en main').toHaveLength(1);
+      const [switcher] = switchers;
+      const anchors = anchorsIn(switcher?.inner ?? '');
+      expect(anchors.map(({ tag }) => attrOf(tag, 'href'))).toEqual(books.map(bookPath));
+      expect(anchors.map(({ tag }) => attrOf(tag, 'aria-current') ?? null)).toEqual(
+        books.map((item) => (item.id === book.id ? 'page' : null)),
+      );
+      expect(anchors.map(({ texts }) => texts)).toEqual(
+        books.map((item) => [plainOf(item.data.title), storyCountOf(item)]),
+      );
+      // Después del resumen: el primer </p> que sigue al </h1>.
+      const summaryEnd = main.indexOf('</p>', main.search(/<\/h1>/i));
+      expect(summaryEnd).toBeGreaterThan(0);
+      expect(switcher?.index ?? -1).toBeGreaterThan(summaryEnd);
+      // Sin pestañas, sin script dentro y sin la plantilla sin sustituir.
+      expect(switcher?.inner ?? '').not.toMatch(/<script\b/i);
+      expect(main).not.toMatch(/\srole\s*=\s*["']?tab/i);
+      expect(main).not.toMatch(/\saria-selected\b/i);
+      expect(decodeEntities(html)).not.toContain('{count}');
+    });
+  });
+}
+
+// El selector es de la página de libro, no del layout: la portada y la 404 no lo llevan
+// (frontend.md, «Páginas»). Se compara con una página de libro para que la prueba no pase sola.
+test.describe('book switcher only on the book pages', () => {
+  test('is on each book page but not on the home page nor on the 404 page', async ({ page }) => {
+    for (const book of books) {
+      await openSwitcher(page, bookPath(book));
+    }
+    for (const [pathname, status] of [
+      ['/', 200],
+      ['/libro-que-no-existe/', 404],
+    ] as const) {
+      const response = await page.goto(pathname);
+      expect(response?.status(), pathname).toBe(status);
+      await expect(
+        page.getByRole('navigation', { name: ui.bookSwitcher.label, exact: true }),
+        pathname,
+      ).toHaveCount(0);
+      // Ningún enlace marca un libro como página actual fuera de su propia página.
+      for (const book of books)
+        await expect(
+          page.locator(`a[aria-current="page"][href="${bookPath(book)}"]`),
+          pathname,
+        ).toHaveCount(0);
+    }
+  });
+});
+
+// Marcado del componente sin código, como markupOf, pero quitando antes las llaves de las cadenas
+// de JavaScript ('{count}', `/${id}/`): si no, una expresión como
+// {ui.bookSwitcher.storyCount.replace('{count}', …)} quedaría a medias y su código parecería texto.
+const switcherMarkupOf = (source: string) =>
+  markupOf(
+    source
+      .replace(/^---[\s\S]*?\n---/, '')
+      .replace(/(['"`])(?:(?!\1)[^\\\n]|\\.)*\1/g, (literal) => literal.replace(/[{}]/g, '')),
+  );
+
+// Quita el frontmatter (tras comprobar que existe el archivo) para revisar el marcado.
+const readSwitcher = () => {
+  const file = path.join(root, switcherComponent);
+  expect(existsSync(file), `falta ${switcherComponent}`).toBe(true);
+  return readFileSync(file, 'utf8');
+};
+
+test.describe(`${switcherComponent}: links built from the books collection and ui.json`, () => {
+  test('is imported by the book page template and rendered after the summary', () => {
+    readSwitcher();
+    const source = readTemplate();
+    expect(source).toMatch(
+      /import\s+BookSwitcher\s+from\s+['"][./]*components\/BookSwitcher(\.astro)?['"]/,
+    );
+    const markup = source.replace(/^---[\s\S]*?\n---/, '');
+    const usages = [...markup.matchAll(/<BookSwitcher\b/g)];
+    expect(usages).toHaveLength(1);
+    const h1End = markup.search(/<\/h1>/);
+    const usage = usages[0]?.index ?? -1;
+    expect(h1End).toBeGreaterThan(0);
+    expect(usage).toBeGreaterThan(h1End);
+    // Entre el h1 y el selector se cierra el párrafo del resumen.
+    expect(markup.slice(h1End, usage)).toMatch(/<\/p>/);
+  });
+
+  test('has no literal text between tags', () => {
+    const texts = [...switcherMarkupOf(readSwitcher()).matchAll(/>([^<>]*)</g)]
+      .map((match) => match[1].replace(/\{\}/g, '').trim())
+      .filter((text) => /\p{L}/u.test(text));
+    expect(texts).toEqual([]);
+  });
+
+  test('has no literal human-readable attribute values', () => {
+    const markup = switcherMarkupOf(readSwitcher());
+    const literals = textAttributes.flatMap((name) =>
+      [...markup.matchAll(new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`, 'g'))].map(
+        (match) => `${name}="${match[1]}"`,
+      ),
+    );
+    expect(literals).toEqual([]);
+  });
+
+  test('names no book and copies no text of the books or of ui.json', () => {
+    const source = readSwitcher();
+    const bookTexts = books.flatMap(({ id, data }) => [id, data.title, storyCountOf({ id, data })]);
+    expect(bookTexts.filter((text) => source.includes(text))).toEqual([]);
+    const uiTexts = stringsOf(ui).filter((text) => /\p{L}{3}/u.test(text));
+    expect(uiTexts.filter((text) => source.includes(text))).toEqual([]);
+  });
+
+  test('has no script and no tab roles', () => {
+    const source = readSwitcher();
+    expect(source).not.toMatch(/<script\b/i);
+    expect(source).not.toMatch(/role\s*=\s*["']?tab/i);
+    expect(source).not.toMatch(/aria-selected/i);
+  });
+});
+
+// Compilación de una copia con otros textos del selector en ui.json y los number de los libros
+// intercambiados: la etiqueta y el recuento tienen que salir de allí (un «relatos» escrito en el
+// componente se nota aquí) y el orden, de number. Una sola vez, en
+// desktop: el resultado no depende del ancho ni de JavaScript.
+test.describe('book switcher built from a copy with other ui.json texts', () => {
+  test.describe.configure({ timeout: 240_000 });
+
+  test('takes its label and its story count template from ui.json and its order from number', () => {
+    test.skip(test.info().project.name !== 'desktop', 'compila una sola vez, en desktop');
+    const dir = copyProject();
+    try {
+      const original = readUi(dir);
+      const label = 'Selector de prueba & «libros»';
+      const storyCount = 'Historias: {count} & más';
+      writeUiInCopy(dir, { ...original, bookSwitcher: { label, storyCount } });
+      // Además se intercambian los number de los dos libros: el orden del selector sale de number,
+      // no del nombre de archivo ni de una lista escrita a mano.
+      for (const book of books) {
+        const file = path.join(booksDir(dir), `${book.id}.yaml`);
+        const source = readFileSync(file, 'utf8');
+        expect(source, `${book.id}.yaml no tiene number: ${book.data.number}`).toMatch(
+          new RegExp(`^number: ${book.data.number}$`, 'm'),
+        );
+        writeFileSync(
+          file,
+          source.replace(/^number: \d+$/m, `number: ${books.length + 1 - book.data.number}`),
+        );
+      }
+      const swapped = readBooks(dir);
+      expect(swapped.map(({ id }) => id)).toEqual([...books].reverse().map(({ id }) => id));
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+
+      for (const book of books) {
+        const file = path.join(result.outDir, book.id, 'index.html');
+        expect(existsSync(file), `no se generó ${book.id}/index.html`).toBe(true);
+        const html = readFileSync(file, 'utf8');
+        const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+        const switchers = switcherBlocksOf(main, label);
+        expect(switchers, book.id).toHaveLength(1);
+        const anchors = anchorsIn(switchers[0]?.inner ?? '');
+        expect(anchors.map(({ tag }) => attrOf(tag, 'href'))).toEqual(swapped.map(bookPath));
+        expect(anchors.map(({ texts }) => texts)).toEqual(
+          swapped.map((item) => [plainOf(item.data.title), storyCountOf(item, storyCount)]),
+        );
+        expect(anchors.map(({ tag }) => attrOf(tag, 'aria-current') ?? null)).toEqual(
+          swapped.map((item) => (item.id === book.id ? 'page' : null)),
+        );
+        // No quedan los textos originales ni la plantilla sin sustituir.
+        const decoded = decodeEntities(html);
+        expect(decoded).not.toContain(original.bookSwitcher.label);
+        expect(decoded).not.toContain('{count}');
+        expect(switcherBlocksOf(main, original.bookSwitcher.label)).toHaveLength(0);
+        expect(
+          textNodesOf(switchers[0]?.inner ?? '').filter((text) => /relatos/i.test(text)),
+        ).toEqual([]);
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
 });

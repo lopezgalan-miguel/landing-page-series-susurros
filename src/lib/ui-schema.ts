@@ -7,6 +7,11 @@ const text = z.string().trim().min(1);
 // Ruta interna: empieza por «/» y no por «//» (que apuntaría a otro dominio).
 const internalPath = z.string().regex(/^\/(?!\/)/);
 
+// Plantilla con {count} una sola vez (donde va el número) y alguna palabra que diga qué se cuenta.
+const countTemplate = text
+  .regex(/^[^{}]*\{count\}[^{}]*$/)
+  .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u);
+
 export const uiSchema = z.strictObject({
   skipLink: text,
   brand: z.strictObject({ name: text, initials: text, label: text }),
@@ -26,6 +31,8 @@ export const uiSchema = z.strictObject({
     text,
     homeLink: text,
   }),
+  // Selector de libro de la página de libro (PR-03): etiqueta accesible y recuento de relatos.
+  bookSwitcher: z.strictObject({ label: text, storyCount: countTemplate }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;
