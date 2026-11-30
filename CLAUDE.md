@@ -9,6 +9,8 @@ Antes de tocar código, lee `docs/architecture/` y la especificación del PR en 
 - Se trabaja en `feature/NNN-nombre`. Todo entra en `develop` por PR. `main` es producción: solo
   recibe merges de `develop` y cada uno despliega.
 - Pruebas primero, e2e y unitarias. Tienen que fallar antes de escribir el código.
+- Pruebas mínimas (ADR-018): solo comportamiento visible y reglas críticas, pocas por tarea. Nada
+  de comparar CSS con el mockup ni de probar cada caso de un esquema.
 - Astro 7: consulta la documentación de la versión instalada antes de usar una API. No te fíes de
   la memoria.
 - Ningún texto ni ruta de imagen de la web fuera de `src/content/`. El dominio solo aparece en
