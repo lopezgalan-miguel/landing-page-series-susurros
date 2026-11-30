@@ -104,12 +104,17 @@ Servidor: HTTPS forzado, un único host, caché larga para los archivos con huel
 
 ## Pruebas
 
+Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tarea: si una prueba no detectaría un fallo que vería un visitante o que publicaría algo roto, no se escribe.
+
 | Tipo | Qué cubre | Dónde |
 | --- | --- | --- |
-| Unidad | Esquemas, generadores de JSON-LD, construcción de enlaces a Amazon (sin etiqueta hasta el PR-07) y texto con cursiva | `tests/unit/` con Vitest |
-| e2e | Páginas, navegación, carrusel y contenido sin JavaScript, a 390 y 1440 px | `tests/e2e/` con Playwright sobre el sitio compilado |
-| Sitio compilado | Requisitos de SEO técnico sobre `dist/` | `tests/e2e/seo.spec.ts` |
-| Accesibilidad | axe sin violaciones serias en cada página | Dentro de los e2e |
-| Rendimiento | Presupuestos de esta página | Lighthouse CI |
+| Unidad | El contenido real cumple los esquemas y las validaciones entre entradas; fallan un enlace a Amazon fuera de amazon.es, una imagen que no existe, un relato sin libro o con `order` repetido y un texto de interfaz que falta. Las funciones de `lib/` con lógica: URL absolutas, enlaces a Amazon, cursiva, el otro libro. Reglas del repositorio: dominio solo en `astro.config`, `mockups/` fuera de git | `tests/unit/` con Vitest, sin compilar el proyecto |
+| e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; selector de libro, carrusel en móvil, navegación con `aria-current`, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
+| Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
+| Rendimiento | Presupuestos de esta página | Lighthouse CI (PR-08) |
 
-Los archivos de prueba y los títulos de `describe` e `it` van en inglés (ADR-015): `skeleton.spec.ts`, `book.spec.ts`, `series.spec.ts`, `author.spec.ts`, `legal.spec.ts`, `seo.spec.ts`, `analytics.spec.ts`, `keyboard.spec.ts` y `story.spec.ts`. Las URL que visitan las pruebas son las públicas, en castellano.
+Qué no se prueba: valores CSS uno a uno contra el mockup (se revisa en QA, a 390 y 1440 px), cada caso de cada campo de un esquema, compilaciones reales dentro de las pruebas unitarias y los propios helpers de prueba.
+
+Playwright arranca `astro preview --ignore-lock`: sin esa opción, Astro 7 pasa el servidor a segundo plano cuando lo lanza un agente de IA, Playwright cree que ha terminado y el servidor queda huérfano. Cada prueba tiene 30 s y la ejecución entera, 10 min.
+
+Los archivos de prueba y los títulos de `describe` e `it` van en inglés (ADR-015). Las URL que visitan las pruebas son las públicas, en castellano.
