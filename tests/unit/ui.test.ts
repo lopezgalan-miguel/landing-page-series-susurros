@@ -31,6 +31,7 @@ interface RawUi {
   home: Entry;
   notFound: Entry;
   bookSwitcher: Entry;
+  carousel: Entry;
 }
 type Path = (string | number)[];
 
@@ -98,6 +99,8 @@ const textPaths: Path[] = [
   ['notFound', 'homeLink'],
   ['bookSwitcher', 'label'],
   ['bookSwitcher', 'storyCount'],
+  ['carousel', 'previous'],
+  ['carousel', 'next'],
 ];
 // Todos los objetos del archivo, para comprobar que el esquema es estricto en cada nivel.
 const objectPaths: Path[] = [
@@ -110,6 +113,7 @@ const objectPaths: Path[] = [
   ['home'],
   ['notFound'],
   ['bookSwitcher'],
+  ['carousel'],
 ];
 const name = (route: Path) => (route.length ? route.join('.') : '(raíz)');
 
@@ -121,7 +125,7 @@ describe('ui.json file', () => {
   it('has exactly the expected keys at every level, in English', () => {
     const raw = readRaw();
     expect(Object.keys(raw).sort()).toEqual(
-      ['bookSwitcher', 'brand', 'footer', 'home', 'nav', 'notFound', 'skipLink'].sort(),
+      ['bookSwitcher', 'brand', 'carousel', 'footer', 'home', 'nav', 'notFound', 'skipLink'].sort(),
     );
     expect(Object.keys(raw.brand).sort()).toEqual(['initials', 'label', 'name']);
     expect(Object.keys(raw.nav).sort()).toEqual(['items', 'label']);
@@ -135,6 +139,7 @@ describe('ui.json file', () => {
       'title',
     ]);
     expect(Object.keys(raw.bookSwitcher).sort()).toEqual(['label', 'storyCount']);
+    expect(Object.keys(raw.carousel).sort()).toEqual(['next', 'previous']);
   });
 
   it('only uses ASCII camelCase keys (no Spanish names, no accents)', () => {
@@ -218,6 +223,21 @@ describe('ui.json file', () => {
     expect(raw.bookSwitcher.label).not.toBe(raw.nav.label);
   });
 
+  // Flechas del carrusel de relatos del PR-03 (content-model.md, clave carousel): son las
+  // etiquetas accesibles (aria-label) de los dos botones de .story-pager del mockup, que solo
+  // llevan un icono. Sin ellas, un lector de pantalla anunciaría dos botones sin nombre.
+  it('has the carousel arrow labels from the mockup', () => {
+    const raw = readRaw();
+    expect(raw.carousel).toEqual({ previous: 'Relato anterior', next: 'Relato siguiente' });
+    // Dos botones distintos: no pueden llamarse igual.
+    expect(raw.carousel.previous).not.toBe(raw.carousel.next);
+    // Ni repetir otra etiqueta de la página.
+    for (const label of [raw.carousel.previous, raw.carousel.next]) {
+      expect(label).not.toBe(raw.nav.label);
+      expect(label).not.toBe(raw.bookSwitcher.label);
+    }
+  });
+
   it('has the two legal links with text and without any destination', () => {
     const links = readRaw().footer.legalLinks;
     expect(links).toEqual([{ label: 'Aviso legal' }, { label: 'Privacidad' }]);
@@ -299,14 +319,14 @@ describe('uiSchema', () => {
     },
   );
 
-  it.each(['skipLink', 'brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher'])(
+  it.each(['skipLink', 'brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher', 'carousel'])(
     'rejects a missing section %s',
     (section) => {
       expect(accepts(without([section]))).toBe(false);
     },
   );
 
-  it.each(['brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher'])(
+  it.each(['brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher', 'carousel'])(
     'rejects section %s when it is empty, a string or a list',
     (section) => {
       expect(accepts(withValue([section], {}))).toBe(false);
@@ -373,6 +393,49 @@ describe('uiSchema', () => {
           href: '/susurros-de-terror/',
         }),
       ),
+    ).toBe(false);
+  });
+
+  // Las dos flechas del carrusel tienen su etiqueta: el esquema exige las dos, por separado.
+  it('requires both carousel arrow labels: neither one alone is accepted', () => {
+    expect(accepts(withValue(['carousel'], { previous: 'Relato anterior' }))).toBe(false);
+    expect(accepts(withValue(['carousel'], { next: 'Relato siguiente' }))).toBe(false);
+    expect(
+      accepts(withValue(['carousel'], { previous: 'Relato anterior', next: 'Relato siguiente' })),
+    ).toBe(true);
+  });
+
+  it('accepts other carousel arrow labels (it validates the shape, not the text)', () => {
+    expect(
+      accepts(withValue(['carousel'], { previous: 'Historia previa', next: 'Historia posterior' })),
+    ).toBe(true);
+  });
+
+  // Los botones solo muestran un icono: la etiqueta es un texto, no una lista ni un objeto por
+  // dirección, y no admite claves que no use la página (el esquema es estricto).
+  it('rejects carousel labels that are not plain texts or carry unknown keys', () => {
+    expect(
+      accepts(
+        withValue(['carousel'], {
+          previous: { label: 'Relato anterior' },
+          next: 'Relato siguiente',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      accepts(withValue(['carousel'], { previous: ['Relato anterior'], next: 'Relato siguiente' })),
+    ).toBe(false);
+    expect(
+      accepts(
+        withValue(['carousel'], {
+          previous: 'Relato anterior',
+          next: 'Relato siguiente',
+          icon: 'flecha',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      accepts(withValue(['carousel'], { prev: 'Relato anterior', next: 'Relato siguiente' })),
     ).toBe(false);
   });
 
@@ -466,6 +529,11 @@ describe('ui (typed access)', () => {
     expect(ui.bookSwitcher.storyCount).toBe('{count} relatos');
   });
 
+  it('gives access to the carousel arrow labels', () => {
+    expect(ui.carousel.previous).toBe('Relato anterior');
+    expect(ui.carousel.next).toBe('Relato siguiente');
+  });
+
   it('gives access to legal links without href', () => {
     expect(ui.footer.legalLinks.map((link) => link.label)).toEqual(['Aviso legal', 'Privacidad']);
     for (const link of ui.footer.legalLinks) expect(link).not.toHaveProperty('href');
@@ -479,6 +547,8 @@ describe('ui (typed access)', () => {
     expectTypeOf(ui.notFound.homeLink).toEqualTypeOf<string>();
     expectTypeOf(ui.bookSwitcher.label).toEqualTypeOf<string>();
     expectTypeOf(ui.bookSwitcher.storyCount).toEqualTypeOf<string>();
+    expectTypeOf(ui.carousel.previous).toEqualTypeOf<string>();
+    expectTypeOf(ui.carousel.next).toEqualTypeOf<string>();
     expectTypeOf(ui.footer.legalLinks[0]).not.toHaveProperty('href');
   });
 });
@@ -547,6 +617,13 @@ describe('build-time validation', () => {
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/storyCount/);
+  });
+
+  it('fails the build when a carousel arrow label is missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['carousel', 'next']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/carousel|next/);
   });
 
   it('fails the build when a legal link has a destination', { timeout: 60_000 }, () => {

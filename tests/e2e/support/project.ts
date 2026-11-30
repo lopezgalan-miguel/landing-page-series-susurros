@@ -29,6 +29,8 @@ export interface Ui {
   notFound: { title: string; description: string; heading: string; text: string; homeLink: string };
   // Selector de libro (PR-03): etiqueta accesible y plantilla del recuento con {count}.
   bookSwitcher: { label: string; storyCount: string };
+  // Flechas del carrusel de relatos (PR-03): etiquetas accesibles de los dos botones.
+  carousel: { previous: string; next: string };
 }
 
 // Se lee el archivo real: las pruebas comparan con lo que dice src/content/ui.json.

@@ -28,5 +28,9 @@
   "bookSwitcher": {
     "label": "Elige un libro",
     "storyCount": "{count} relatos"
+  },
+  "carousel": {
+    "previous": "Relato anterior",
+    "next": "Relato siguiente"
   }
 }

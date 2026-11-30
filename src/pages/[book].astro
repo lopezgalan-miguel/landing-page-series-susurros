@@ -8,6 +8,7 @@ import Base from '../layouts/Base.astro';
 import RichText from '../components/RichText.astro';
 import BookSwitcher from '../components/BookSwitcher.astro';
 import MediaBlock from '../components/MediaBlock.astro';
+import StoryCarousel from '../components/StoryCarousel.astro';
 import { plainText } from '../lib/rich-text';
 import { getStoriesByBook } from '../lib/stories';
 
@@ -63,7 +64,8 @@ const pageDescription = seo?.description ?? plainText(summary);
         columnas de 84 %, sangrada hasta los bordes con el gutter, ajuste por tarjeta y sin barra;
         cada <li> es una tarjeta. tabindex="0": una sola parada de tabulación para desplazar la
         lista con el teclado (scrollable-region-focusable); el foco se pinta por dentro, porque los
-        lados de la lista coinciden con los de la pantalla.
+        lados de la lista coinciden con los de la pantalla. Justo después, StoryCarousel: flechas y
+        contador, que solo muestra el script y solo por debajo de 42rem.
       */}
       <ol
         class="mx-auto max-w-[62rem] list-none p-0 max-mobile:-mx-gutter max-mobile:grid max-mobile:max-w-none max-mobile:auto-cols-[84%] max-mobile:grid-flow-col max-mobile:gap-[.9rem] max-mobile:overflow-x-auto max-mobile:overscroll-x-contain max-mobile:scroll-px-gutter max-mobile:px-gutter max-mobile:pt-[.25rem] max-mobile:pb-[1rem] max-mobile:snap-x max-mobile:snap-mandatory max-mobile:scrollbar-none max-mobile:focus-visible:-outline-offset-2 max-mobile:[&::-webkit-scrollbar]:hidden"
@@ -86,6 +88,7 @@ const pageDescription = seo?.description ?? plainText(summary);
           </li>
         ))}
       </ol>
+      <StoryCarousel total={stories.length} />
     </div>
   </div>
 </Base>

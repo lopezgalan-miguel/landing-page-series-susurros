@@ -33,6 +33,9 @@ export const uiSchema = z.strictObject({
   }),
   // Selector de libro de la página de libro (PR-03): etiqueta accesible y recuento de relatos.
   bookSwitcher: z.strictObject({ label: text, storyCount: countTemplate }),
+  // Flechas del carrusel de relatos (PR-03): etiquetas accesibles de los dos botones, que solo
+  // llevan un icono.
+  carousel: z.strictObject({ previous: text, next: text }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;

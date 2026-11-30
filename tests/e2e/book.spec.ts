@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
@@ -4480,6 +4480,1020 @@ test.describe(`${template}: stories from getStoriesByBook in MediaBlock story`, 
         storyTexts.filter((text) => source.includes(text)),
         file,
       ).toEqual([]);
+    }
+  });
+});
+
+// Flechas y contador del carrusel (docs/specs/003-libro.md, tarea 9 del plan; frontend.md,
+// «Carrusel, marcado» y «Carrusel de relatos en móvil»): bajo la lista, como .story-pager del
+// mockup, un botón anterior, el contador «01 / 10» y un botón siguiente, con los iconos SVG del
+// mockup, botones de 2.75rem y las etiquetas accesibles de ui.json (carousel). El marcado está en el
+// HTML pero oculto; un script de la página lo muestra solo por debajo de 42rem. El script calcula el
+// índice con scrollLeft y el paso entre tarjetas, escribe el contador a dos cifras al deslizar y al
+// pulsar, mueve una tarjeta con scrollBy (smooth salvo con prefers-reduced-motion) y desactiva la
+// flecha del extremo. Sin JavaScript, flechas y contador no aparecen. El total es el número de
+// relatos del libro. Las pruebas con JavaScript corren en mobile y desktop (cambian la ventana con
+// setViewportSize antes de abrir la página); las de sin JavaScript, en los proyectos -no-js.
+
+// Medidas del mockup (.story-pager, .pager-button y .pager-count), en px con 1rem = 16 px.
+const pagerButtonSize = 2.75 * 16;
+const pagerGap = 1.1 * 16;
+const pagerMarginTop = 0.1 * 16;
+const pagerCountMinWidth = 4.75 * 16;
+const pagerCountSize = 1.4 * 16;
+const pagerColors = {
+  // Borde de .pager-button: #c0757b54
+  buttonBorder: [0xc0, 0x75, 0x7b, 0x54 / 255],
+} as const satisfies Record<string, Rgba>;
+// Iconos de .pager-button del mockup: viewBox 0 0 16 16 y un trazo de 1.5 con currentColor.
+const pagerIcons = { previous: 'M10 3 5 8l5 5', next: 'm6 3 5 5-5 5' } as const;
+type PagerDirection = keyof typeof pagerIcons;
+
+const twoDigits = (value: number) => String(value).padStart(2, '0');
+const counterTextOf = (current: number, total: number) =>
+  `${twoDigits(current)} / ${twoDigits(total)}`;
+// Cualquier contador del carrusel: dos cifras, barra y dos cifras.
+const counterPattern = /^\s*\d{2}\s*\/\s*\d{2}\s*$/;
+
+// getByRole se salta lo oculto: con includeHidden encuentra también las flechas sin mostrar.
+const pagerButtonOf = (page: Page, direction: PagerDirection, includeHidden = false) =>
+  mainOf(page).getByRole('button', { name: ui.carousel[direction], exact: true, includeHidden });
+const pagerCounterOf = (page: Page) => mainOf(page).getByText(counterPattern);
+
+const skipWithoutJs = () => test.skip(!isJsProject(), 'sin JavaScript no hay flechas ni contador');
+const skipWithJs = () =>
+  test.skip(isJsProject(), 'con JavaScript el script muestra las flechas por debajo de 42rem');
+
+// Ventana de 390 × 844 (o `width`), la página abierta, la lista a la vista y las flechas visibles.
+const openPager = async (page: Page, url: string, book: Book, width = 390) => {
+  const list = await openCarousel(page, url, book, width);
+  const previous = pagerButtonOf(page, 'previous');
+  const next = pagerButtonOf(page, 'next');
+  await expect(next, 'el script no muestra la flecha siguiente').toBeVisible();
+  await expect(previous, 'el script no muestra la flecha anterior').toBeVisible();
+  return { list, previous, next, counter: pagerCounterOf(page) };
+};
+
+// Paso entre dos tarjetas y recorrido máximo de la lista, medidos en la página.
+const listStepOf = (list: Locator) =>
+  list.evaluate((element) => {
+    const [first, second] = [...element.children] as HTMLElement[];
+    return {
+      step: (second?.offsetLeft ?? 0) - (first?.offsetLeft ?? 0),
+      max: element.scrollWidth - element.clientWidth,
+    };
+  });
+
+const isNativelyDisabled = (button: Locator) =>
+  button.evaluate((element) => (element as HTMLButtonElement).disabled);
+
+// El elemento recibe el foco si se le pide: lo oculto (hidden o display none) no lo recibe.
+const takesFocus = (locator: Locator) =>
+  locator.evaluate((element) => {
+    (element as HTMLElement).focus();
+    const focused = document.activeElement === element;
+    (element as HTMLElement).blur();
+    return focused;
+  });
+
+// Guarda cada scrollLeft que la lista anuncia en sus eventos scroll a partir de ahora.
+const recordListScroll = (list: Locator) =>
+  list.evaluate((element) => {
+    const target = element as HTMLElement & { recordedScroll?: number[] };
+    target.recordedScroll = [];
+    element.addEventListener('scroll', () => target.recordedScroll?.push(element.scrollLeft), {
+      passive: true,
+    });
+  });
+const recordedScrollOf = (list: Locator) =>
+  list.evaluate(
+    (element) => (element as HTMLElement & { recordedScroll?: number[] }).recordedScroll ?? [],
+  );
+
+// Espera a que el script haya corrido: carga completa y dos fotogramas.
+const afterScripts = async (page: Page) => {
+  await page.waitForLoadState('load');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+};
+
+// Errores de JavaScript de la página a partir de ahora: el script no puede romper al cambiar de
+// ventana ni con la lista en vertical (en escritorio el paso entre tarjetas es 0).
+const collectPageErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
+};
+
+// Los números de dos cifras del contador que van en su propio elemento, con su color.
+const counterNumbersOf = (counter: Locator) =>
+  counter.evaluate((element) =>
+    [...element.querySelectorAll('*')]
+      .filter((node) => /^\d{2}$/.test((node.textContent ?? '').trim()))
+      .map((node) => ({
+        text: (node.textContent ?? '').trim(),
+        color: getComputedStyle(node).color,
+      })),
+  );
+const roseNumbersOf = async (counter: Locator) =>
+  (await counterNumbersOf(counter))
+    .filter(({ color }) => isColor(color, colors.rose))
+    .map(({ text }) => text);
+
+// Guarda cada texto distinto que muestra el contador a partir de ahora.
+const recordCounter = (counter: Locator) =>
+  counter.evaluate((element) => {
+    const target = element as HTMLElement & { seenTexts?: string[] };
+    target.seenTexts = [];
+    const note = () => {
+      const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (target.seenTexts?.at(-1) !== text) target.seenTexts?.push(text);
+    };
+    new MutationObserver(note).observe(element, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+const recordedCounterOf = (counter: Locator) =>
+  counter.evaluate(
+    (element) => (element as HTMLElement & { seenTexts?: string[] }).seenTexts ?? [],
+  );
+const counterNumberOf = (text: string) => Number(/^\s*(\d{2})/.exec(text)?.[1] ?? Number.NaN);
+
+test.describe('carousel arrow labels used by these tests', () => {
+  test('come from ui.json: two different texts for the previous and the next arrow', () => {
+    expect(ui.carousel).toEqual({ previous: 'Relato anterior', next: 'Relato siguiente' });
+    expect(ui.carousel.previous).not.toBe(ui.carousel.next);
+    // El total del contador es el número de relatos: el de la ficha y el de la colección.
+    for (const book of books)
+      expect(storiesOfBook(book, stories)).toHaveLength(book.data.details.stories);
+    expect(books.map((book) => counterTextOf(1, storiesOfBook(book, stories).length))).toEqual([
+      '01 / 10',
+      '01 / 07',
+    ]);
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+  const ofBook = storiesOfBook(book, stories);
+  const total = ofBook.length;
+  const last = ofBook.at(-1);
+  const beforeLast = ofBook.at(-2);
+  if (!last || !beforeLast) throw new Error(`${book.id} no tiene relatos suficientes`);
+
+  test.describe(`story carousel arrows and counter at 390 px on ${url}`, () => {
+    test(`shows two arrow buttons named from ui.json and the counter «${counterTextOf(1, total)}» below the list`, async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { previous, next, counter } = await openPager(page, url, book);
+      // Solo las dos flechas: ningún otro botón visible en main.
+      await expect(mainOf(page).locator('button:visible')).toHaveCount(2);
+      await expect(previous).toHaveCount(1);
+      await expect(next).toHaveCount(1);
+      await expect(counter).toHaveCount(1);
+      await expect(counter).toBeVisible();
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      for (const [direction, button] of [
+        ['previous', previous],
+        ['next', next],
+      ] as const) {
+        const label = `flecha ${direction}`;
+        await expect(button, label).toHaveAttribute('type', 'button');
+        await expect(button, label).toHaveAccessibleName(ui.carousel[direction]);
+        // Solo el icono: ningún texto visible dentro del botón.
+        expect((await button.innerText()).trim(), `${label}: texto visible`).toBe('');
+        // El icono del mockup, decorativo.
+        const icon = await button.evaluate((element) => {
+          const svgs = element.querySelectorAll('svg');
+          const svg = svgs[0];
+          const paths = svg ? [...svg.querySelectorAll('path')] : [];
+          return {
+            count: svgs.length,
+            ariaHidden: svg?.getAttribute('aria-hidden') ?? null,
+            viewBox: svg?.getAttribute('viewBox') ?? null,
+            paths: paths.map((path) => (path.getAttribute('d') ?? '').replace(/\s+/g, ' ').trim()),
+          };
+        });
+        expect(icon.count, `${label}: iconos`).toBe(1);
+        expect(icon.ariaHidden, `${label}: el icono no es decorativo`).toBe('true');
+        expect(icon.viewBox, label).toBe('0 0 16 16');
+        expect(icon.paths, `${label}: trazo del icono`).toEqual([pagerIcons[direction]]);
+      }
+      // En el orden del documento: la lista, la flecha anterior, el contador y la siguiente,
+      // todo fuera de la lista.
+      const order = await page.evaluate(
+        ({ firstId, previousLabel, nextLabel }) => {
+          const list = document.getElementById(firstId)?.parentElement;
+          const buttons = [...document.querySelectorAll('main button')];
+          const previousButton = buttons.find(
+            (button) => button.getAttribute('aria-label') === previousLabel,
+          );
+          const nextButton = buttons.find(
+            (button) => button.getAttribute('aria-label') === nextLabel,
+          );
+          const counter = [...document.querySelectorAll('main *')].find(
+            (element) =>
+              /^\d{2} \/ \d{2}$/.test((element.textContent ?? '').replace(/\s+/g, ' ').trim()) &&
+              ![...element.children].some((child) =>
+                /^\d{2} \/ \d{2}$/.test((child.textContent ?? '').replace(/\s+/g, ' ').trim()),
+              ),
+          );
+          if (!list || !previousButton || !nextButton || !counter) return null;
+          const follows = (a: Node, b: Node) =>
+            !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return {
+            insideList: [previousButton, nextButton, counter].some((node) => list.contains(node)),
+            listThenPrevious: follows(list, previousButton),
+            previousThenCounter: follows(previousButton, counter),
+            counterThenNext: follows(counter, nextButton),
+          };
+        },
+        {
+          firstId: ofBook[0]?.id ?? '',
+          previousLabel: ui.carousel.previous,
+          nextLabel: ui.carousel.next,
+        },
+      );
+      expect(order).toEqual({
+        insideList: false,
+        listThenPrevious: true,
+        previousThenCounter: true,
+        counterThenNext: true,
+      });
+    });
+
+    test('lays out the pager like .story-pager: previous, counter and next in a centred row just below the list', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      await next.scrollIntoViewIfNeeded();
+      const [listBox, previousBox, counterBox, nextBox] = await Promise.all(
+        [list, previous, counter, next].map((locator) => locator.boundingBox()),
+      );
+      if (!listBox || !previousBox || !counterBox || !nextBox) throw new Error('Sin cajas');
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      // En una fila: los tres centrados en la misma línea.
+      const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+      expect(
+        Math.abs(middle(counterBox) - middle(previousBox)),
+        'contador fuera de la fila',
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(middle(nextBox) - middle(previousBox)),
+        'flechas a distinta altura',
+      ).toBeLessThanOrEqual(1);
+      // Anterior a la izquierda y siguiente a la derecha, a 1.1rem del contador.
+      expect(
+        Math.abs(counterBox.x - (previousBox.x + previousBox.width) - pagerGap),
+        `separación entre la flecha anterior y el contador (${counterBox.x - previousBox.x - previousBox.width})`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(nextBox.x - (counterBox.x + counterBox.width) - pagerGap),
+        `separación entre el contador y la flecha siguiente (${nextBox.x - counterBox.x - counterBox.width})`,
+      ).toBeLessThanOrEqual(1);
+      // Centrados en la pantalla.
+      const groupCentre = (previousBox.x + nextBox.x + nextBox.width) / 2;
+      expect(Math.abs(groupCentre - clientWidth / 2), `centro ${groupCentre}`).toBeLessThanOrEqual(
+        1,
+      );
+      // Justo debajo de la lista (margin-top .1rem, tras el relleno de abajo de la lista).
+      const listBottom = listBox.y + listBox.height;
+      expect(
+        Math.abs(previousBox.y - listBottom - pagerMarginTop),
+        `distancia entre la lista y las flechas (${previousBox.y - listBottom})`,
+      ).toBeLessThanOrEqual(1.5);
+      // Dentro de la pantalla y sin desplazar la página de lado.
+      expect(previousBox.x).toBeGreaterThanOrEqual(0);
+      expect(nextBox.x + nextBox.width).toBeLessThanOrEqual(clientWidth);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+    });
+
+    test('styles arrows and counter like .pager-button and .pager-count of the mockup', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { previous, next, counter } = await openPager(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const [direction, button] of [
+        ['previous', previous],
+        ['next', next],
+      ] as const) {
+        const label = `flecha ${direction}`;
+        const box = await button.boundingBox();
+        expect(
+          Math.abs((box?.width ?? 0) - pagerButtonSize),
+          `${label}: ancho ${box?.width}`,
+        ).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs((box?.height ?? 0) - pagerButtonSize),
+          `${label}: alto ${box?.height}`,
+        ).toBeLessThanOrEqual(0.5);
+        const style = await stylesOf(button, [
+          'border-top-width',
+          'border-right-width',
+          'border-bottom-width',
+          'border-left-width',
+          'border-top-style',
+          'border-right-style',
+          'border-bottom-style',
+          'border-left-style',
+          'border-top-color',
+          'border-left-color',
+          'background-color',
+          'background-image',
+          'color',
+        ]);
+        expect(
+          ['top', 'right', 'bottom', 'left'].map((side) => style[`border-${side}-width`]),
+          label,
+        ).toEqual(['1px', '1px', '1px', '1px']);
+        expect(
+          ['top', 'right', 'bottom', 'left'].map((side) => style[`border-${side}-style`]),
+          label,
+        ).toEqual(['solid', 'solid', 'solid', 'solid']);
+        expectColor(style['border-top-color'] ?? '', pagerColors.buttonBorder, `${label}: borde`);
+        expectColor(style['border-left-color'] ?? '', pagerColors.buttonBorder, `${label}: borde`);
+        // Sin fondo: background none.
+        expect(parseColor(style['background-color'] ?? '')?.[3], `${label}: fondo`).toBe(0);
+        expect(style['background-image'], `${label}: fondo`).toBe('none');
+        expectColor(style.color ?? '', colors.paper, `${label}: color`);
+        // El icono, de 16 × 16, en el centro del botón y con el trazo en el color del botón.
+        const svg = button.locator('svg');
+        const svgBox = await svg.boundingBox();
+        if (!box || !svgBox) throw new Error(`${label}: sin caja`);
+        expect(Math.abs(svgBox.width - 16), `${label}: ancho del icono`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(svgBox.height - 16), `${label}: alto del icono`).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs(svgBox.x + svgBox.width / 2 - (box.x + box.width / 2)),
+          `${label}: icono descentrado en horizontal`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(svgBox.y + svgBox.height / 2 - (box.y + box.height / 2)),
+          `${label}: icono descentrado en vertical`,
+        ).toBeLessThanOrEqual(1);
+        const stroke = await stylesOf(svg.locator('path'), ['stroke', 'stroke-width', 'fill']);
+        expectColor(stroke.stroke ?? '', colors.paper, `${label}: trazo del icono`);
+        expectPx(stroke['stroke-width'] ?? '', 1.5, `${label}: grosor del trazo`);
+        expect(stroke.fill, `${label}: relleno del icono`).toBe('none');
+      }
+      // La flecha desactivada se atenúa (.35) y la activa no.
+      expect(Number((await stylesOf(previous, ['opacity'])).opacity)).toBeCloseTo(0.35, 2);
+      expect(Number((await stylesOf(next, ['opacity'])).opacity)).toBe(1);
+      // El contador: serif de 1.4rem en muted, cifras tabulares, centrado y de 4.75rem como mínimo.
+      const count = await stylesOf(counter, [
+        'color',
+        'font-family',
+        'font-size',
+        'font-weight',
+        'font-variant-numeric',
+        'text-align',
+        'min-width',
+      ]);
+      expectColor(count.color ?? '', colors.muted, 'color del contador');
+      expect(count['font-family'], 'tipografía del contador').toMatch(/^"?Instrument Serif"?/);
+      expectPx(count['font-size'] ?? '', pagerCountSize, 'tamaño del contador', 0.1);
+      expect(count['font-weight']).toBe('400');
+      expect(count['font-variant-numeric']).toContain('tabular-nums');
+      expect(count['font-variant-numeric']).toContain('lining-nums');
+      expect(count['text-align']).toBe('center');
+      expect((await counter.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(
+        pagerCountMinWidth - 0.5,
+      );
+      // La tarjeta actual, en rosa; la barra y el total, en muted.
+      const current = await counter.evaluate((element) => {
+        const child = [...element.querySelectorAll('*')].find(
+          (node) => (node.textContent ?? '').trim() === '01',
+        );
+        return child ? getComputedStyle(child).color : null;
+      });
+      expect(current, 'el número actual no va en su propio elemento').not.toBeNull();
+      expectColor(current ?? '', colors.rose, 'color del número actual');
+    });
+
+    test('on load the previous arrow is disabled and the next one is enabled', async ({ page }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      await afterScripts(page);
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      await expect(previous).toBeDisabled();
+      expect(await isNativelyDisabled(previous), 'la flecha anterior no lleva disabled').toBe(true);
+      await expect(next).toBeEnabled();
+      expect(await isNativelyDisabled(next)).toBe(false);
+      await expect(next).not.toHaveAttribute('aria-disabled', 'true');
+      expect(await listScrollLeftOf(list)).toBe(0);
+    });
+
+    test('the next arrow moves one card and sets the counter to 02; the previous arrow goes back to 01', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      const { step } = await listStepOf(list);
+      expect(step, 'la lista no es un carrusel').toBeGreaterThan(100);
+      await next.scrollIntoViewIfNeeded();
+      const before = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      await next.click();
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      const moved = await settledScrollLeftOf(list);
+      expect(
+        Math.abs(moved - step),
+        `scrollLeft ${moved}: no avanza una tarjeta (${step})`,
+      ).toBeLessThanOrEqual(1.5);
+      // La segunda tarjeta queda alineada al gutter; la página no se mueve.
+      const second = await storyItemOf(page, ofBook[1] as Story).boundingBox();
+      expect(
+        Math.abs((second?.x ?? Number.NaN) - gutterOf(390)),
+        `${ofBook[1]?.id}: no queda alineada`,
+      ).toBeLessThanOrEqual(1.5);
+      const after = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      expect(after.x).toBe(0);
+      expect(Math.abs(after.y - before.y), 'pulsar la flecha mueve la página').toBeLessThanOrEqual(
+        1,
+      );
+      await expect(previous).toBeEnabled();
+      await expect(next).toBeEnabled();
+      // El número actual sigue en su elemento rosa: el script no reescribe el contador entero
+      // (perdería el color) ni deja el 01.
+      expect(await roseNumbersOf(counter), 'el número rosa no pasa a 02').toEqual(['02']);
+      // Y de vuelta.
+      await previous.click();
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      expect(
+        await settledScrollLeftOf(list),
+        'la flecha anterior no vuelve al principio',
+      ).toBeLessThanOrEqual(0.5);
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeEnabled();
+    });
+
+    test('sliding the list (programmatically or with the wheel) updates the counter to the card in view', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      const { step } = await listStepOf(list);
+      const slideTo = (left: number) =>
+        list.evaluate((element, value) => {
+          element.scrollLeft = value;
+        }, left);
+      // Hasta la tercera tarjeta.
+      await slideTo(2 * step);
+      await expect(counter).toHaveText(counterTextOf(3, total));
+      await expect(previous).toBeEnabled();
+      await expect(next).toBeEnabled();
+      // Entre dos tarjetas el ajuste la deja en una: 1.3 pasos acaba en la segunda.
+      await slideTo(1.3 * step);
+      await settledScrollLeftOf(list);
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      // De vuelta al principio: 01 y la flecha anterior desactivada otra vez.
+      await slideTo(0);
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      await expect(previous).toBeDisabled();
+      // Con la rueda sobre la lista (el gesto del usuario): el contador sigue a la tarjeta.
+      const firstBox = await storyItemOf(page, ofBook[0] as Story).boundingBox();
+      if (!firstBox) throw new Error('Sin la primera tarjeta');
+      await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 3);
+      await page.mouse.wheel(step * 2, 0);
+      const settled = await settledScrollLeftOf(list);
+      const index = Math.round(settled / step);
+      expect(index, `la rueda no desplaza la lista (${settled})`).toBeGreaterThan(0);
+      await expect(counter).toHaveText(counterTextOf(index + 1, total));
+      await expect(previous).toBeEnabled();
+    });
+
+    // «Al deslizar» es mientras la lista se mueve (scroll con requestAnimationFrame), no solo al
+    // pararse: un script que escuchara scrollend o esperase con un temporizador saltaría de 01 a 04.
+    test('the counter follows the list while it slides, card by card, not only when it stops', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const { list, counter } = await openPager(page, url, book);
+      const { step } = await listStepOf(list);
+      const target = 3;
+      await recordCounter(counter);
+      await list.evaluate(
+        (element, left) => element.scrollTo({ left, behavior: 'smooth' }),
+        target * step,
+      );
+      await expect(counter).toHaveText(counterTextOf(target + 1, total));
+      await settledScrollLeftOf(list);
+      const seen = await recordedCounterOf(counter);
+      expect(seen.at(-1)).toBe(counterTextOf(target + 1, total));
+      // Pasa por las tarjetas de en medio, en orden y sin volver atrás.
+      const numbers = seen.map(counterNumberOf);
+      expect(numbers, `el contador solo cambia al pararse (${seen.join(' → ')})`).toContain(2);
+      expect(numbers, `el contador solo cambia al pararse (${seen.join(' → ')})`).toContain(3);
+      expect(
+        numbers.every((value, position) => position === 0 || value > (numbers[position - 1] ?? 0)),
+        `el contador va y viene (${seen.join(' → ')})`,
+      ).toBe(true);
+      for (const text of seen) expect(text).toMatch(counterPattern);
+    });
+
+    // El paso entre tarjetas depende del ancho: se mide cada vez, no una sola al cargar.
+    test('measures the step again when the window changes width below 42rem', async ({ page }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const errors = collectPageErrors(page);
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      const { step: narrow } = await listStepOf(list);
+      await page.setViewportSize({ width: 640, height: 844 });
+      await expect
+        .poll(async () => (await listStepOf(list)).step, 'la tarjeta no crece con la ventana')
+        .toBeGreaterThan(narrow + 50);
+      const { step } = await listStepOf(list);
+      await expect(next).toBeVisible();
+      // Deslizada hasta la tercera tarjeta con el paso nuevo.
+      await list.evaluate((element, left) => {
+        element.scrollLeft = left;
+      }, 2 * step);
+      await settledScrollLeftOf(list);
+      await expect(counter).toHaveText(counterTextOf(3, total));
+      // Y una flecha mueve una tarjeta del ancho nuevo.
+      await next.click();
+      await expect(counter).toHaveText(counterTextOf(4, total));
+      expect(
+        Math.abs((await settledScrollLeftOf(list)) - 3 * step),
+        'la flecha no avanza una tarjeta del ancho nuevo',
+      ).toBeLessThanOrEqual(1.5);
+      await previous.click();
+      await expect(counter).toHaveText(counterTextOf(3, total));
+      expect(errors).toEqual([]);
+    });
+
+    // Deslizar con el teclado (la lista enfocada y las flechas del teclado) también es deslizar.
+    test('sliding the focused list with the keyboard updates the counter and the arrows', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      await list.focus();
+      await page.keyboard.press('ArrowRight');
+      await settledScrollLeftOf(list);
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      await expect(previous).toBeEnabled();
+      await expect(next).toBeEnabled();
+      await page.keyboard.press('ArrowLeft');
+      await settledScrollLeftOf(list);
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      await expect(previous).toBeDisabled();
+    });
+
+    test('at the last card the counter shows the total and the next arrow is disabled', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      await list.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth;
+      });
+      await expect(counter).toHaveText(counterTextOf(total, total));
+      const { max } = await listStepOf(list);
+      expect(Math.abs((await settledScrollLeftOf(list)) - max)).toBeLessThanOrEqual(1);
+      await expect(next).toBeDisabled();
+      expect(await isNativelyDisabled(next), 'la flecha siguiente no lleva disabled').toBe(true);
+      await expect(previous).toBeEnabled();
+      // La anterior lleva al penúltimo y reactiva la siguiente.
+      await previous.click();
+      await expect(counter).toHaveText(counterTextOf(total - 1, total));
+      await expect(next).toBeEnabled();
+      await expect(previous).toBeEnabled();
+    });
+
+    test('walking with the arrows visits every card once, in order, and stops at both ends', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      // Sin animación, para que cada pulsación termine antes de la siguiente.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      const { max } = await listStepOf(list);
+      for (let card = 2; card <= total; card += 1) {
+        await next.click();
+        await expect(counter, `tras ${card - 1} pulsaciones`).toHaveText(
+          counterTextOf(card, total),
+        );
+        await settledScrollLeftOf(list);
+      }
+      await expect(next).toBeDisabled();
+      expect(
+        Math.abs((await listScrollLeftOf(list)) - max),
+        'no llega al final',
+      ).toBeLessThanOrEqual(1);
+      // La última tarjeta, entera y a la vista.
+      const lastBox = await storyItemOf(page, last).boundingBox();
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(lastBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((lastBox?.x ?? 0) + (lastBox?.width ?? Infinity)).toBeLessThanOrEqual(clientWidth);
+      for (let card = total - 1; card >= 1; card -= 1) {
+        await previous.click();
+        await expect(counter, `volviendo a ${card}`).toHaveText(counterTextOf(card, total));
+        await settledScrollLeftOf(list);
+      }
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeEnabled();
+      expect(await listScrollLeftOf(list)).toBeLessThanOrEqual(0.5);
+    });
+
+    test('with prefers-reduced-motion an arrow moves the list at once, without intermediate positions', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { list, next, counter } = await openPager(page, url, book);
+      const { step } = await listStepOf(list);
+      await recordListScroll(list);
+      await next.click();
+      // scrollBy sin animación: la lista ya está en su sitio al volver del clic.
+      expect(
+        Math.abs((await listScrollLeftOf(list)) - step),
+        'la lista se anima',
+      ).toBeLessThanOrEqual(1.5);
+      await settledScrollLeftOf(list);
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      const positions = await recordedScrollOf(list);
+      expect(positions.length, 'la lista no se ha movido').toBeGreaterThan(0);
+      expect(
+        positions.filter((left) => Math.abs(left - step) > 1.5),
+        'posiciones intermedias con movimiento reducido',
+      ).toEqual([]);
+    });
+
+    test('without reduced motion an arrow scrolls the list smoothly, through intermediate positions', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const { list, next, counter } = await openPager(page, url, book);
+      const { step } = await listStepOf(list);
+      await recordListScroll(list);
+      await next.click();
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      const settled = await settledScrollLeftOf(list);
+      expect(Math.abs(settled - step)).toBeLessThanOrEqual(1.5);
+      const positions = await recordedScrollOf(list);
+      expect(
+        positions.filter((left) => left > 2 && left < step - 2).length,
+        `sin posiciones intermedias: el desplazamiento no es suave (${positions.join(', ')})`,
+      ).toBeGreaterThan(0);
+    });
+
+    for (const story of [beforeLast, last]) {
+      const index = ofBook.indexOf(story);
+      test(`opening ${url}#${story.id} shows «${counterTextOf(index + 1, total)}» in the counter`, async ({
+        page,
+      }) => {
+        skipWithoutJs();
+        await page.setViewportSize({ width: 390, height: 844 });
+        const response = await page.goto(`${url}#${story.id}`);
+        expect(response?.status()).toBe(200);
+        const counter = pagerCounterOf(page);
+        await expect(counter).toHaveText(counterTextOf(index + 1, total));
+        await expect(pagerButtonOf(page, 'previous')).toBeEnabled();
+        if (story === last) await expect(pagerButtonOf(page, 'next')).toBeDisabled();
+        else await expect(pagerButtonOf(page, 'next')).toBeEnabled();
+      });
+    }
+
+    test('the arrows are reached with Tab right after the list and work with Enter and Space', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { list, previous, next, counter } = await openPager(page, url, book);
+      await list.focus();
+      // La flecha anterior está desactivada: Tab salta a la siguiente.
+      await page.keyboard.press('Tab');
+      await expect(next, 'Tab desde la lista no llega a la flecha siguiente').toBeFocused();
+      const ring = await next.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          visible: element.matches(':focus-visible'),
+          style: style.outlineStyle,
+          width: style.outlineWidth,
+        };
+      });
+      expect(ring.visible).toBe(true);
+      expect(ring.style, 'la flecha enfocada no muestra el foco').not.toBe('none');
+      expect(px(ring.width)).toBeGreaterThanOrEqual(1);
+      await page.keyboard.press('Enter');
+      await expect(counter).toHaveText(counterTextOf(2, total));
+      await page.keyboard.press('Shift+Tab');
+      await expect(previous, 'la flecha anterior activa no recibe el foco').toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(counter).toHaveText(counterTextOf(1, total));
+      await expect(previous).toBeDisabled();
+    });
+
+    test('each arrow measures at least 44 × 44 px and stays inside the viewport', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      const { previous, next } = await openPager(page, url, book);
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      for (const button of [previous, next]) {
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        if (!box) throw new Error('Sin caja');
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(clientWidth);
+      }
+    });
+
+    test('has no serious or critical axe violations with the arrows shown, and names both buttons', async ({
+      page,
+    }) => {
+      skipWithoutJs();
+      await openPager(page, url, book);
+      const results = await new AxeBuilder({ page }).include('main').analyze();
+      expect(
+        results.violations
+          .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+          .flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(' ')}`)),
+      ).toEqual([]);
+      const named = results.passes
+        .filter(({ id }) => id === 'button-name')
+        .flatMap(({ nodes }) => nodes.map((node) => node.html));
+      for (const label of [ui.carousel.previous, ui.carousel.next])
+        expect(
+          named.some((html) => html.includes(`aria-label="${label}"`)),
+          `axe no comprueba el nombre de «${label}»`,
+        ).toBe(true);
+    });
+  });
+
+  test.describe(`story carousel arrows and counter around 42rem on ${url}`, () => {
+    // 671 px está justo por debajo de 42rem: carrusel con flechas. 672 px ya no.
+    test('shows the pager at 671 px and hides it at 672 px', async ({ page }) => {
+      skipWithoutJs();
+      await openPager(page, url, book, 671);
+      await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, total));
+      await page.setViewportSize({ width: 672, height: 844 });
+      await openStories(page, url, book);
+      await afterScripts(page);
+      await expect(pagerButtonOf(page, 'previous', true)).toBeHidden();
+      await expect(pagerButtonOf(page, 'next', true)).toBeHidden();
+      await expect(pagerCounterOf(page)).toBeHidden();
+    });
+
+    test('follows the window when it crosses 42rem after loading', async ({ page }) => {
+      skipWithoutJs();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const errors = collectPageErrors(page);
+      // Abierta en móvil y llevada a escritorio: desaparecen; de vuelta a móvil, vuelven.
+      await openPager(page, url, book);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect(pagerButtonOf(page, 'next', true)).toBeHidden();
+      await expect(pagerButtonOf(page, 'previous', true)).toBeHidden();
+      await expect(pagerCounterOf(page)).toBeHidden();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(pagerButtonOf(page, 'next')).toBeVisible();
+      await expect(pagerCounterOf(page)).toBeVisible();
+      // Abierta en escritorio y llevada a móvil: aparecen, en la primera tarjeta.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openStories(page, url, book);
+      await afterScripts(page);
+      await expect(pagerButtonOf(page, 'next', true)).toBeHidden();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(pagerButtonOf(page, 'next')).toBeVisible();
+      await expect(pagerButtonOf(page, 'previous')).toBeVisible();
+      await expect(pagerButtonOf(page, 'previous')).toBeDisabled();
+      await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, total));
+      await expect(pagerCounterOf(page)).toBeVisible();
+      // Y funcionan: el paso no se quedó en el de escritorio (0, la lista en vertical).
+      const list = listLocatorOf(page, book);
+      await list.scrollIntoViewIfNeeded();
+      await pagerButtonOf(page, 'next').click();
+      await expect(pagerCounterOf(page), 'la flecha no funciona tras pasar a móvil').toHaveText(
+        counterTextOf(2, total),
+      );
+      await expect(pagerButtonOf(page, 'previous')).toBeEnabled();
+      const { step } = await listStepOf(list);
+      expect(
+        Math.abs((await settledScrollLeftOf(list)) - step),
+        'la flecha no avanza una tarjeta',
+      ).toBeLessThanOrEqual(1.5);
+      await list.evaluate((element, left) => {
+        element.scrollLeft = left;
+      }, 2 * step);
+      await expect(pagerCounterOf(page)).toHaveText(counterTextOf(3, total));
+      expect(errors, 'errores de JavaScript al cambiar de ventana').toEqual([]);
+    });
+  });
+
+  test.describe(`story carousel arrows and counter hidden on ${url}`, () => {
+    for (const width of [390, 1440])
+      test(`at ${width} px without JavaScript the arrows and the counter are in the page but hidden and out of the tab order`, async ({
+        page,
+      }) => {
+        skipWithJs();
+        await page.setViewportSize({ width, height: 844 });
+        await openStories(page, url, book);
+        const previous = pagerButtonOf(page, 'previous', true);
+        const next = pagerButtonOf(page, 'next', true);
+        // El marcado está en el HTML: dos botones y el contador inicial.
+        await expect(previous).toHaveCount(1);
+        await expect(next).toHaveCount(1);
+        await expect(pagerCounterOf(page)).toHaveCount(1);
+        await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, total));
+        // Pero no se ven ni reciben el foco (ni con opacity 0 ni fuera de la pantalla).
+        await expect(previous).toBeHidden();
+        await expect(next).toBeHidden();
+        await expect(pagerCounterOf(page)).toBeHidden();
+        expect(await takesFocus(previous), 'la flecha anterior oculta recibe el foco').toBe(false);
+        expect(await takesFocus(next), 'la flecha siguiente oculta recibe el foco').toBe(false);
+        await expect(mainOf(page).locator('button:visible')).toHaveCount(0);
+      });
+
+    test('at 1440 px, with or without JavaScript, the arrows and the counter are not visible nor focusable', async ({
+      page,
+    }) => {
+      const errors = collectPageErrors(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openStories(page, url, book);
+      if (isJsProject()) await afterScripts(page);
+      // Con la lista en vertical el script no rompe (el paso entre tarjetas es 0).
+      expect(errors, 'errores de JavaScript a 1440 px').toEqual([]);
+      const previous = pagerButtonOf(page, 'previous', true);
+      const next = pagerButtonOf(page, 'next', true);
+      await expect(previous).toHaveCount(1);
+      await expect(next).toHaveCount(1);
+      await expect(previous).toBeHidden();
+      await expect(next).toBeHidden();
+      await expect(pagerCounterOf(page)).toBeHidden();
+      await expect(mainOf(page).locator('button:visible')).toHaveCount(0);
+      expect(await takesFocus(previous)).toBe(false);
+      expect(await takesFocus(next)).toBe(false);
+      // Tab desde la lista sale sin pasar por las flechas.
+      const list = listLocatorOf(page, book);
+      await list.focus();
+      await page.keyboard.press('Tab');
+      const active = await page.evaluate(
+        () => document.activeElement?.getAttribute('aria-label') ?? null,
+      );
+      expect([ui.carousel.previous, ui.carousel.next]).not.toContain(active);
+    });
+  });
+
+  test.describe(`served HTML of the carousel pager on ${url} (no JavaScript involved)`, () => {
+    test(`already contains, after the list, the two arrows with their icons and the counter «${counterTextOf(1, total)}»`, async ({
+      request,
+    }) => {
+      const html = await (await request.get(url)).text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const firstAt = main.search(new RegExp(`<li\\b[^>]*\\sid="${ofBook[0]?.id ?? ''}"`));
+      expect(firstAt, 'no está la lista de relatos').toBeGreaterThanOrEqual(0);
+      const listEnd = main.indexOf('</ol>', firstAt);
+      expect(listEnd).toBeGreaterThan(firstAt);
+      const list = main.slice(firstAt, listEnd);
+      expect(list, 'hay botones dentro de la lista').not.toMatch(/<button\b/i);
+      const after = main.slice(listEnd);
+      const buttons = [
+        ...after.matchAll(/<button\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/button>/gi),
+      ]
+        .map((match) => ({
+          tag: `<button${match[1]}>`,
+          inner: match[2] ?? '',
+          start: match.index ?? 0,
+          end: (match.index ?? 0) + match[0].length,
+        }))
+        .filter(({ tag }) =>
+          [ui.carousel.previous, ui.carousel.next].includes(
+            decodeEntities(attrOf(tag, 'aria-label') ?? ''),
+          ),
+        );
+      expect(buttons.map(({ tag }) => decodeEntities(attrOf(tag, 'aria-label') ?? ''))).toEqual([
+        ui.carousel.previous,
+        ui.carousel.next,
+      ]);
+      for (const [index, button] of buttons.entries()) {
+        const direction = index === 0 ? 'previous' : 'next';
+        expect(attrOf(button.tag, 'type'), direction).toBe('button');
+        const svg = tagsOf(button.inner, 'svg');
+        expect(svg, `${direction}: icono`).toHaveLength(1);
+        expect(attrOf(svg[0] ?? '', 'aria-hidden')).toBe('true');
+        expect(
+          tagsOf(button.inner, 'path').map((tag) =>
+            (attrOf(tag, 'd') ?? '').replace(/\s+/g, ' ').trim(),
+          ),
+        ).toEqual([pagerIcons[direction]]);
+        // Sin texto: el nombre lo da aria-label.
+        expect(textNodesOf(button.inner)).toEqual([]);
+      }
+      // Entre las dos flechas, el contador de la primera tarjeta con el total del libro.
+      const [first, second] = buttons;
+      const between = decodeEntities(
+        after.slice(first?.end ?? 0, second?.start ?? 0).replace(/<[^>]*>/g, ' '),
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+      expect(between).toBe(counterTextOf(1, total));
+    });
+  });
+}
+
+// Los textos de las flechas viven solo en ui.json: ningún archivo de src/ fuera de src/content/
+// los copia (la prueba de la copia compilada comprueba además que salen de allí).
+test.describe('carousel arrow labels only in ui.json', () => {
+  test('no file of src/ outside src/content/ contains the arrow labels', () => {
+    const files = listFiles(path.join(root, 'src')).filter(
+      (file) =>
+        !file.startsWith(path.join(root, 'src/content') + path.sep) &&
+        /\.(astro|ts|tsx|js|mjs|css)$/.test(file),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    const copies = files.flatMap((file) => {
+      const source = readFileSync(file, 'utf8');
+      return [ui.carousel.previous, ui.carousel.next]
+        .filter((label) => source.includes(label))
+        .map((label) => `${path.relative(root, file)}: ${label}`);
+    });
+    expect(copies).toEqual([]);
+  });
+});
+
+// Compila una copia con otras etiquetas para las flechas y un libro de un solo relato, y la sirve
+// con page.route: las etiquetas salen de ui.json y el total, del número de relatos. Con una sola
+// tarjeta no hay adónde moverse: el contador marca «01 / 01» y las dos flechas quedan desactivadas.
+test.describe('carousel pager built from a copy with other labels and a one-story book', () => {
+  test.describe.configure({ timeout: 240_000 });
+
+  test('names the arrows from ui.json and counts the stories of each book', async ({ browser }) => {
+    test.skip(test.info().project.name !== 'mobile', 'compila una sola vez, en mobile');
+    const lamentos = books.find(({ id }) => id === 'lamentos-de-terror');
+    const susurros = books.find(({ id }) => id === 'susurros-de-terror');
+    if (!lamentos || !susurros) throw new Error('Faltan los libros');
+    const [kept, ...removed] = storiesOfBook(lamentos, stories);
+    if (!kept) throw new Error('Lamentos no tiene relatos');
+    const dir = copyProject();
+    try {
+      const labels = {
+        previous: 'Flecha de prueba & «antes»',
+        next: 'Flecha de prueba & «después»',
+      };
+      writeUiInCopy(dir, { ...readUi(dir), carousel: labels });
+      for (const story of removed)
+        unlinkSync(path.join(dir, 'src/content/stories', `${story.id}.md`));
+      const bookFile = path.join(booksDir(dir), `${lamentos.id}.yaml`);
+      const source = readFileSync(bookFile, 'utf8');
+      expect(source).toMatch(/^ {2}stories: 7$/m);
+      writeFileSync(bookFile, source.replace(/^ {2}stories: 7$/m, '  stories: 1'));
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+
+      const baseURL = test.info().project.use.baseURL ?? 'http://localhost:4321';
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL });
+      try {
+        await context.route(`${baseURL}/**`, async (route) => {
+          const { pathname } = new URL(route.request().url());
+          let file = path.join(result.outDir, decodeURIComponent(pathname));
+          if (pathname.endsWith('/')) file = path.join(file, 'index.html');
+          if (!existsSync(file)) return route.fulfill({ status: 404, body: 'Not found' });
+          return route.fulfill({ path: file });
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(10_000);
+
+        // Susurros: las etiquetas nuevas y sus diez relatos.
+        expect((await page.goto(bookPath(susurros)))?.status()).toBe(200);
+        const previous = mainOf(page).getByRole('button', { name: labels.previous, exact: true });
+        const next = mainOf(page).getByRole('button', { name: labels.next, exact: true });
+        await expect(next).toBeVisible();
+        await expect(previous).toBeVisible();
+        await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, 10));
+        for (const original of [ui.carousel.previous, ui.carousel.next])
+          await expect(
+            mainOf(page).getByRole('button', { name: original, exact: true, includeHidden: true }),
+          ).toHaveCount(0);
+
+        // Lamentos con un solo relato: «01 / 01» y ninguna flecha disponible.
+        expect((await page.goto(bookPath(lamentos)))?.status()).toBe(200);
+        await expect(mainOf(page).locator(`li[id="${kept.id}"]`)).toHaveCount(1);
+        await expect(mainOf(page).locator('ol > li')).toHaveCount(1);
+        await afterScripts(page);
+        await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, 1));
+        await expect(previous).toBeDisabled();
+        await expect(next).toBeDisabled();
+      } finally {
+        await context.close();
+      }
+    } finally {
+      removeDir(dir);
     }
   });
 });
