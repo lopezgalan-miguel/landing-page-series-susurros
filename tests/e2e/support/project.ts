@@ -50,6 +50,8 @@ export interface Ui {
     };
     languages: Record<string, string>;
   };
+  // Titular de la sección de preguntas del libro (PR-03).
+  faq: { heading: string };
 }
 
 // Se lee el archivo real: las pruebas comparan con lo que dice src/content/ui.json.

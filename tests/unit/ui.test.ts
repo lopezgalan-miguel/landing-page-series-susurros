@@ -37,6 +37,8 @@ interface RawUi {
   bookActions?: Entry;
   // Ficha del libro (PR-03): titular, etiquetas de las filas y nombres visibles de los idiomas.
   bookDetails?: Entry & { labels?: Entry; languages?: Entry };
+  // Titular de la sección de preguntas (PR-03).
+  faq?: Entry;
 }
 type Path = (string | number)[];
 
@@ -123,6 +125,7 @@ const textPaths: Path[] = [
   ['bookDetails', 'labels', 'pages'],
   ['bookDetails', 'labels', 'language'],
   ['bookDetails', 'labels', 'publicationDate'],
+  ['faq', 'heading'],
 ];
 // Nombres visibles de los idiomas por código (bookDetails.languages): un mapa, no un objeto de
 // claves fijas, así que quitar uno no lo prueba el bucle de textPaths (un código sin nombre no se
@@ -144,6 +147,7 @@ const objectPaths: Path[] = [
   ['bookActions'],
   ['bookDetails'],
   ['bookDetails', 'labels'],
+  ['faq'],
 ];
 const name = (route: Path) => (route.length ? route.join('.') : '(raíz)');
 
@@ -162,6 +166,7 @@ describe('ui.json file', () => {
         'bookSwitcher',
         'brand',
         'carousel',
+        'faq',
         'footer',
         'home',
         'nav',
@@ -198,6 +203,7 @@ describe('ui.json file', () => {
       'stories',
     ]);
     expect(Object.keys(raw.bookDetails?.languages ?? {})).toEqual(['es']);
+    expect(Object.keys(raw.faq ?? {})).toEqual(['heading']);
   });
 
   it('only uses ASCII camelCase keys (no Spanish names, no accents)', () => {
@@ -485,6 +491,7 @@ describe('uiSchema', () => {
     'amazon',
     'bookActions',
     'bookDetails',
+    'faq',
   ])('rejects a missing section %s', (section) => {
     expect(accepts(without([section]))).toBe(false);
   });
@@ -500,6 +507,7 @@ describe('uiSchema', () => {
     'amazon',
     'bookActions',
     'bookDetails',
+    'faq',
   ])('rejects section %s when it is empty, a string or a list', (section) => {
     expect(accepts(withValue([section], {}))).toBe(false);
     expect(accepts(withValue([section], 'texto'))).toBe(false);
@@ -699,6 +707,26 @@ describe('uiSchema', () => {
         false,
       );
     }
+  });
+
+  // Preguntas del libro (PR-03): solo el titular de la sección; las preguntas salen de books.
+  it('requires the faq heading as a non-empty text and nothing else in faq', () => {
+    expect(accepts(withValue(['faq'], { heading: 'Preguntas frecuentes' }))).toBe(true);
+    expect(accepts(withValue(['faq'], { heading: 'Dudas' }))).toBe(true);
+    expect(accepts(without(['faq']))).toBe(false);
+    expect(accepts(withValue(['faq'], {}))).toBe(false);
+    expect(accepts(withValue(['faq'], { heading: '' }))).toBe(false);
+    expect(accepts(withValue(['faq'], { heading: '   ' }))).toBe(false);
+    expect(accepts(withValue(['faq'], { heading: ['Preguntas'] }))).toBe(false);
+    expect(accepts(withValue(['faq'], { heading: { es: 'Preguntas' } }))).toBe(false);
+    expect(accepts(withValue(['faq'], { heading: 'Preguntas', questions: [] }))).toBe(false);
+    expect(accepts(withValue(['faq'], 'Preguntas frecuentes'))).toBe(false);
+  });
+
+  it('has a faq heading in ui.json that differs from the other section headings', () => {
+    const heading = readRaw().faq?.heading;
+    expect(typeof heading, 'ui.json no tiene faq.heading').toBe('string');
+    expect(heading).not.toBe(readRaw().bookDetails?.heading);
   });
 
   it('accepts other book details texts and more languages (it validates the shape, not the text)', () => {

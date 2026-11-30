@@ -7533,3 +7533,99 @@ for (const book of books) {
     });
   });
 }
+
+// Preguntas del libro (docs/specs/003-libro.md, tarea 12 del plan; frontend.md, «Faq»): los dos
+// libros tienen hoy faq: [] y la sección no se pinta: ni el titular de ui.json (faq.heading) ni un
+// contenedor vacío ni titulares h3 de preguntas. El orden con preguntas (ficha, preguntas, cierre)
+// se prueba con una copia compilada en tests/unit/faq.test.ts.
+const faqHeading = (): string => {
+  const heading = (readUi() as Partial<Ui>).faq?.heading;
+  if (typeof heading !== 'string') throw new Error('ui.json no tiene faq.heading');
+  return heading;
+};
+
+test.describe('faq heading used by these tests', () => {
+  test('ui.json has the faq heading, different from the details and closing headings', () => {
+    const heading = faqHeading();
+    expect(heading.trim()).toBe(heading);
+    expect(heading).not.toBe('');
+    expect(heading).not.toBe(detailsTexts().heading);
+    for (const book of books) expect(heading, book.id).not.toBe(plainOf(book.data.closing.heading));
+  });
+
+  test('the two books have no questions', () => {
+    for (const book of books) expect(book.data.faq, book.id).toEqual([]);
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+
+  test.describe(`faq on ${url}`, () => {
+    test('does not show the faq section: no heading, no question titles', async ({ page }) => {
+      const heading = faqHeading();
+      await openDetails(page, url);
+      await expect(mainOf(page).getByRole('heading', { name: heading, exact: true })).toHaveCount(
+        0,
+      );
+      await expect(mainOf(page).getByRole('heading', { level: 3 })).toHaveCount(0);
+      expect(await mainOf(page).innerText()).not.toContain(heading);
+    });
+
+    test('has no faq container, no empty section and the closing right after the details', async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      const result = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        if (!main) return null;
+        const faqNamed = [...main.querySelectorAll('[id],[class]')].filter((el) =>
+          /faq/i.test(`${el.id} ${el.getAttribute('class') ?? ''}`),
+        ).length;
+        const emptySections = [...main.querySelectorAll('section')].filter(
+          (el) => (el.textContent ?? '').trim() === '',
+        ).length;
+        const h2 = [...main.querySelectorAll('h2')].map((el) => (el.textContent ?? '').trim());
+        return { faqNamed, emptySections, h2 };
+      });
+      expect(result, 'la página no tiene main').not.toBeNull();
+      expect(result?.faqNamed).toBe(0);
+      expect(result?.emptySections).toBe(0);
+      const details = detailsTexts().heading;
+      const index = result?.h2.indexOf(details) ?? -1;
+      expect(index, 'no está el titular de la ficha').toBeGreaterThan(-1);
+      // Tras la ficha va el cierre y es el último h2: ninguno de preguntas entre medias.
+      expect(result?.h2.slice(index + 1)).toEqual([plainOf(book.data.closing.heading)]);
+    });
+
+    test('has no accessibility violations without the faq section', async ({ page }) => {
+      // axe necesita JavaScript en la página.
+      test.skip(!isJsProject(), 'axe necesita JavaScript');
+      const heading = faqHeading();
+      await openDetails(page, url);
+      await expect(mainOf(page).getByRole('heading', { name: heading, exact: true })).toHaveCount(
+        0,
+      );
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map(({ id }) => id)).toEqual([]);
+    });
+  });
+
+  test.describe(`served HTML of the faq on ${url} (no JavaScript involved)`, () => {
+    test('has neither the faq heading nor any h3 nor a faq container in the HTML', async ({
+      request,
+    }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      expect(main).not.toBe('');
+      const text = normalizeSpace(decodeEntities(main.replace(/<[^>]+>/g, ' ')));
+      expect(text).not.toContain(faqHeading());
+      expect(main).not.toMatch(/<h3\b/i);
+      expect(main).not.toMatch(/(?:id|class|aria-labelledby)="[^"]*faq[^"]*"/i);
+      for (const match of main.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi))
+        expect(match[1].replace(/<[^>]+>/g, '').trim(), 'sección vacía').not.toBe('');
+    });
+  });
+}

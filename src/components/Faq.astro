@@ -1,0 +1,43 @@
+---
+// Preguntas del libro (frontend.md, «Faq»): el titular de la sección (h2) sale de ui.json y cada
+// pregunta es un h3 con su respuesta debajo, siempre visible (sin acordeón: todo el contenido está
+// en el HTML). Con la lista vacía no pinta nada, ni titular ni contenedor. Las respuestas pasan por
+// RichText (*…* es <em>, \n es <br>).
+import RichText from './RichText.astro';
+import { ui } from '../lib/ui';
+
+interface Props {
+  items: { question: string; answer: string }[];
+}
+
+const { items } = Astro.props;
+
+// No está en el mockup: 62rem de ancho y separación de arriba como la ficha, titular en serif,
+// preguntas en serif más pequeñas y filas separadas por la línea del tema.
+---
+
+{items.length > 0 && (
+  <section
+    class="mx-auto mt-[clamp(2.25rem,5vw,4.5rem)] max-w-[62rem] max-mobile:mt-[2rem]"
+    aria-labelledby="faq-heading"
+  >
+    <h2
+      id="faq-heading"
+      class="mb-[clamp(1rem,2.2vw,1.6rem)] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper"
+    >
+      {ui.faq.heading}
+    </h2>
+    <div class="border-t border-line">
+      {items.map(({ question, answer }) => (
+        <div class="border-b border-line py-[1.1rem]">
+          <h3 class="m-0 font-serif text-[clamp(1.3rem,2vw,1.6rem)] leading-[1.2] font-normal text-paper">
+            {question}
+          </h3>
+          <p class="mt-[.5rem] mb-0 text-pretty text-muted">
+            <RichText text={answer} />
+          </p>
+        </div>
+      ))}
+    </div>
+  </section>
+)}

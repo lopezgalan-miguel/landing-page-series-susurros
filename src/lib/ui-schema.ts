@@ -58,6 +58,8 @@ export const uiSchema = z.strictObject({
     }),
     languages: z.record(languageCode, text),
   }),
+  // Preguntas del libro (PR-03): titular de la sección.
+  faq: z.strictObject({ heading: text }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;

@@ -51,5 +51,8 @@
       "publicationDate": "Fecha de publicación"
     },
     "languages": { "es": "Español" }
+  },
+  "faq": {
+    "heading": "Preguntas frecuentes"
   }
 }
