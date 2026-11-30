@@ -80,6 +80,8 @@ No se marca nada que no esté visible. Las valoraciones con estrellas solo se ma
 | Visitas desde asistentes de IA | La analítica, por procedencia |
 | Cómo describen la serie los asistentes | Auditoría mensual de preguntas, fuera del código |
 
+Hasta el PR-07 la web no mide nada: no hay herramienta de analítica, no se conserva ningún dato de navegación y no se usan cookies, ni propias ni de terceros. La página de privacidad (PR-05) lo dice así, de forma provisional; el PR-07 la cierra cuando esté decidida la analítica (ADR-009). Los enlaces a Amazon y a la web del autor salen a sitios con sus propias políticas, y el alojamiento puede guardar registros técnicos de acceso.
+
 ## Rendimiento y accesibilidad
 
 | Métrica | Presupuesto |
@@ -109,7 +111,7 @@ Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tare
 | Tipo | Qué cubre | Dónde |
 | --- | --- | --- |
 | Unidad | El contenido real cumple los esquemas y las validaciones entre entradas; fallan un enlace a Amazon fuera de amazon.es, una imagen que no existe, un relato sin libro o con `order` repetido y un texto de interfaz que falta. Las funciones de `lib/` con lógica: URL absolutas, enlaces a Amazon, cursiva, el otro libro. Reglas del repositorio: dominio solo en `astro.config`, `mockups/` fuera de git | `tests/unit/` con Vitest, sin compilar el proyecto |
-| e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; selector de libro, carrusel en móvil, navegación con `aria-current`, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
+| e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; selector de libro, carrusel en móvil, navegación con `aria-current`, páginas legales enlazadas desde el pie, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
 | Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
 | Rendimiento | Presupuestos de esta página | Lighthouse CI (PR-08) |
 

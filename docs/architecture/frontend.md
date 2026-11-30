@@ -10,10 +10,11 @@ src/
     books/             2 entradas (YAML)
     stories/           17 entradas (Markdown con frontmatter)
     series/            1 entrada (YAML)
+    legal/             2 entradas (Markdown con frontmatter): aviso-legal y privacidad
     ui.json            textos de interfaz (ADR-017)
   content.config.ts    esquemas de las colecciones y de ui.json
   assets/              imágenes originales: stories/, books/, series/ y tipografías (fonts/)
-  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, StoryCarousel, RichText
+  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, StoryCarousel, RichText, LegalPage
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
                        colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
@@ -23,7 +24,8 @@ src/
                        media-block.ts (variantes de `MediaBlock` y anchos de sus imágenes, `imageWidthsFor`),
                        links.ts (URL de Amazon de un libro y un formato; la etiqueta de Attribution se añade en el PR-07)
                        books.ts (`otherBookOf`: el otro libro de la serie para el enlace del cierre)
-                       y rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)
+                       rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)
+                       y legal-schema.ts (esquema estricto de la colección `legal`)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima
 public/                favicon e imágenes de Open Graph
@@ -45,7 +47,7 @@ Las páginas no contienen textos ni rutas de imagen: recorren las colecciones y 
 | La serie | `index.astro` | `MediaBlock` (`hero`), sección «Los libros» con la frase fija y dos `MediaBlock` (`book`), autor en dos líneas y `Faq` (solo con preguntas) |
 | Libro | `[book].astro`, una plantilla para los dos | `h1` con resumen y frase fija de la serie, `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` (solo con preguntas) y `MediaBlock` (`closing`) |
 | El autor | `mic-llorente.astro` | `h1` con el nombre, frase fija, biografía (si existe), los dos libros enlazados y perfiles |
-| Legales | `aviso-legal.astro` y `privacidad.astro` | Texto con el layout |
+| Legales | `aviso-legal.astro` y `privacidad.astro` | `LegalPage` con la entrada de `legal` del mismo id; el aviso legal añade en el slot el bloque del titular |
 | No encontrada | `404.astro` | Texto y enlace a la portada |
 | Relato (v1) | `relatos/[story].astro`, una plantilla para los 17 | `MediaBlock` (`story`), fragmento, vídeo y enlace al libro |
 
@@ -59,7 +61,8 @@ La portada provisional del PR-01 (con `ui.home`) se sustituye en el PR-04 por la
 | `Seo` | Lo mismo que `Base` | `title`, descripción, `canonical`, Open Graph y JSON-LD |
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación de cuatro entradas, con la página actual marcada con `aria-current` desde el servidor |
-| `Footer` | Nada | `Brand` y enlaces legales |
+| `Footer` | Nada | `Brand` y enlaces legales, cada uno con su `href` de `ui.json` |
+| `LegalPage` | El id de una entrada de `legal`; un slot | `Base` con el título y la descripción de la entrada, el `h1` con el título, la fecha de actualización en un `<time>` con la etiqueta `legal.updated`, el slot y el cuerpo Markdown renderizado |
 | `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto, `h3` o, solo en `hero`, `h1`), texto, `quote` (opcional, solo `premise`) y `mobileImage` (opcional, solo `hero`); las acciones van en un slot | Imagen (`<picture>` compuesto con `getImage` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro, formato (opcional; sin él, la primera edición) y posición (opcional: `card` o `closing`) | Enlace a la edición (`.button` del mockup), en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts` para ese formato, el texto `amazon.label` de `ui.json` y un nombre accesible que empieza por ese texto y sigue con el título del libro (WCAG 2.5.3). La posición se acepta desde el PR-03, pero hasta el PR-07 no se usa: sin etiqueta de Attribution ni datos de analítica |
@@ -91,12 +94,22 @@ Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjet
 
 `mic-llorente.astro`: `h1` con `author.name`; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
 
+### Páginas legales
+
+`aviso-legal.astro` y `privacidad.astro` son páginas finas que pasan su id a `LegalPage`. No hay ruta dinámica, porque `[book].astro` ya ocupa la raíz.
+
+- `h1` con `title` de la entrada; es también el `title` de la página, y la descripción, la de la entrada.
+- Fecha de actualización visible: un `<time datetime>` con la etiqueta `legal.updated` de `ui.json`.
+- **Bloque del titular**, solo en el aviso legal: va en el slot, antes del cuerpo, y es una lista de definición con los cuatro datos de `series.owner` (`name`, `taxId`, `address`, `email`) bajo un `h2` (`legal.ownerHeading`) y con las etiquetas de `legal.ownerLabels`. Mientras la fase 0 no dé los datos, se leen los marcadores «Pendiente: …».
+- Cuerpo: el Markdown de la entrada, renderizado en el HTML de la compilación; sus titulares empiezan en `h2`, sin saltos.
+- Diseño fuera del mockup: se compone con las medidas de la página del autor (márgenes `gutter`, cabecera fija, columna de `62rem` como máximo, titulares en `serif`, enlaces con 44 px de área táctil a 390 px) y los tokens del tema. Sin JavaScript.
+
 ### Navegación y pie
 
 - La navegación tiene cuatro entradas, en este orden: «Inicio» (`/`), los dos libros (`/susurros-de-terror/` y `/lamentos-de-terror/`) y el autor (`/mic-llorente/`). Los textos y las rutas están en `ui.json` (`nav.items`). La cabecera no lleva el enlace «Web del autor»; ese enlace está en los perfiles de la página del autor.
 - **A 390 px.** Cuatro entradas no caben junto a la marca completa. Las etiquetas son cortas («Inicio», «Susurros», «Lamentos», «Autor») y, por debajo de 42rem, el nombre de la marca («Mic Llorente») se oculta a la vista pero sigue accesible (clase `sr-only` de Tailwind, sin `display: none`), de modo que solo se ve el cuadro «ML». El nombre accesible del enlace (`brand.label`) no cambia. Cada enlace conserva 44 px de área táctil.
 - `aria-current="page"` lo pone el servidor, al comparar la ruta de la página con la de cada entrada (rutas normalizadas, con barra final); en la portada solo «Inicio». En una página que no es ninguna entrada (404, relato) no se marca ninguna. Sin JavaScript se lee igual.
-- El pie lleva `Brand` y los enlaces legales «Aviso legal» y «Privacidad». Hasta el PR-05, que crea esas páginas, son elementos `<a>` con texto y sin atributo `href`.
+- El pie lleva `Brand` y los enlaces legales «Aviso legal» y «Privacidad». Desde el PR-05 son enlaces con `href` (`/aviso-legal/` y `/privacidad/`, de `ui.json`), con 44 px de área táctil, y están en todas las páginas.
 - Las entradas de la navegación y del pie, con su texto y su ruta, están en `ui.json`.
 
 ### Variantes de `MediaBlock`
