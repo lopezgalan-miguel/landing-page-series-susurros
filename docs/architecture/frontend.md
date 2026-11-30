@@ -42,14 +42,14 @@ Las páginas no contienen textos ni rutas de imagen: recorren las colecciones y 
 
 | Página | Plantilla | Qué compone |
 | --- | --- | --- |
-| La serie | `index.astro` | `MediaBlock` (`hero`), dos `MediaBlock` (`book`), autor en dos líneas y `Faq` |
-| Libro | `[book].astro`, una plantilla para los dos | `h1` con resumen, `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` (solo con preguntas) y `MediaBlock` (`closing`) |
-| El autor | `mic-llorente.astro` | Frase fija, biografía, libros y perfiles |
+| La serie | `index.astro` | `MediaBlock` (`hero`), sección «Los libros» con la frase fija y dos `MediaBlock` (`book`), autor en dos líneas y `Faq` (solo con preguntas) |
+| Libro | `[book].astro`, una plantilla para los dos | `h1` con resumen y frase fija de la serie, `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` (solo con preguntas) y `MediaBlock` (`closing`) |
+| El autor | `mic-llorente.astro` | `h1` con el nombre, frase fija, biografía (si existe), los dos libros enlazados y perfiles |
 | Legales | `aviso-legal.astro` y `privacidad.astro` | Texto con el layout |
 | No encontrada | `404.astro` | Texto y enlace a la portada |
 | Relato (v1) | `relatos/[story].astro`, una plantilla para los 17 | `MediaBlock` (`story`), fragmento, vídeo y enlace al libro |
 
-En el PR-01 la portada es provisional: solo sirve para probar el layout.
+La portada provisional del PR-01 (con `ui.home`) se sustituye en el PR-04 por la portada real que describe «Portada de la serie».
 
 ## Componentes
 
@@ -58,9 +58,9 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Base` | Título, descripción, imagen y datos estructurados de la página | `html` con `lang="es"`, `Seo`, `Header`, el contenido y `Footer` |
 | `Seo` | Lo mismo que `Base` | `title`, descripción, `canonical`, Open Graph y JSON-LD |
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
-| `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
+| `Header` | La ruta actual | `Brand` y navegación de cuatro entradas, con la página actual marcada con `aria-current` desde el servidor |
 | `Footer` | Nada | `Brand` y enlaces legales |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto o `h3`), texto y `quote` (opcional); las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto, `h3` o, solo en `hero`, `h1`), texto, `quote` (opcional, solo `premise`) y `mobileImage` (opcional, solo `hero`); las acciones van en un slot | Imagen (`<picture>` compuesto con `getImage` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro, formato (opcional; sin él, la primera edición) y posición (opcional: `card` o `closing`) | Enlace a la edición (`.button` del mockup), en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts` para ese formato, el texto `amazon.label` de `ui.json` y un nombre accesible que empieza por ese texto y sigue con el título del libro (WCAG 2.5.3). La posición se acepta desde el PR-03, pero hasta el PR-07 no se usa: sin etiqueta de Attribution ni datos de analítica |
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
@@ -72,35 +72,61 @@ Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pint
 
 El favicon es un archivo del sitio, no una imagen de contenido: está en `public/` y su ruta es fija en `Base`, igual que las tipografías. No pasa por `src/content/`.
 
+### Portada de la serie
+
+`index.astro` pinta, en este orden:
+
+1. **Hero.** `MediaBlock` (`hero`) con `series.hero`: el único `h1` de la página, con `hero.tagline`; antetítulo, texto y, en el slot, el botón «Descubrir los libros» (`home.discover`, enlace al ancla de la sección de libros) y el aviso «Desplázate para explorar» (`home.scroll`). La imagen es `hero.image` y `hero.mobileImage` (apaisada, 900 × 507) en móvil; ambas decorativas (`alt` vacío).
+2. **Los libros.** Sección con `id` de ancla, `h2` «Los libros» (`home.booksHeading`), la frase fija de la serie (`series.description`, con `RichText`) y las dos tarjetas por `number` (`MediaBlock` `book`), con el título del libro como `h3`. La sección lleva de fondo la imagen decorativa `booksBackground` (`gallery.webp`, `alt` vacío). Medidas de `.library`, `.books` y `.book-card` del mockup.
+3. **Autor, en dos líneas.** Línea 1, el nombre (`author.name`); línea 2, la frase fija (`author.phrase`) con el enlace a `/mic-llorente/` (`home.authorLink`). Si falta la frase, solo el nombre y el enlace. Se compone con tokens y medidas vecinas: no está en el mockup.
+4. **`Faq`**, solo si la serie tiene preguntas (`series.faq`); hoy no se pinta. Ninguna prueba compila el proyecto (ADR-018) ni cubre este caso: el orden con preguntas se revisa en QA. Su titular es `h2` y las preguntas, `h3`.
+
+Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjeta, `h2` de las preguntas.
+
+**Tarjeta de libro** (`MediaBlock` `book`): antetítulo `premise.eyebrow` («Libro 1 · Diez relatos»), título (`h3`), `summary` y cubierta inclinada (`.cover`; la de Lamentos gira al otro lado), con `book.cover.alt`. Las acciones del slot (`.book-actions`), en este orden: «Ver en Amazon» (`AmazonButton`, posición `card`), «Leer un fragmento» (`bookActions.excerpt`, pestaña nueva con `rel="noopener"`) y «Ver los {count} relatos» (`home.seeStories`, con `details.stories`; enlace a la página del libro). Por debajo de 42rem la tarjeta se apila y el botón de compra ocupa todo el ancho; todo con 44 px de alto como mínimo y sin desplazamiento horizontal a 390 px.
+
+**Título y descripción.** Salen de `series.seo`; mientras falte, el título es el lema (`hero.tagline`) sin marcas (`plainText`), para no repetir el de la página del autor, y la descripción es `series.description` sin marcas o, si tampoco está, `hero.text` sin marcas. El resto de reservas están en content-model.md.
+
+### Página del autor
+
+`mic-llorente.astro`: `h1` con `author.name`; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
+
 ### Navegación y pie
 
-- La navegación solo muestra «Inicio» (`/`). El PR-03 no añade entradas: las de los libros y el autor las añade el PR-04 (especificación 004). La cabecera no lleva el enlace «Web del autor» en el PR-01.
+- La navegación tiene cuatro entradas, en este orden: «Inicio» (`/`), los dos libros (`/susurros-de-terror/` y `/lamentos-de-terror/`) y el autor (`/mic-llorente/`). Los textos y las rutas están en `ui.json` (`nav.items`). La cabecera no lleva el enlace «Web del autor»; ese enlace está en los perfiles de la página del autor.
+- **A 390 px.** Cuatro entradas no caben junto a la marca completa. Las etiquetas son cortas («Inicio», «Susurros», «Lamentos», «Autor») y, por debajo de 42rem, el nombre de la marca («Mic Llorente») se oculta a la vista pero sigue accesible (clase `sr-only` de Tailwind, sin `display: none`), de modo que solo se ve el cuadro «ML». El nombre accesible del enlace (`brand.label`) no cambia. Cada enlace conserva 44 px de área táctil.
+- `aria-current="page"` lo pone el servidor, al comparar la ruta de la página con la de cada entrada (rutas normalizadas, con barra final); en la portada solo «Inicio». En una página que no es ninguna entrada (404, relato) no se marca ninguna. Sin JavaScript se lee igual.
 - El pie lleva `Brand` y los enlaces legales «Aviso legal» y «Privacidad». Hasta el PR-05, que crea esas páginas, son elementos `<a>` con texto y sin atributo `href`.
 - Las entradas de la navegación y del pie, con su texto y su ruta, están en `ui.json`.
 
 ### Variantes de `MediaBlock`
 
-En el PR-03 el tipo de `variant` admite `premise`, `story` y `closing`; una variante que no existe es un error de tipos. `hero` y `book` llegan con el PR-04 y el tipo se amplía entonces. El tope sigue siendo cinco (ADR-005).
+Desde el PR-04 el tipo de `variant` admite `hero`, `book`, `premise`, `story` y `closing`; una variante que no existe es un error de tipos. Son cinco, el tope de ADR-005: una sexta exige un ADR nuevo.
 
 | Variante | Dónde | Composición |
 | --- | --- | --- |
-| `hero` | Portada de la serie | Imagen de fondo a toda pantalla con el texto encima |
-| `book` | Portada de la serie | Tarjeta con la cubierta inclinada, texto y acciones |
+| `hero` | Portada de la serie | Imagen de fondo a toda pantalla con el texto encima (`.hero` del mockup) |
+| `book` | Portada de la serie | Tarjeta con la cubierta inclinada, texto y acciones (`.book-card`, `.book-display`, `.cover`, `.book-body` y `.book-actions` del mockup) |
 | `premise` | Inicio de cada libro | Imagen apaisada del A+ junto al texto |
 | `story` | Lista de relatos | Imagen cuadrada y texto, alternando el lado en escritorio |
 | `closing` | Final de cada libro | Tarjeta con imagen, texto y acciones |
 
-**Cita de la premisa.** `premise.quote` (obligatorio en `books`) llega a `MediaBlock` en la prop opcional `quote`, que es la única que no usan todas las variantes: solo `premise` la pinta, como un `<p>` en cursiva con la tipografía `serif`, justo debajo del texto (`.preface-voice` del mockup, color `#ead9d2`, `clamp(1.3rem, 1.75vw, 1.55rem)`). Las demás variantes ignoran `quote`. No va en el slot, que se reserva para las acciones, ni se mezcla con `text`, para que la cita conserve su propio párrafo y su estilo. Pasa por `rich-text.ts` como el resto de textos.
+**Cita de la premisa.** `premise.quote` (obligatorio en `books`) llega a `MediaBlock` en la prop opcional `quote`, que no usan todas las variantes: solo `premise` la pinta, como un `<p>` en cursiva con la tipografía `serif`, justo debajo del texto (`.preface-voice` del mockup, color `#ead9d2`, `clamp(1.3rem, 1.75vw, 1.55rem)`). Las demás variantes ignoran `quote`. No va en el slot, que se reserva para las acciones, ni se mezcla con `text`, para que la cita conserve su propio párrafo y su estilo. Pasa por `rich-text.ts` como el resto de textos.
+
+**Imagen de móvil del hero.** `mobileImage` es la segunda excepción a «los mismos datos» de ADR-005, junto a `quote`: prop opcional que solo usa `hero` (`series.hero.mobileImage`, apaisada, 900 × 507). Se sirve por debajo de 42rem, en lugar de `image`, con un `<picture>` cuyo `<source media>` (`(width < 42rem)`, en AVIF y WebP) cambia de imagen en ese corte. Como el componente `Picture` de Astro no admite `<source media>`, `MediaBlock` compone el `<picture>` de todas las variantes con `getImage`. De la imagen de móvil solo se sirve el original: al cubrir una pantalla vertical siempre se pinta más ancha que sus 900 px. La imagen del hero es la única con prioridad (`loading="eager"` y `fetchpriority="high"`). Las demás variantes ignoran `mobileImage`.
+
+**Fondo de la tarjeta de libro.** Como en el mockup, `.book-display` lleva `gallery.webp` bajo un degradado radial (Susurros: `ellipse at 50% 58%, #75242b99, #2c1618a8 41%, #100c0dd6 82%` y la imagen en `left center / cover`; Lamentos: `ellipse at 61% 53%, #68262cbd, #27171aca 45%, #110c10de 81%` y la imagen en `right center / cover`). `MediaBlock` no recibe una tercera prop: `index.astro` resuelve `series.booksBackground` una sola vez y la expone como propiedad CSS personalizada en la sección «Los libros»; la usan el `::before` de la sección y el `.book-display` de cada tarjeta, así que `gallery.webp` es la misma URL y se descarga una sola vez.
 
 ### Página de libro
 
 - **Estructura.** `[book].astro` genera una ruta por entrada de `books` (`getStaticPaths`); un libro que no existe da la 404. `title` y descripción de la página son el título y el `summary` del libro mientras no exista `seo` (PR-06). Excepción provisional y aceptada: hasta el PR-06 la descripción puede superar los 155 caracteres de web.md (el `summary` de Lamentos mide 159) y no se recorta ni se cambia el dato; el límite se exige cuando exista `seo`.
-- **Orden.** `h1` con el título y el resumen debajo, `BookSwitcher`, `premise`, relatos, `BookDetails`, `Faq` (solo si el libro tiene preguntas), `closing`.
+- **Frase fija de la serie.** Un párrafo propio debajo del resumen, dentro de la cabecera de la página, pintado con `RichText` desde `series.description`; es idéntico al de la portada (la misma fuente, sin variaciones). Si el dato falta, no se pinta.
+- **Orden.** `h1` con el título, el resumen y la frase fija debajo, `BookSwitcher`, `premise`, relatos, `BookDetails`, `Faq` (solo si el libro tiene preguntas), `closing`.
 - **Titulares sin saltos.** El título del libro es el único `h1`. El titular de `premise`, de la ficha, de las preguntas y del cierre es `h2`; el título de cada relato, también `h2` dentro de la lista, y cada pregunta de `Faq`, `h3`.
 - **Anclas.** Cada relato es un elemento con `id` igual al id de la entrada (`la-foto`) y `scroll-margin-top` de la altura de la cabecera fija (`--spacing-header`), para que no quede tapado.
-- **Faq vacía.** Los dos libros tienen hoy `faq: []`: la sección no se pinta. El orden con preguntas se prueba con una copia compilada.
+- **Faq vacía.** Los dos libros tienen hoy `faq: []`: la sección no se pinta. Ninguna prueba compila el proyecto (ADR-018) ni cubre este caso: el orden con preguntas se revisa en QA.
 - **Relatos.** Una lista ordenada (`<ol>`, con `role="list"` para Safari y sin el marcador del navegador), de `62rem` como máximo, con un `<li>` por relato de `getStoriesByBook`. El `<li>` lleva el ancla, la línea de arriba (y la de abajo en el último), el relleno vertical y la clase `group`; dentro, `MediaBlock` (`story`). En escritorio y tableta (desde 42rem), filas de imagen cuadrada y texto en rejilla `.82fr/1fr` que alterna con `nth-child(even)`: en los pares la rejilla pasa a `1fr/.82fr` y el texto se coloca primero solo con CSS (`order`), así que el HTML es el mismo en todas las filas y se lee imagen, número, titular y sinopsis. El número del relato es `order` a dos cifras (`01`), pasa como antetítulo y la variante `story` lo pinta como `.story-number`, decorativo (`aria-hidden="true"`). Las imágenes de Lamentos son de 600 × 600.
-- **Imágenes.** `Picture` de `astro:assets` con AVIF y WebP, varios anchos que nunca superan el del original, `alt`, `width` y `height`. Los anchos salen del original (`imageWidthsFor` de `src/lib/media-block.ts`): los de referencia que quedan claramente por debajo de él y el propio original, así que una imagen de 600 px también tiene varios. El `<img>` de reserva va en WebP, nunca en PNG ni JPEG, y cada variante da su `sizes`.
+- **Imágenes.** `<picture>` con AVIF y WebP, compuesto en `MediaBlock` con `getImage` de `astro:assets` (el mismo HTML que daría `Picture`, que no admite un `<source media>` para la imagen de móvil del hero), varios anchos que nunca superan el del original, `alt`, `width` y `height`. Los anchos salen del original (`imageWidthsFor` de `src/lib/media-block.ts`): los de referencia que quedan claramente por debajo de él y el propio original, así que una imagen de 600 px también tiene varios. El `<img>` de reserva va en WebP, nunca en PNG ni JPEG, y cada variante da su `sizes`.
 - **`BookDetails`.** Filas, en este orden: género, relatos, páginas, idioma y fecha de publicación. Las etiquetas y el titular salen de `ui.json`. `details.language` guarda el código (`es`): el nombre visible («Español») es un texto de interfaz de `ui.json`, no de la colección; un código sin nombre en `ui.json` no se pinta. La fecha se formatea con la localización `es` en formato largo («1 de octubre de 2025») y en UTC, la zona en que YAML lee la fecha, para que no salga el día anterior al compilar al oeste de UTC. Una fila sin dato no se pinta (hoy faltan páginas y fecha).
 - **`Faq` y ficha.** No están en el mockup: se componen con los tokens y las medidas de las secciones vecinas (márgenes `gutter`, ancho `container`, `line` para separadores, `serif` en titulares).
 - **Cierre.** `MediaBlock` (`closing`) con los datos de `book.closing`, sin antetítulo, después de los relatos y de `StoryCarousel` (`.book-closing` del mockup): tarjeta de `62rem` como máximo con borde `#cea29c38` y fondo `#150f11`, separada `clamp(2.25rem, 5vw, 4.5rem)` de lo anterior (`2rem` por debajo de 42rem). Imagen y texto en `1.1fr/1fr`; la figura mide `21rem` de alto como mínimo y la imagen la cubre (`object-fit: cover`, `loading="lazy"`). Como la cubre, una imagen más apaisada que la figura se pinta más ancha que ella y se recorta por los lados: el `sizes` describe ese ancho pintado, no el de la figura (`sizes="auto"` no vale, mide la figura). Por debajo de 42rem es el ancho de la página menos los márgenes; desde 42rem, `47rem`: con Susurros (1280 × 793) la imagen se pinta entre unos 35rem y 47rem según la ventana (justo en 42rem la figura es estrecha y alta), y con Lamentos, cuadrada, el archivo mayor es el original de 600 px, así que no descarga de más. El texto, con relleno `clamp(1.5rem, 3.4vw, 3.25rem)`, va centrado en la altura de la tarjeta, y el titular, sin margen arriba. Por debajo de 42rem se apila: la figura en `16/10` y el texto debajo.
@@ -138,7 +164,7 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 
 Todo funciona sin JavaScript. Con él se añade:
 
-- **Navegación:** marca la sección actual y da fondo a la cabecera al bajar más de 40 px. El script solo pone o quita el atributo `data-scrolled` en la cabecera; el fondo opaco y la línea inferior salen de clases de Tailwind (`data-scrolled:`), y sus transiciones solo se aplican sin movimiento reducido. Sin JavaScript la cabecera conserva el degradado.
+- **Navegación:** da fondo a la cabecera al bajar más de 40 px; `aria-current` no lo pone el script, sino el servidor. El script solo pone o quita el atributo `data-scrolled` en la cabecera; el fondo opaco y la línea inferior salen de clases de Tailwind (`data-scrolled:`), y sus transiciones solo se aplican sin movimiento reducido. Sin JavaScript la cabecera conserva el degradado.
 - **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS (rejilla en columna, `grid-auto-columns: 84%`, `scroll-snap-type: x mandatory`, sin barra). El script de `StoryCarousel` muestra las flechas y el contador, calcula el índice con `scrollLeft` entre el paso de una tarjeta, escribe el contador a dos cifras, desactiva la flecha del extremo y mueve la lista al pulsar una flecha con `scrollBy` (`smooth`, o sin animación con movimiento reducido). El paso es la diferencia de `offsetLeft` entre las dos primeras tarjetas y se mide cada vez que se usa, porque cambia con el ancho; con la lista en vertical (desde 42rem) o con un solo relato vale 0 y el índice es el primero. En el extremo derecho de la lista el índice es el último. El estado se sincroniza al arrancar, en cada `scroll` de la lista (agrupado con `requestAnimationFrame`, así que el contador sigue a la lista mientras se desliza, con el dedo, la rueda o el teclado) y al cambiar el tamaño de la ventana. Solo cambia el número del `<span>`, no el contador entero.
 - **Analítica:** envía los eventos de los botones.
 

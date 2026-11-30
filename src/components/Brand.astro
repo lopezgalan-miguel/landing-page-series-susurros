@@ -2,7 +2,8 @@
 // Marca del autor (cuadro con las iniciales y nombre), enlace a la portada. La usan la cabecera y
 // el pie. Sin props: los textos salen de ui.json. Medidas de .brand y .brand-mark del mockup.
 // El cuadro vuelve a peso 400: la serif no tiene negrita y el 600 del enlace la sintetizaría.
-// El aria-label empieza por el texto visible, iniciales y nombre (WCAG 2.5.3). El {' '} entre los
+// Por debajo de 42rem el nombre pasa a sr-only (sigue en el árbol de accesibilidad) y solo se ve el
+// cuadro. El aria-label empieza por el texto visible, iniciales y nombre (WCAG 2.5.3). El {' '} entre los
 // dos span es necesario: axe une los nodos de texto y, sin él, leería las dos palabras como una.
 import { ui } from '../lib/ui';
 
@@ -10,7 +11,7 @@ const { name, initials, label } = ui.brand;
 ---
 
 <a
-  class="inline-flex items-center justify-self-start gap-[.8rem] text-[.75rem] font-semibold tracking-[.17em] whitespace-nowrap text-paper uppercase max-mobile:min-h-11 max-mobile:gap-[.55rem] max-mobile:text-[.68rem]"
+  class="inline-flex items-center justify-self-start gap-[.8rem] text-[.75rem] font-semibold tracking-[.17em] whitespace-nowrap text-paper uppercase max-mobile:min-h-11 max-mobile:min-w-11 max-mobile:justify-center max-mobile:gap-[.55rem] max-mobile:text-[.68rem]"
   href="/"
   aria-label={label}
 >
@@ -20,5 +21,5 @@ const { name, initials, label } = ui.brand;
   >
     {initials}
   </span>{' '}
-  <span>{name}</span>
+  <span class="max-mobile:sr-only">{name}</span>
 </a>

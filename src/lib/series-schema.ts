@@ -13,12 +13,16 @@ export const seriesSchema = ({ image }: SchemaContext) =>
     description: text.optional(),
     hero: z.strictObject({
       image: image(),
+      // Variante de la imagen para móvil (900 × 507), decorativa como la principal.
+      mobileImage: image(),
       // La imagen del mockup es decorativa: la clave es obligatoria y admite la cadena vacía.
       alt: z.string(),
       eyebrow: text,
       tagline: text,
       text,
     }),
+    // Fondo decorativo de «Los libros» (1740 × 980): sin texto alternativo.
+    booksBackground: image(),
     author: z.strictObject({
       name: text,
       // Frase fija y biografía: solo pueden faltar hasta la fase 0.

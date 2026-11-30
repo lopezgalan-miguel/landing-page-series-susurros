@@ -7,16 +7,26 @@
   },
   "nav": {
     "label": "Navegación principal",
-    "items": [{ "label": "Inicio", "href": "/" }]
+    "items": [
+      { "label": "Inicio", "href": "/" },
+      { "label": "Susurros", "href": "/susurros-de-terror/" },
+      { "label": "Lamentos", "href": "/lamentos-de-terror/" },
+      { "label": "Autor", "href": "/mic-llorente/" }
+    ]
   },
   "footer": {
     "legalLinks": [{ "label": "Aviso legal" }, { "label": "Privacidad" }]
   },
   "home": {
-    "title": "Mic Llorente · Susurros de terror",
-    "description": "Relatos de terror de Mic Llorente: la serie Susurros de terror, en preparación.",
-    "heading": "Susurros de terror",
-    "text": "La web de la serie está en construcción. Muy pronto, todos los relatos."
+    "booksHeading": "Los libros",
+    "discover": "Descubrir los libros",
+    "scroll": "Desplázate para explorar",
+    "seeStories": "Ver los {count} relatos",
+    "authorLink": "Conoce al autor"
+  },
+  "author": {
+    "booksHeading": "Sus libros",
+    "profilesHeading": "Perfiles oficiales"
   },
   "notFound": {
     "title": "Página no encontrada",
