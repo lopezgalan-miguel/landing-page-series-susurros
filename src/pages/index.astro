@@ -1,14 +1,81 @@
 ---
-// Portada provisional del PR-01: solo sirve para probar el layout. Textos de ui.json.
+// Portada de la serie (frontend.md, «Portada de la serie»): hero con el lema como único h1 y la
+// sección «Los libros». Sin textos propios: todo sale de la entrada de `series` y de ui.json.
+import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import MediaBlock from '../components/MediaBlock.astro';
+import { plainText } from '../lib/rich-text';
 import { ui } from '../lib/ui';
 
-const { title, description, heading, text } = ui.home;
+// La colección tiene una sola entrada (serie.yaml).
+const [entry] = await getCollection('series');
+if (!entry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const { hero, description, seo } = entry.data;
+
+// title y descripción (frontend.md, «Título y descripción»): los de seo; sin seo, el lema y la
+// frase fija de la serie o, si falta, el texto del hero, siempre sin marcas.
+const pageTitle = seo?.title ?? plainText(hero.tagline);
+const pageDescription = seo?.description ?? plainText(description ?? hero.text);
+
+// Ancla de la sección de libros: destino del botón y del aviso del hero.
+const booksId = 'libros';
+const booksHeadingId = 'libros-titulo';
 ---
 
-<Base title={title} description={description}>
-  <div class="mx-auto max-w-container px-gutter py-24">
-    <h1 class="font-serif text-5xl leading-none text-paper">{heading}</h1>
-    <p class="mt-6 max-w-prose text-muted">{text}</p>
-  </div>
+<Base title={pageTitle} description={pageDescription}>
+  <MediaBlock
+    variant="hero"
+    image={hero.image}
+    mobileImage={hero.mobileImage}
+    alt={hero.alt}
+    eyebrow={hero.eyebrow}
+    heading={hero.tagline}
+    headingLevel="h1"
+    text={hero.text}
+  >
+    {/* Botón .button del mockup hacia los libros. */}
+    <a
+      class="inline-flex min-h-[3rem] w-fit items-center justify-center border border-[#c0757b54] bg-wine px-[1.22rem] py-[.65rem] text-[.875rem] leading-[1.25] font-semibold text-[#fff3ed] hover:border-[#ed9d99a3] hover:bg-[#a83947] motion-safe:transition-[background-color,border-color] motion-safe:duration-[.25s]"
+      href={`#${booksId}`}
+    >
+      {ui.home.discover}
+    </a>
+    {/*
+      Aviso al pie del hero (.explore-hint del mockup): se coloca respecto a la raíz del hero, con
+      una línea a cada lado y el icono de la rueda, decorativo.
+    */}
+    <div class="absolute inset-x-gutter bottom-[1.8rem] mx-auto flex max-w-container items-center justify-center gap-[.85rem] before:h-px before:flex-1 before:bg-[#e5c3bd39] before:content-[''] after:h-px after:flex-1 after:bg-[#e5c3bd39] after:content-[''] max-mobile:bottom-[1.1rem]">
+      <a
+        class="inline-flex min-h-11 items-center gap-[.62rem] px-[.3rem] text-[.75rem] font-semibold tracking-[.11em] text-[#dbccc6] uppercase hover:text-rose"
+        href={`#${booksId}`}
+      >
+        <span
+          class="inline-flex h-[1.4rem] w-4 justify-center rounded-[.75rem] border border-current pt-[.26rem] before:h-[.35rem] before:w-px before:bg-current before:content-['']"
+          aria-hidden="true"
+        ></span>
+        {ui.home.scroll}
+      </a>
+    </div>
+  </MediaBlock>
+
+  {/*
+    Los libros (.library del mockup): el ancla deja el titular por debajo de la cabecera fija
+    (scroll-margin-top de su altura).
+  */}
+  <section
+    class="relative isolate scroll-mt-header bg-ink px-gutter pt-[clamp(2.5rem,3.25vw,4.5rem)] pb-[clamp(4rem,8vw,8rem)]"
+    id={booksId}
+    aria-labelledby={booksHeadingId}
+  >
+    <div class="mx-auto max-w-container">
+      <div class="mx-auto mb-[clamp(1.8rem,2.35vw,2.75rem)] max-w-[47rem] text-center max-mobile:mb-[1.95rem]">
+        <h2
+          class="font-serif text-[clamp(4rem,6.8vw,6.4rem)] leading-[.92] font-normal tracking-[-.038em] text-paper"
+          id={booksHeadingId}
+        >
+          {ui.home.booksHeading}
+        </h2>
+      </div>
+    </div>
+  </section>
 </Base>

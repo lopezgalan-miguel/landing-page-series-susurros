@@ -1,17 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { expectSoundPage, foreignRequests, ui } from './support';
+import { expectSoundPage, foreignRequests, series, ui } from './support';
 
 test.describe('home page', () => {
   test('renders with header, navigation and footer @no-js', async ({ page }) => {
     const foreign = foreignRequests(page);
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(ui.home.heading);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(series.tagline);
     const nav = page.getByRole('navigation', { name: ui.nav.label });
     await expect(nav.getByRole('link', { name: ui.nav.items[0].label })).toHaveAttribute(
       'aria-current',
       'page',
     );
+    // En la portada solo «Inicio» es la página actual.
+    await expect(nav.locator('[aria-current]')).toHaveCount(1);
     for (const { label } of ui.footer.legalLinks)
       await expect(page.getByRole('contentinfo').getByText(label)).toBeVisible();
     await expectSoundPage(page, '/');

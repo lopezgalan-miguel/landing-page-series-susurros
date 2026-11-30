@@ -12,6 +12,21 @@ export const books = [
   { slug: 'lamentos-de-terror', title: 'Lamentos de terror', stories: 7 },
 ];
 
+// Textos de la serie (src/content/series/serie.yaml) que comprueban las pruebas: una sola fuente
+// para la portada, las páginas de libro y la del autor. El lema va sin marcas, como se lee.
+export const series = {
+  tagline: 'El miedo tiene voz.',
+  eyebrow: 'Relatos de terror',
+  // hero.text tal como se lee: cursivas sin asteriscos y el salto de línea como espacio.
+  heroText: 'Susurros de terror y Lamentos de terror. Dos libros de Mic Llorente.',
+  description: 'Del miedo que se esconde en lo cotidiano al horror psicológico y sobrenatural.',
+  seo: {
+    title: 'El miedo tiene voz · Mic Llorente',
+    description:
+      'Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.',
+  },
+};
+
 // Lo que toda página tiene que cumplir: un solo h1, cabecera y pie, metadatos, sin
 // desplazamiento horizontal, sin peticiones a otros dominios y axe sin violaciones serias.
 export async function expectSoundPage(page: Page, path: string) {

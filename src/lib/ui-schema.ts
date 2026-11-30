@@ -26,7 +26,9 @@ export const uiSchema = z.strictObject({
     // Sin destino hasta el PR-05: `href` no es una clave admitida.
     legalLinks: z.array(z.strictObject({ label: text })).min(1),
   }),
-  home: z.strictObject({ title: text, description: text, heading: text, text }),
+  // Interfaz de la portada (PR-04): titular de la sección de libros, botón del hero hacia ella y
+  // aviso de desplazamiento. Título, descripción y textos de la portada salen de `series`.
+  home: z.strictObject({ booksHeading: text, discover: text, scroll: text }),
   notFound: z.strictObject({
     title: text,
     description: text,
