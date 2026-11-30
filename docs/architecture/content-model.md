@@ -105,7 +105,7 @@ Subcampos de `series`, en inglés:
 - `booksBackground`: imagen decorativa (`gallery.webp`).
 - `owner` y `seo`: como en la tabla.
 
-**Título y descripción de las páginas.** `Base` exige título y descripción como cadenas, así que cada página fija sus reservas, siempre con datos de `src/content/` (ninguna plantilla escribe separadores ni textos). Portada: `series.seo`; si falta, título `author.name` y descripción `series.description` sin marcas (`plainText`) o, si tampoco está, `hero.text` sin marcas. Página del autor: título `author.name`; descripción `author.phrase` sin marcas o, si falta, `series.description` y, si tampoco está, `hero.text`. El título con separador del mockup («El miedo tiene voz · Mic Llorente») solo existe como valor de `series.seo`.
+**Título y descripción de las páginas.** `Base` exige título y descripción como cadenas, así que cada página fija sus reservas, siempre con datos de `src/content/` (ninguna plantilla escribe separadores ni textos). Las reservas nunca repiten el título ni la descripción de otra página (`web.md`, «title único»). Portada: `series.seo`; si falta, título `hero.tagline` sin marcas (`plainText`) y descripción `series.description` sin marcas o, si tampoco está, `hero.text` sin marcas. Página del autor: título `author.name`; descripción `author.phrase` sin marcas o, si falta, `author.bio` sin marcas; si faltan las dos, la compilación falla, porque cualquier otra reserva coincidiría con la de la portada. El título con separador del mockup («El miedo tiene voz · Mic Llorente») solo existe como valor de `series.seo`.
 
 ## `ui` · `src/content/ui.json`
 
