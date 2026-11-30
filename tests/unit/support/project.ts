@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { stripVTControlCharacters } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,6 +70,65 @@ const linkNodeModules = (dir: string): void => {
     if (!sharedCaches.has(entry)) symlinkSync(path.join(source, entry), path.join(target, entry));
 };
 
+// Copia temporal del proyecto (configuración, src/ y public/) con su propio node_modules/.
+const copyProjectTo = (prefix: string): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  for (const entry of readdirSync(root)) {
+    if (
+      /^astro\.config\./.test(entry) ||
+      ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
+    )
+      cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
+  }
+  linkNodeModules(dir);
+  return dir;
+};
+
+// Tiempo máximo de una prueba que compila el proyecto de verdad. En local tarda unos segundos,
+// pero en el runner de la CI, con varias compilaciones en paralelo y las imágenes en AVIF, una
+// sola compilación ha llegado a 90 s.
+export const BUILD_TIMEOUT = 300_000;
+
+// Entorno de `pnpm build` y `pnpm typecheck`, sin las variables de Vitest y sin colores: en
+// GitHub Actions Astro pinta la salida con códigos ANSI y las pruebas buscan texto en ella.
+export const astroEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(
+    Object.entries(base).filter(([key]) => !key.startsWith('VITEST') && key !== 'FORCE_COLOR'),
+  ),
+  NO_COLOR: '1',
+  NODE_ENV: 'production',
+  ASTRO_TELEMETRY_DISABLED: '1',
+});
+
+// Salida de Astro sin códigos ANSI, por si alguna herramienta los pinta igualmente.
+export const cleanOutput = (output: string): string => stripVTControlCharacters(output);
+
+const runAstro = (dir: string, command: 'build' | 'check') =>
+  spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), command], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: astroEnv(),
+  });
+
+export interface CheckResult {
+  status: number | null;
+  output: string;
+}
+
+// Ejecuta `astro check` (lo mismo que `pnpm typecheck`) sobre una copia del proyecto con los
+// cambios de `prepare`. Sirve para probar que un uso mal tipado de un componente no pasa el
+// chequeo de tipos. La copia no lleva tests/: solo se comprueba src/.
+export const checkProject = ({ prepare }: Pick<BuildOptions, 'prepare'> = {}): CheckResult => {
+  const dir = copyProjectTo('content-check-');
+  try {
+    prepare?.(dir);
+    const result = runAstro(dir, 'check');
+    return { status: result.status, output: cleanOutput(`${result.stdout}\n${result.stderr}`) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 // Compila una copia del proyecto con `astro build`, sin las variables de Vitest, para que Astro
 // compile como en `pnpm build`. Cada compilación tarda unos segundos.
 export const buildProject = ({
@@ -76,33 +136,13 @@ export const buildProject = ({
   read = [],
   warm = false,
 }: BuildOptions = {}): BuildResult => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'content-build-'));
+  const dir = copyProjectTo('content-build-');
   try {
-    for (const entry of readdirSync(root)) {
-      if (
-        /^astro\.config\./.test(entry) ||
-        ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
-      )
-        cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
-    }
-    linkNodeModules(dir);
-    const env: NodeJS.ProcessEnv = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')),
-      ),
-      NODE_ENV: 'production',
-      ASTRO_TELEMETRY_DISABLED: '1',
-    };
-    const astroBuild = () =>
-      spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'], {
-        cwd: dir,
-        encoding: 'utf8',
-        env,
-      });
+    const astroBuild = () => runAstro(dir, 'build');
     let warmup: BuildResult['warmup'];
     if (warm) {
       const first = astroBuild();
-      warmup = { status: first.status, output: `${first.stdout}\n${first.stderr}` };
+      warmup = { status: first.status, output: cleanOutput(`${first.stdout}\n${first.stderr}`) };
       // Sin el dist/ de la primera: `built` dice si la segunda llegó a generar páginas.
       rmSync(path.join(dir, 'dist'), { recursive: true, force: true });
     }
@@ -116,7 +156,7 @@ export const buildProject = ({
     );
     return {
       status: result.status,
-      output: `${result.stdout}\n${result.stderr}`,
+      output: cleanOutput(`${result.stdout}\n${result.stderr}`),
       built: existsSync(path.join(dir, 'dist/index.html')),
       files,
       ...(warmup && { warmup }),

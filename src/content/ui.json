@@ -24,5 +24,35 @@
     "heading": "Esta página no existe",
     "text": "Puede que el enlace esté roto o que la dirección haya cambiado.",
     "homeLink": "Volver a la portada"
+  },
+  "bookSwitcher": {
+    "label": "Elige un libro",
+    "storyCount": "{count} relatos"
+  },
+  "carousel": {
+    "previous": "Relato anterior",
+    "next": "Relato siguiente"
+  },
+  "amazon": {
+    "label": "Ver en Amazon"
+  },
+  "bookActions": {
+    "excerpt": "Leer un fragmento",
+    "nextBook": "Seguir con",
+    "previousBook": "Empezar por"
+  },
+  "bookDetails": {
+    "heading": "Ficha del libro",
+    "labels": {
+      "genre": "Género",
+      "stories": "Número de relatos",
+      "pages": "Páginas",
+      "language": "Idioma",
+      "publicationDate": "Fecha de publicación"
+    },
+    "languages": { "es": "Español" }
+  },
+  "faq": {
+    "heading": "Preguntas frecuentes"
   }
 }

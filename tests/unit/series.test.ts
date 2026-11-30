@@ -16,6 +16,7 @@ import {
   textOf,
 } from './support/mockup';
 import {
+  BUILD_TIMEOUT,
   addCollectionProbe,
   buildProject,
   fileNames,
@@ -340,7 +341,7 @@ describe('series build', () => {
     });
     const json = real.files[probePath('series')];
     probed = json ? (JSON.parse(json) as ProbedSeries[]) : [];
-  }, 60_000);
+  }, BUILD_TIMEOUT);
 
   it('builds the real project with the series collection and the phase 0 fields empty', () => {
     expect(real.status, real.output).toBe(0);
@@ -390,7 +391,7 @@ describe('series build', () => {
 
   it(
     'fails when seo.title has 61 characters, naming the entry and the field',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildWithSeries((series) => {
         series.seo = { title: 'é'.repeat(61), description: 'Descripción de prueba.' };
@@ -402,7 +403,7 @@ describe('series build', () => {
     },
   );
 
-  it('fails when seo.description has 156 characters', { timeout: 60_000 }, () => {
+  it('fails when seo.description has 156 characters', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWithSeries((series) => {
       series.seo = { title: 'Título de prueba', description: 'é'.repeat(156) };
     });
@@ -414,7 +415,7 @@ describe('series build', () => {
 
   it(
     'builds with seo at the limits: a 60-character title and a 155-character description',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildWithSeries((series) => {
         series.seo = { title: 'é'.repeat(60), description: 'é'.repeat(155) };
@@ -453,20 +454,24 @@ describe('series build', () => {
       expect(result.output).toMatch(schemaError);
       expect(result.output).toContain(field);
     },
-    60_000,
+    BUILD_TIMEOUT,
   );
 
-  it('builds when the optional name is left without value (null)', { timeout: 60_000 }, () => {
-    const result = buildWithSeries((series) => {
-      series.name = null;
-    });
-    expect(result.status, result.output).toBe(0);
-    expect(result.built).toBe(true);
-  });
+  it(
+    'builds when the optional name is left without value (null)',
+    { timeout: BUILD_TIMEOUT },
+    () => {
+      const result = buildWithSeries((series) => {
+        series.name = null;
+      });
+      expect(result.status, result.output).toBe(0);
+      expect(result.built).toBe(true);
+    },
+  );
 
   it(
     'fails when the entry references a hero image that does not exist',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       // image() de Astro resuelve la ruta cuando una página usa la colección: sin ella, una ruta
       // inexistente compila (como en books.test.ts). Con la portada usándola, falla.
@@ -483,7 +488,7 @@ describe('series build', () => {
 
   it(
     'fails naming each field when the omit-only phase 0 fields are null, owner has a value and hero.alt is missing',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildWithSeries((series) => {
         // Solo admiten que la clave falte (content-model.md): null no vale, y owner no admite
@@ -504,7 +509,7 @@ describe('series build', () => {
 
   it(
     'builds a complete entry with the phase 0 fields filled and resolves seo.image with image()',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildProject({
         prepare: (dir) => {
@@ -546,18 +551,27 @@ describe('series build', () => {
     },
   );
 
-  it('uses the file name as id: a renamed entry file changes the id', { timeout: 60_000 }, () => {
-    const result = buildProject({
-      prepare: (dir) => {
-        const contentDir = path.join(dir, 'src/content/series');
-        renameSync(path.join(contentDir, `${entryId}.yaml`), path.join(contentDir, 'portada.yaml'));
-        addCollectionProbe(dir, 'series');
-      },
-      read: [probePath('series')],
-    });
-    expect(result.status, result.output).toBe(0);
-    const json = result.files[probePath('series')];
-    expect(json, result.output).toBeDefined();
-    expect((JSON.parse(json ?? '[]') as { id: string }[]).map(({ id }) => id)).toEqual(['portada']);
-  });
+  it(
+    'uses the file name as id: a renamed entry file changes the id',
+    { timeout: BUILD_TIMEOUT },
+    () => {
+      const result = buildProject({
+        prepare: (dir) => {
+          const contentDir = path.join(dir, 'src/content/series');
+          renameSync(
+            path.join(contentDir, `${entryId}.yaml`),
+            path.join(contentDir, 'portada.yaml'),
+          );
+          addCollectionProbe(dir, 'series');
+        },
+        read: [probePath('series')],
+      });
+      expect(result.status, result.output).toBe(0);
+      const json = result.files[probePath('series')];
+      expect(json, result.output).toBeDefined();
+      expect((JSON.parse(json ?? '[]') as { id: string }[]).map(({ id }) => id)).toEqual([
+        'portada',
+      ]);
+    },
+  );
 });

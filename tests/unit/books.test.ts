@@ -17,6 +17,7 @@ import {
   textOf,
 } from './support/mockup';
 import {
+  BUILD_TIMEOUT,
   addCollectionProbe,
   buildProject,
   fileNames,
@@ -531,7 +532,7 @@ describe('books build', () => {
     });
     const json = real.files[probePath('books')];
     probed = json ? (JSON.parse(json) as ProbedBook[]) : [];
-  }, 60_000);
+  }, BUILD_TIMEOUT);
 
   it('builds the real project with the books collection', () => {
     expect(real.status, real.output).toBe(0);
@@ -633,7 +634,7 @@ describe('books build', () => {
 
   it(
     'builds when pages and publication date are left without value (null)',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildWithBook('susurros-de-terror', (book) => {
         book.details.pages = null;
@@ -644,7 +645,7 @@ describe('books build', () => {
     },
   );
 
-  it('builds when pages and publication date are omitted', { timeout: 60_000 }, () => {
+  it('builds when pages and publication date are omitted', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWithBook('lamentos-de-terror', (book) => {
       delete book.details.pages;
       delete book.details.publicationDate;
@@ -667,7 +668,7 @@ describe('books build', () => {
       expect(result.output).toMatch(schemaErrorOf('susurros-de-terror'));
       expect(result.output).toMatch(/editions\.0\.asin/);
     },
-    60_000,
+    BUILD_TIMEOUT,
   );
 
   it.each([
@@ -684,10 +685,10 @@ describe('books build', () => {
       expect(result.output).toMatch(schemaErrorOf('lamentos-de-terror'));
       expect(result.output).toMatch(/editions\.0\.url/);
     },
-    60_000,
+    BUILD_TIMEOUT,
   );
 
-  it('fails when seo.title has 61 characters', { timeout: 60_000 }, () => {
+  it('fails when seo.title has 61 characters', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWithBook('susurros-de-terror', (book) => {
       book.seo = { title: 'é'.repeat(61), description: 'Descripción de prueba.' };
     });
@@ -697,7 +698,7 @@ describe('books build', () => {
     expect(result.output).toMatch(/seo\.title/);
   });
 
-  it('fails when seo.description has 156 characters', { timeout: 60_000 }, () => {
+  it('fails when seo.description has 156 characters', { timeout: BUILD_TIMEOUT }, () => {
     const result = buildWithBook('lamentos-de-terror', (book) => {
       book.seo = { title: 'Título de prueba', description: 'é'.repeat(156) };
     });
@@ -709,7 +710,7 @@ describe('books build', () => {
 
   it(
     'builds with seo at the limits: a 60-character title and a 155-character description',
-    { timeout: 60_000 },
+    { timeout: BUILD_TIMEOUT },
     () => {
       const result = buildWithBook('susurros-de-terror', (book) => {
         book.seo = { title: 'é'.repeat(60), description: 'é'.repeat(155) };
@@ -753,20 +754,24 @@ describe('books build', () => {
       expect(result.output).toMatch(schemaErrorOf('susurros-de-terror'));
       expect(result.output).toContain(field);
     },
-    60_000,
+    BUILD_TIMEOUT,
   );
 
-  it('fails when an entry references an image that does not exist', { timeout: 60_000 }, () => {
-    // image() de Astro resuelve la ruta al compilar: con una cadena cualquiera compilaría.
-    const result = buildProject({
-      prepare: (dir) => {
-        editBook('lamentos-de-terror', (book) => {
-          book.cover.image = '../../assets/books/no-existe.webp';
-        })(dir);
-        addCollectionProbe(dir, 'books');
-      },
-    });
-    expect(result.status).not.toBe(0);
-    expect(result.output).toMatch(/no-existe\.webp/);
-  });
+  it(
+    'fails when an entry references an image that does not exist',
+    { timeout: BUILD_TIMEOUT },
+    () => {
+      // image() de Astro resuelve la ruta al compilar: con una cadena cualquiera compilaría.
+      const result = buildProject({
+        prepare: (dir) => {
+          editBook('lamentos-de-terror', (book) => {
+            book.cover.image = '../../assets/books/no-existe.webp';
+          })(dir);
+          addCollectionProbe(dir, 'books');
+        },
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/no-existe\.webp/);
+    },
+  );
 });

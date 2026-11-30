@@ -12,7 +12,7 @@
 | `/relatos/<relato>/` | Un relato (17) | v1 |
 
 - En minúsculas, con guiones, sin fechas y siempre con barra final.
-- En la v0 cada relato es un ancla dentro de su libro: `/susurros-de-terror/#la-foto`. El ancla se mantiene en la v1.
+- En la v0 cada relato es un ancla dentro de su libro: `/susurros-de-terror/#la-foto`, con margen para que la cabecera fija no lo tape. El ancla se mantiene en la v1. Un libro que no existe da la 404.
 - Cualquier página queda a dos clics como máximo de la portada.
 
 ## Contenido de cada página
@@ -106,7 +106,7 @@ Servidor: HTTPS forzado, un único host, caché larga para los archivos con huel
 
 | Tipo | Qué cubre | Dónde |
 | --- | --- | --- |
-| Unidad | Esquemas, generadores de JSON-LD y construcción de enlaces a Amazon | `tests/unit/` con Vitest |
+| Unidad | Esquemas, generadores de JSON-LD, construcción de enlaces a Amazon (sin etiqueta hasta el PR-07) y texto con cursiva | `tests/unit/` con Vitest |
 | e2e | Páginas, navegación, carrusel y contenido sin JavaScript, a 390 y 1440 px | `tests/e2e/` con Playwright sobre el sitio compilado |
 | Sitio compilado | Requisitos de SEO técnico sobre `dist/` | `tests/e2e/seo.spec.ts` |
 | Accesibilidad | axe sin violaciones serias en cada página | Dentro de los e2e |

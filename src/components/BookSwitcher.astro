@@ -1,0 +1,44 @@
+---
+// Selector de libro (frontend.md, «BookSwitcher»): un enlace normal por libro, en el orden de
+// number, con su título y su número de relatos; el del libro actual lleva aria-current="page".
+// Es el .story-tabs/.story-tab del mockup, pero sin JavaScript ni roles de pestaña (ADR-002):
+// cada enlace carga la página del otro libro. Textos de interfaz desde ui.json (bookSwitcher).
+import { getCollection, type CollectionEntry } from 'astro:content';
+import RichText from './RichText.astro';
+import { ui } from '../lib/ui';
+
+interface Props {
+  book: CollectionEntry<'books'>;
+}
+
+const { book: current } = Astro.props;
+
+const books = [...(await getCollection('books'))].sort((a, b) => a.data.number - b.data.number);
+const links = books.map(({ id, data }) => ({
+  href: `/${id}/`,
+  title: data.title,
+  storyCount: ui.bookSwitcher.storyCount.replace('{count}', String(data.details.stories)),
+  isCurrent: id === current.id,
+}));
+// Medidas de .story-tabs: dos columnas, 41rem como máximo, línea inferior y otra central (::before).
+---
+
+<nav
+  class="relative mx-auto mt-[clamp(1.65rem,3.5vw,2.8rem)] mb-[clamp(1.2rem,2.8vw,2.25rem)] grid max-w-[41rem] grid-cols-2 gap-[clamp(.5rem,3vw,2.5rem)] border-b border-line before:pointer-events-none before:absolute before:top-[22%] before:bottom-[24%] before:left-1/2 before:w-px before:bg-line"
+  aria-label={ui.bookSwitcher.label}
+>
+  {links.map(({ href, title, storyCount, isCurrent }) => (
+    <a
+      class="group relative grid min-h-[3.75rem] grid-rows-[1fr_auto] items-end justify-items-center gap-[.3rem] px-[.125rem] pt-[.55rem] pb-[.85rem] text-center font-serif text-[clamp(1.55rem,2.4vw,2.15rem)] leading-[1.06] font-normal text-balance text-muted hover:text-paper focus-visible:z-1 focus-visible:outline-offset-[-4px] motion-safe:transition-[color] motion-safe:duration-200 aria-[current]:text-paper aria-[current]:after:absolute aria-[current]:after:inset-x-[20%] aria-[current]:after:-bottom-px aria-[current]:after:h-[2px] aria-[current]:after:bg-rose max-mobile:min-h-[3.5rem] max-mobile:text-[clamp(1.17rem,5.65vw,1.6rem)]"
+      href={href}
+      aria-current={isCurrent ? 'page' : undefined}
+    >
+      <span>
+        <RichText text={title} />
+      </span>
+      <small class="font-sans text-[.75rem] leading-[1.3] font-medium whitespace-nowrap group-aria-[current]:text-rose">
+        {storyCount}
+      </small>
+    </a>
+  ))}
+</nav>

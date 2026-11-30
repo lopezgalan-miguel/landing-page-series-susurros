@@ -1,0 +1,16 @@
+---
+// Texto plano de las colecciones con sus marcas (content-model.md, «Cursiva y salto de línea»):
+// *…* se pinta como <em> y \n como <br>, sin HTML intermedio. No pinta contenedor: el elemento
+// (p, h2…) lo pone quien lo usa.
+import { richTextParts } from '../lib/rich-text';
+
+interface Props {
+  text: string;
+}
+
+const parts = richTextParts(Astro.props.text);
+---
+
+{parts.map((part) =>
+  part.type === 'br' ? <br /> : part.type === 'em' ? <em>{part.text}</em> : part.text,
+)}

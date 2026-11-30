@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { booksDir, plainOf, readBooks, type Book, type BookData } from './support/books';
+import { readStories, storiesDir, storiesOfBook, type Story } from './support/stories';
 import {
   attrOf,
   buildCopy,
@@ -199,22 +201,57 @@ const components = [
   'src/components/Footer.astro',
 ];
 
+// Plantilla y componentes de la página de libro (PR-03): tampoco escriben textos; salen de las
+// colecciones y de ui.json.
+const bookTemplates = [
+  'src/pages/[book].astro',
+  'src/components/MediaBlock.astro',
+  'src/components/BookSwitcher.astro',
+  'src/components/AmazonButton.astro',
+  'src/components/BookDetails.astro',
+  'src/components/Faq.astro',
+  'src/components/StoryCarousel.astro',
+  'src/components/RichText.astro',
+];
+
 // Las plantillas no escriben ningún texto: todos salen de src/content/ui.json.
 const templates = [
   'src/layouts/Base.astro',
   'src/pages/index.astro',
   'src/pages/404.astro',
   ...components,
+  ...bookTemplates,
 ];
 
-// Quita el frontmatter, los comentarios y las expresiones {…} y deja el marcado.
-const markupOf = (source: string) =>
-  source
+// Quita el frontmatter, los comentarios y las expresiones {…} y deja el marcado. Las expresiones
+// se recorren con su profundidad y sus comillas: un {libros.map(({ id }) => (<li>…</li>))} anidado
+// queda entero como {}, sin que el => o el código parezcan texto entre etiquetas.
+const markupOf = (source: string) => {
+  const markup = source
     .replace(/^---[\s\S]*?\n---/, '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
-    .replace(/\{[^{}]*\}/g, '{}');
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '');
+  let result = '';
+  let depth = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < markup.length; index += 1) {
+    const char = markup[index] ?? '';
+    if (depth > 0) {
+      if (quote) {
+        if (char === '\\') index += 1;
+        else if (char === quote) quote = null;
+      } else if (char === "'" || char === '"' || char === '`') quote = char;
+      else if (char === '{') depth += 1;
+      else if (char === '}') {
+        depth -= 1;
+        if (depth === 0) result += '{}';
+      }
+    } else if (char === '{') depth = 1;
+    else result += char;
+  }
+  return result;
+};
 
 // Atributos con texto para personas: si van escritos a mano, son texto visible o leído.
 const textAttributes = ['title', 'alt', 'aria-label', 'placeholder', 'content'];
@@ -222,6 +259,7 @@ const textAttributes = ['title', 'alt', 'aria-label', 'placeholder', 'content'];
 test.describe('no texts in the templates', () => {
   for (const template of templates) {
     test(`${template} has no literal text between tags`, () => {
+      expect(existsSync(path.join(root, template)), template).toBe(true);
       const markup = markupOf(readFileSync(path.join(root, template), 'utf8'));
       const texts = [...markup.matchAll(/>([^<>]*)</g)]
         .map((match) => match[1].replace(/\{\}/g, '').trim())
@@ -243,7 +281,11 @@ test.describe('no texts in the templates', () => {
     });
 
     test(`${template} does not copy any text of ui.json`, () => {
-      const source = readFileSync(path.join(root, template), 'utf8');
+      // Sin comentarios: nombrar una sección en un comentario no es escribir su texto.
+      const source = readFileSync(path.join(root, template), 'utf8')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|\s)\/\/.*$/gm, '$1');
       const strings: string[] = [];
       const collect = (value: unknown) => {
         if (typeof value === 'string') strings.push(value);
@@ -574,5 +616,366 @@ test.describe('Brand, Header and Footer components', () => {
     } finally {
       removeDir(dir);
     }
+  });
+});
+
+// Página de libro terminada (docs/specs/003-libro.md, tarea 13 del plan). Se compila una copia en
+// la que cambian todos los textos de ui.json, de los dos libros y de sus relatos, con cursivas,
+// saltos de línea y caracteres que hay que escapar, y en la que el primer libro tiene dos
+// preguntas. En cada página de libro: el orden completo de las secciones (frontend.md, «Orden»),
+// con las preguntas entre la ficha y el cierre; titulares sin saltos; y ningún texto ni atributo
+// legible que no salga de src/content/ (ui.json o las colecciones). Una plantilla o un componente
+// que escriba un texto, o que copie uno de los actuales, se nota aquí.
+
+// Trozos de un texto de las colecciones tal como quedan en el HTML: la cursiva *…* y los saltos de
+// línea parten el texto en nodos (<em>, <br>), cada uno con los espacios colapsados.
+const fragmentsOf = (text: string): string[] =>
+  text
+    .split(/\*|\n/)
+    .map((part) => part.replace(/\s+/g, ' ').trim())
+    .filter((part) => /\p{L}/u.test(part));
+
+const markedQuestions = [
+  {
+    question: 'Pregunta marcada uno con «comillas» & <b>etiqueta</b>',
+    answer: 'Respuesta marcada uno con *cursiva de respuesta* y\nsegunda línea de respuesta',
+  },
+  {
+    question: 'Pregunta marcada dos',
+    answer: 'Respuesta marcada dos & <i>sin cursiva</i>',
+  },
+];
+
+// Copia de los datos de un libro con cada texto cambiado por otro único (n es su posición en la
+// serie). Las rutas de imagen, las ediciones, el fragmento y los números no cambian.
+const markedBookData = (data: BookData, n: number, faq: BookData['faq']): BookData => ({
+  ...data,
+  title: `Libro marcado ${n} & «título»`,
+  summary: `Resumen marcado ${n} con *cursiva del resumen ${n}* y <script>sin script</script>`,
+  premise: {
+    ...data.premise,
+    alt: `Alt de premisa marcada ${n} & "comillas"`,
+    eyebrow: `Antetítulo marcado ${n}`,
+    heading: `Titular de premisa marcado ${n}`,
+    text: `Texto de premisa marcado ${n}\nsegunda línea de premisa ${n}`,
+    quote: `Cita marcada ${n} con *cursiva de cita ${n}*`,
+  },
+  closing: {
+    ...data.closing,
+    alt: `Alt de cierre marcado ${n}`,
+    heading: `Titular de cierre marcado ${n}`,
+    text: `Texto de cierre marcado ${n} con *otro libro en cursiva ${n}* & más`,
+  },
+  details: { ...data.details, genre: `Clase marcada ${n}` },
+  faq,
+});
+
+const markedStoryData = (story: Story, n: number) => ({
+  ...story.data,
+  title: `Relato marcado ${n} «${story.data.order}»`,
+  synopsis: `Sinopsis marcada ${n} con *cursiva de sinopsis ${n}*\ny salto ${n}`,
+  alt: `Alt de relato marcado ${n}`,
+});
+
+interface MarkedSite {
+  result: BuildResult;
+  ui: ReturnType<typeof readUi>;
+  books: Book[];
+  stories: Story[];
+  originals: string[];
+}
+
+// Compila la copia marcada una sola vez para todas las pruebas de este bloque.
+let markedSite: MarkedSite | null = null;
+let markedDir: string | null = null;
+
+const buildMarkedSite = (): MarkedSite => {
+  if (markedSite) return markedSite;
+  const dir = copyProject();
+  markedDir = dir;
+  const originalUi = readUi(dir);
+  const originalBooks = readBooks(dir);
+  const originalStories = readStories(dir);
+  const ui = markedUi(originalUi);
+  writeUiInCopy(dir, ui);
+  // JSON es YAML válido: así no hace falta un serializador de YAML.
+  originalBooks.forEach((book, index) => {
+    const data = markedBookData(book.data, index + 1, index === 0 ? markedQuestions : []);
+    writeFileSync(path.join(booksDir(dir), `${book.id}.yaml`), JSON.stringify(data, null, 2));
+  });
+  originalStories.forEach((story, index) => {
+    const file = path.join(storiesDir(dir), `${story.id}.md`);
+    const body = readFileSync(file, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+    writeFileSync(file, `---\n${JSON.stringify(markedStoryData(story, index + 1))}\n---\n${body}`);
+  });
+  const originals = [
+    ...stringsOf(originalUi),
+    ...originalBooks.flatMap(({ data }) => [
+      data.title,
+      data.summary,
+      data.premise.alt,
+      data.premise.eyebrow,
+      data.premise.heading,
+      data.premise.text,
+      data.premise.quote,
+      data.closing.alt,
+      data.closing.heading,
+      data.closing.text,
+      data.details.genre,
+    ]),
+    ...originalStories.flatMap(({ data }) => [data.title, data.synopsis, data.alt]),
+  ]
+    .flatMap(fragmentsOf)
+    .filter((text) => /\p{L}{3}/u.test(text));
+  markedSite = {
+    result: buildCopy(dir),
+    ui,
+    books: readBooks(dir),
+    stories: readStories(dir),
+    originals,
+  };
+  return markedSite;
+};
+
+const pageOfBook = (site: MarkedSite, book: Book) => {
+  expect(site.result.status, site.result.output).toBe(0);
+  const file = path.join(site.result.outDir, book.id, 'index.html');
+  expect(existsSync(file), `no se generó ${book.id}/index.html`).toBe(true);
+  return readFileSync(file, 'utf8');
+};
+
+const mainHtmlOf = (html: string) => {
+  const mains = blocksOf(html, 'main');
+  expect(mains).toHaveLength(1);
+  return mains[0] ?? '';
+};
+
+// Titulares de un fragmento de HTML, en orden, con su nivel, su texto y su posición.
+const headingsOf = (html: string) =>
+  [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((match) => ({
+    level: Number(match[1]),
+    text: decodeEntities((match[2] ?? '').replace(/<[^>]+>/g, ''))
+      .replace(/\s+/g, ' ')
+      .trim(),
+    index: match.index ?? -1,
+  }));
+
+const plainSpaced = (text: string) => plainOf(text).replace(/\s+/g, ' ').trim();
+
+// Otros atributos que leen los lectores de pantalla o que se ven (el value de un botón), además de
+// los de readableAttributesOf: tampoco pueden ir escritos en las plantillas.
+const moreReadableAttributesOf = (html: string): string[] =>
+  tagsOf(html.replace(/<!--[\s\S]*?-->/g, ''), '[a-z][a-z0-9-]*').flatMap((tag) =>
+    ['aria-description', 'aria-roledescription', 'aria-valuetext', 'aria-placeholder', 'value']
+      .map((name) => attrOf(tag, name))
+      .filter((value): value is string => value !== undefined && /\p{L}/u.test(value))
+      .map(decodeEntities),
+  );
+
+test.describe('book pages built from a copy with every text of src/content/ changed', () => {
+  test.afterAll(() => {
+    if (markedDir) removeDir(markedDir);
+  });
+
+  test('builds both book pages', () => {
+    const site = buildMarkedSite();
+    expect(site.result.status, site.result.output).toBe(0);
+    for (const book of site.books) pageOfBook(site, book);
+    // El primer libro tiene las preguntas marcadas y el segundo, ninguna.
+    expect(site.books.map(({ data }) => data.faq.length)).toEqual([markedQuestions.length, 0]);
+  });
+
+  test('puts h1, switcher, premise, stories, details, faq (only with questions) and closing in this order', () => {
+    const site = buildMarkedSite();
+    for (const book of site.books) {
+      const main = mainHtmlOf(pageOfBook(site, book));
+      const headings = headingsOf(main);
+      const stories = storiesOfBook(book, site.stories);
+      const hasFaq = book.data.faq.length > 0;
+      // Todos los titulares de main, en orden y con su nivel.
+      expect(
+        headings.map(({ level, text }) => `h${level} ${text}`),
+        book.id,
+      ).toEqual([
+        `h1 ${plainSpaced(book.data.title)}`,
+        `h2 ${plainSpaced(book.data.premise.heading)}`,
+        ...stories.map((story) => `h2 ${plainSpaced(story.data.title)}`),
+        `h2 ${site.ui.bookDetails.heading}`,
+        ...(hasFaq
+          ? [
+              `h2 ${site.ui.faq.heading}`,
+              ...book.data.faq.map(({ question }) => `h3 ${plainSpaced(question)}`),
+            ]
+          : []),
+        `h2 ${plainSpaced(book.data.closing.heading)}`,
+      ]);
+      // El selector va entre el h1 y la premisa; la lista de relatos, entre la premisa y la ficha.
+      const position = (pattern: RegExp) => main.search(pattern);
+      const h1 = position(/<h1\b/i);
+      const switcher = tagsOf(main, 'nav').find(
+        (tag) => decodeEntities(attrOf(tag, 'aria-label') ?? '') === site.ui.bookSwitcher.label,
+      );
+      expect(switcher, `${book.id}: no hay selector`).toBeDefined();
+      const switcherAt = main.indexOf(switcher ?? '<nav');
+      const premiseAt = headings[1]?.index ?? -1;
+      const listAt = main.indexOf(`id="${stories[0]?.id}"`);
+      const detailsAt = headings.find(({ text }) => text === site.ui.bookDetails.heading)?.index;
+      expect(
+        [h1, switcherAt, premiseAt, listAt, detailsAt ?? -1].every(
+          (value, index, list) => value > (list[index - 1] ?? -1),
+        ),
+        `${book.id}: ${[h1, switcherAt, premiseAt, listAt, detailsAt].join(' < ')}`,
+      ).toBe(true);
+      // Las preguntas, con sus respuestas, entre la ficha y el cierre.
+      const closingAt = headings.at(-1)?.index ?? -1;
+      for (const { answer } of book.data.faq) {
+        const first = fragmentsOf(answer)[0] ?? answer;
+        const at = decodeEntities(main).indexOf(first);
+        expect(at, `${book.id}: falta la respuesta «${first}»`).toBeGreaterThan(-1);
+      }
+      if (hasFaq) {
+        const faqAt = headings.find(({ text }) => text === site.ui.faq.heading)?.index ?? -1;
+        expect(faqAt).toBeGreaterThan(detailsAt ?? -1);
+        expect(faqAt).toBeLessThan(closingAt);
+      } else {
+        expect(decodeEntities(main)).not.toContain(site.ui.faq.heading);
+      }
+    }
+  });
+
+  test('has a single h1 and no jumps in the heading levels of either page', () => {
+    const site = buildMarkedSite();
+    for (const book of site.books) {
+      const levels = headingsOf(pageOfBook(site, book)).map(({ level }) => level);
+      expect(
+        levels.filter((level) => level === 1),
+        book.id,
+      ).toEqual([1]);
+      expect(levels[0], book.id).toBe(1);
+      const jumps = levels.filter((level, index) => level > (levels[index - 1] ?? 0) + 1);
+      expect(jumps, book.id).toEqual([]);
+    }
+  });
+
+  test('every text and readable attribute of both book pages comes from src/content/, escaped', () => {
+    const site = buildMarkedSite();
+    for (const book of site.books) {
+      const html = pageOfBook(site, book);
+      const stories = storiesOfBook(book, site.stories);
+      const allowed = new Set([
+        ...stringsOf(site.ui).flatMap(fragmentsOf),
+        // Recuento del selector: la plantilla de ui.json con el número de relatos de cada libro.
+        ...site.books.map(({ data }) =>
+          site.ui.bookSwitcher.storyCount.replace('{count}', String(data.details.stories)),
+        ),
+        // Nombre accesible del botón de Amazon: su texto y el título del libro (WCAG 2.5.3).
+        `${site.ui.amazon.label} ${plainSpaced(book.data.title)}`,
+        // Del otro libro solo se nombra el título (selector y enlace del cierre): ni su resumen,
+        // ni su premisa, ni su cierre, ni su ficha, ni sus preguntas, ni sus relatos.
+        ...site.books.flatMap(({ data }) =>
+          [data.title, plainSpaced(data.title)].flatMap(fragmentsOf),
+        ),
+        ...[book].flatMap(({ data }) =>
+          [
+            data.title,
+            plainSpaced(data.title),
+            data.summary,
+            data.premise.alt,
+            data.premise.eyebrow,
+            data.premise.heading,
+            data.premise.text,
+            data.premise.quote,
+            data.closing.alt,
+            data.closing.heading,
+            data.closing.text,
+            data.details.genre,
+            ...data.faq.flatMap(({ question, answer }) => [question, answer]),
+          ].flatMap(fragmentsOf),
+        ),
+        ...stories.flatMap(({ data }) =>
+          [data.title, data.synopsis, data.alt].flatMap(fragmentsOf),
+        ),
+      ]);
+      const texts = textNodesOf(html);
+      expect(
+        texts.filter((text) => !allowed.has(text)),
+        `${book.id}: textos que no salen de src/content/`,
+      ).toEqual([]);
+      expect(
+        [...readableAttributesOf(html), ...moreReadableAttributesOf(html)].filter(
+          (text) => !allowed.has(text),
+        ),
+        `${book.id}: atributos legibles que no salen de src/content/`,
+      ).toEqual([]);
+      // La descripción de la página es el resumen del libro sin marcas (sin seo en la copia).
+      expect(metaContentOf(html, 'description').map(decodeEntities), book.id).toEqual([
+        plainSpaced(book.data.summary),
+      ]);
+      // Los textos marcados llegan: la premisa, cada relato y el cierre (no se comprobó una página
+      // vacía).
+      for (const expected of [
+        ...fragmentsOf(book.data.premise.text),
+        ...stories.flatMap(({ data }) => fragmentsOf(data.synopsis)),
+        ...fragmentsOf(book.data.closing.text),
+        site.ui.bookDetails.heading,
+        site.ui.amazon.label,
+      ])
+        expect(texts, `${book.id}: ${expected}`).toContain(expected);
+      // Escapados: las etiquetas escritas en los textos llegan como texto, enteras en un solo nodo
+      // (textNodesOf parte por etiquetas y quita los <script>). En el atributo content de la
+      // descripción pueden ir sin escapar: dentro de un atributo entrecomillado no son etiquetas.
+      expect(texts).toContain('y <script>sin script</script>');
+      if (book.data.faq.length > 0) {
+        expect(texts).toContain(markedQuestions[0]?.question);
+        expect(texts).toContain('Respuesta marcada dos & <i>sin cursiva</i>');
+      }
+      const body = html.match(/<body\b[\s\S]*<\/body>/i)?.[0] ?? '';
+      expect(body).not.toMatch(/<script>sin script|<b>etiqueta<\/b>|<i>sin cursiva<\/i>/);
+      // Ningún texto de antes (ui.json, libros y relatos) queda en la página.
+      const readable = [...texts, ...readableAttributesOf(html)].join('\n');
+      expect(
+        site.originals.filter((old) => readable.includes(old)),
+        `${book.id}: textos originales`,
+      ).toEqual([]);
+    }
+  });
+});
+
+// Estado del README (tarea 13 del plan): al cerrar el PR-03 ya hay páginas de libro.
+test.describe('README', () => {
+  const estado = () => {
+    const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+    const section = readme.match(/^## Estado\n([\s\S]*?)(?=^## |^```)/m)?.[1];
+    expect(section, 'el README no tiene la sección Estado').toBeDefined();
+    return section ?? '';
+  };
+
+  test('says in Estado that the book pages exist', () => {
+    const text = estado();
+    expect(text).toMatch(/p[áa]ginas? de (cada |los dos |los )?libros?/i);
+    // Ya no dice que las colecciones están sin páginas que las usen.
+    expect(text).not.toMatch(/sin p[áa]ginas que l[oa]s usen/i);
+    // Y no las nombra para decir que faltan («sin páginas de libro», «faltan las páginas de
+    // libro», «las páginas de libro están pendientes»…).
+    const pages = String.raw`p[áa]ginas? de (?:cada |los dos |los )?libros?`;
+    expect(text).not.toMatch(
+      new RegExp(
+        String.raw`(?:\bsin|\bfaltan?|\bpendientes?|todav[íi]a no hay|a[úu]n no hay|\bno hay)\s+(?:las?\s+|unas?\s+)?${pages}`,
+        'i',
+      ),
+    );
+    expect(text).not.toMatch(
+      new RegExp(String.raw`${pages}\s+(?:est[áa]n?\s+)?(?:pendientes?|por hacer|sin hacer)`, 'i'),
+    );
+  });
+
+  test('keeps in Estado what already existed: the skeleton and the content model', () => {
+    const text = estado();
+    // Lo que el Estado ya contaba de los PR anteriores sigue ahí: se amplía, no se sustituye.
+    expect(text).toMatch(/esqueleto/i);
+    expect(text).toMatch(/404/);
+    for (const collection of ['books', 'stories', 'series'])
+      expect(text, collection).toContain(`\`${collection}\``);
+    expect(text).toContain('docs/plan.md');
   });
 });

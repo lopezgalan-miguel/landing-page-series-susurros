@@ -1,0 +1,134 @@
+---
+// Página de libro (frontend.md, «Página de libro»): una ruta por cada entrada de books. Un id que
+// no está en la colección no genera ruta y el servidor da la 404. Sin textos propios: todo sale
+// de la entrada del libro y de ui.json.
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import RichText from '../components/RichText.astro';
+import AmazonButton from '../components/AmazonButton.astro';
+import BookDetails from '../components/BookDetails.astro';
+import Faq from '../components/Faq.astro';
+import BookSwitcher from '../components/BookSwitcher.astro';
+import MediaBlock from '../components/MediaBlock.astro';
+import StoryCarousel from '../components/StoryCarousel.astro';
+import { otherBookOf } from '../lib/books';
+import { plainText } from '../lib/rich-text';
+import { getStoriesByBook } from '../lib/stories';
+import { ui } from '../lib/ui';
+
+export const getStaticPaths = (async () => {
+  const books = await getCollection('books');
+  return books.map((book) => ({ params: { book: book.id }, props: { book } }));
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { book } = Astro.props as Props;
+const { title, summary, premise, closing, excerpt, seo } = book.data;
+// Ya ordenados por `order` (stories.ts).
+const stories = await getStoriesByBook(book.id);
+
+// Otro libro del cierre (frontend.md, «Acciones del cierre»): el siguiente de la serie por number
+// (bookActions.nextBook) o, desde el último, el primero (bookActions.previousBook).
+const other = otherBookOf(await getCollection('books'), book);
+const otherPrefix =
+  other.direction === 'next' ? ui.bookActions.nextBook : ui.bookActions.previousBook;
+// Enlaces de texto del cierre (.sample-link del mockup); el del otro libro va en rose
+// (.story-link). Con display flex, su texto va en un <span> para no perder el espacio antes del
+// título en cursiva.
+const textLink =
+  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current';
+const excerptLink = `${textLink} text-[#eac5be]`;
+const otherBookLink = `${textLink} text-rose`;
+
+// title y descripción: los de seo si existe; si no, el título y el resumen sin marcas.
+const pageTitle = seo?.title ?? plainText(title);
+const pageDescription = seo?.description ?? plainText(summary);
+---
+
+<Base title={pageTitle} description={pageDescription}>
+  {/*
+    Medidas de .story-explorer (márgenes laterales y arriba, con la altura de la cabecera fija) y
+    de .story-shell (69rem de contenido) del mockup.
+  */}
+  <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] pb-[clamp(3.75rem,8vw,7rem)]">
+    <div class="mx-auto max-w-[69rem]">
+      <div class="text-center">
+        <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
+          <RichText text={title} />
+        </h1>
+        <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
+          <RichText text={summary} />
+        </p>
+      </div>
+      <BookSwitcher book={book} />
+      <MediaBlock
+        variant="premise"
+        image={premise.image}
+        alt={premise.alt}
+        eyebrow={premise.eyebrow}
+        heading={premise.heading}
+        text={premise.text}
+        quote={premise.quote}
+      />
+      {/*
+        Relatos (.story-list y .story-entry del mockup): lista de 62rem; cada <li> lleva el ancla
+        (id del relato, con scroll-margin-top de la cabecera fija), la línea de arriba (y la de
+        abajo en el último), el relleno vertical y la clase group con la que MediaBlock alterna el
+        lado en los pares. El número decorativo es `order` a dos cifras. role="list": Safari quita
+        la semántica de lista con list-style none.
+        Por debajo de 42rem, carrusel horizontal solo con CSS (.story-list del mockup en ese corte):
+        columnas de 84 %, sangrada hasta los bordes con el gutter, ajuste por tarjeta y sin barra;
+        cada <li> es una tarjeta. tabindex="0": una sola parada de tabulación para desplazar la
+        lista con el teclado (scrollable-region-focusable); el foco se pinta por dentro, porque los
+        lados de la lista coinciden con los de la pantalla. Justo después, StoryCarousel: flechas y
+        contador, que solo muestra el script y solo por debajo de 42rem.
+      */}
+      <ol
+        class="mx-auto max-w-[62rem] list-none p-0 max-mobile:-mx-gutter max-mobile:grid max-mobile:max-w-none max-mobile:auto-cols-[84%] max-mobile:grid-flow-col max-mobile:gap-[.9rem] max-mobile:overflow-x-auto max-mobile:overscroll-x-contain max-mobile:scroll-px-gutter max-mobile:px-gutter max-mobile:pt-[.25rem] max-mobile:pb-[1rem] max-mobile:snap-x max-mobile:snap-mandatory max-mobile:scrollbar-none max-mobile:focus-visible:-outline-offset-2 max-mobile:[&::-webkit-scrollbar]:hidden"
+        role="list"
+        tabindex="0"
+      >
+        {stories.map(({ id, data }) => (
+          <li
+            id={id}
+            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b max-mobile:snap-start max-mobile:border max-mobile:border-[#cea29c38] max-mobile:bg-[#150f11] max-mobile:py-0"
+          >
+            <MediaBlock
+              variant="story"
+              image={data.image}
+              alt={data.alt}
+              eyebrow={String(data.order).padStart(2, '0')}
+              heading={data.title}
+              text={data.synopsis}
+            />
+          </li>
+        ))}
+      </ol>
+      <StoryCarousel total={stories.length} />
+      <BookDetails book={book} />
+      <Faq items={book.data.faq} />
+      <MediaBlock
+        variant="closing"
+        image={closing.image}
+        alt={closing.alt}
+        heading={closing.heading}
+        text={closing.text}
+      >
+        <AmazonButton book={book} position="closing" />
+        <a class={excerptLink} href={excerpt} target="_blank" rel="noopener">
+          {ui.bookActions.excerpt}
+        </a>
+        <a class={otherBookLink} href={`/${other.book.id}/`}>
+          <span>
+            {otherPrefix}{' '}
+            <em>
+              <RichText text={other.book.data.title} />
+            </em>
+          </span>
+        </a>
+      </MediaBlock>
+    </div>
+  </div>
+</Base>

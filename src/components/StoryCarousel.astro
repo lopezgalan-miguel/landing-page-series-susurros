@@ -1,0 +1,122 @@
+---
+// Flechas y contador del carrusel de relatos (frontend.md, «Carrusel, marcado» y «Carrusel de
+// relatos en móvil»): .story-pager del mockup. Va justo después de la <ol> de relatos, que el
+// script toma como su hermano anterior. El marcado está en el HTML con el atributo hidden: sin
+// JavaScript no aparece y la lista se desliza igual solo con CSS. El script quita hidden y, desde
+// ahí, las clases lo ocultan desde 42rem y lo muestran por debajo. Etiquetas desde ui.json.
+import { ui } from '../lib/ui';
+
+interface Props {
+  // Número de relatos de la lista: el total del contador.
+  total: number;
+}
+
+const { total } = Astro.props;
+const twoDigits = (value: number) => String(value).padStart(2, '0');
+
+// Iconos del mockup (viewBox de 16 y trazo de 1.5 en currentColor).
+const arrows = [
+  { direction: -1, label: ui.carousel.previous, icon: 'M10 3 5 8l5 5' },
+  { direction: 1, label: ui.carousel.next, icon: 'm6 3 5 5-5 5' },
+] as const;
+const buttonClass =
+  'grid size-[2.75rem] place-items-center border border-[#c0757b54] bg-transparent p-0 text-paper disabled:opacity-35';
+---
+
+<div
+  class="mt-[.1rem] hidden items-center justify-center gap-[1.1rem] max-mobile:flex"
+  data-story-pager
+  hidden
+>
+  <button
+    class={buttonClass}
+    type="button"
+    data-direction={arrows[0].direction}
+    aria-label={arrows[0].label}
+    disabled
+  >
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d={arrows[0].icon} fill="none" stroke="currentColor" stroke-width="1.5"></path>
+    </svg>
+  </button>
+  <p class="min-w-[4.75rem] text-center font-serif text-[1.4rem] leading-none font-normal text-muted tabular-nums lining-nums">
+    <span class="text-rose" data-current>
+      {twoDigits(1)}
+    </span>{' '}
+    / {twoDigits(total)}
+  </p>
+  <button
+    class={buttonClass}
+    type="button"
+    data-direction={arrows[1].direction}
+    aria-label={arrows[1].label}
+  >
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d={arrows[1].icon} fill="none" stroke="currentColor" stroke-width="1.5"></path>
+    </svg>
+  </button>
+</div>
+
+<script>
+  // Mejora con JavaScript: índice de la tarjeta a la vista, contador a dos cifras, flecha del
+  // extremo desactivada y una tarjeta por pulsación. El paso se mide cada vez que se usa: cambia
+  // con el ancho y vale 0 con la lista en vertical (desde 42rem) o con un solo relato.
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  for (const pager of document.querySelectorAll<HTMLElement>('[data-story-pager]')) {
+    const list = pager.previousElementSibling;
+    const current = pager.querySelector<HTMLElement>('[data-current]');
+    const previous = pager.querySelector<HTMLButtonElement>('[data-direction="-1"]');
+    const next = pager.querySelector<HTMLButtonElement>('[data-direction="1"]');
+    if (!(list instanceof HTMLElement) || !current || !previous || !next) continue;
+
+    const total = list.children.length;
+
+    const stepOf = () => {
+      const [first, second] = list.children;
+      if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) return 0;
+      return second.offsetLeft - first.offsetLeft;
+    };
+
+    const indexOf = (step: number) => {
+      if (step <= 0) return 0;
+      // En el extremo derecho, la última tarjeta: puede no llegar a alinearse con el gutter.
+      if (list.scrollLeft >= list.scrollWidth - list.clientWidth - 1) return total - 1;
+      return Math.min(total - 1, Math.max(0, Math.round(list.scrollLeft / step)));
+    };
+
+    let scheduled = false;
+
+    const sync = () => {
+      scheduled = false;
+      const index = indexOf(stepOf());
+      current.textContent = String(index + 1).padStart(2, '0');
+      previous.disabled = index === 0;
+      next.disabled = index >= total - 1;
+    };
+
+    const scheduleSync = () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(sync);
+    };
+
+    const move = (direction: number) => {
+      const step = stepOf();
+      if (step <= 0) return;
+      const target = Math.min(total - 1, Math.max(0, indexOf(step) + direction));
+      list.scrollBy({
+        left: target * step - list.scrollLeft,
+        behavior: reducedMotion.matches ? 'auto' : 'smooth',
+      });
+    };
+
+    previous.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    list.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync);
+
+    sync();
+    pager.hidden = false;
+  }
+</script>

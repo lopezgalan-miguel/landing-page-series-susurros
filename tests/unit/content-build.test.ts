@@ -3,6 +3,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hasMockupTemplate, readMockupTemplate, slice } from './support/mockup';
 import {
+  BUILD_TIMEOUT,
   addCollectionProbe,
   buildProject,
   probePath,
@@ -27,8 +28,6 @@ import { parseYaml } from './support/yaml';
 // huecos, libro inexistente, recuentos 10 y 7) se ejecutan en la compilación aunque ninguna página
 // use la colección: reference() de Astro 7 solo registra un error si el libro no existe, sin
 // detener la compilación (content-layer.js, #validateReferences).
-
-const BUILD_TIMEOUT = 60_000;
 
 interface ProbedImage {
   src: string;

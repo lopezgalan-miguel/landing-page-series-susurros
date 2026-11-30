@@ -13,14 +13,17 @@ src/
     ui.json            textos de interfaz (ADR-017)
   content.config.ts    esquemas de las colecciones y de ui.json
   assets/              imágenes originales: stories/, books/, series/ y tipografías (fonts/)
-  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher
+  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, StoryCarousel, RichText
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
                        colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
                        ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados
                        (stories.ts: `sortStoriesOfBook` pura y `getStoriesByBook(bookId)`),
                        schema.ts (JSON-LD)
-                       y links.ts (URL de Amazon con etiqueta)
+                       media-block.ts (variantes de `MediaBlock` y anchos de sus imágenes, `imageWidthsFor`),
+                       links.ts (URL de Amazon de un libro y un formato; la etiqueta de Attribution se añade en el PR-07)
+                       books.ts (`otherBookOf`: el otro libro de la serie para el enlace del cierre)
+                       y rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)
   pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima
 public/                favicon e imágenes de Open Graph
@@ -40,7 +43,7 @@ Las páginas no contienen textos ni rutas de imagen: recorren las colecciones y 
 | Página | Plantilla | Qué compone |
 | --- | --- | --- |
 | La serie | `index.astro` | `MediaBlock` (`hero`), dos `MediaBlock` (`book`), autor en dos líneas y `Faq` |
-| Libro | `[book].astro`, una plantilla para los dos | `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` y `MediaBlock` (`closing`) |
+| Libro | `[book].astro`, una plantilla para los dos | `h1` con resumen, `BookSwitcher`, `MediaBlock` (`premise`), lista de `MediaBlock` (`story`), `BookDetails`, `Faq` (solo con preguntas) y `MediaBlock` (`closing`) |
 | El autor | `mic-llorente.astro` | Frase fija, biografía, libros y perfiles |
 | Legales | `aviso-legal.astro` y `privacidad.astro` | Texto con el layout |
 | No encontrada | `404.astro` | Texto y enlace a la portada |
@@ -57,11 +60,13 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
 | `Footer` | Nada | `Brand` y enlaces legales |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular y texto; las acciones van en un slot | Imagen y texto en la composición de su variante |
-| `BookDetails` | Una entrada de `books` | Tabla de datos; una fila sin dato no se pinta |
-| `AmazonButton` | Libro, formato y posición | Enlace a Amazon con su etiqueta de Attribution y los datos del evento de analítica |
-| `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta |
-| `BookSwitcher` | El libro actual | Dos enlaces entre las páginas de libro, con el actual marcado |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto o `h3`), texto y `quote` (opcional); las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
+| `AmazonButton` | Libro, formato (opcional; sin él, la primera edición) y posición (opcional: `card` o `closing`) | Enlace a la edición (`.button` del mockup), en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts` para ese formato, el texto `amazon.label` de `ui.json` y un nombre accesible que empieza por ese texto y sigue con el título del libro (WCAG 2.5.3). La posición se acepta desde el PR-03, pero hasta el PR-07 no se usa: sin etiqueta de Attribution ni datos de analítica |
+| `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
+| `BookSwitcher` | El libro actual | Dos enlaces normales entre las páginas de libro (título y número de relatos), con el actual marcado con `aria-current="page"` |
+| `StoryCarousel` | El número de relatos de la lista | Flechas y contador del carrusel de relatos (`.story-pager` del mockup), justo después de la `<ol>`, y el script que los activa |
+| `RichText` | Un texto de las colecciones | Sus fragmentos de `rich-text.ts` como texto, `<em>` y `<br>`, sin contenedor: el elemento (`p`, `h1`…) lo pone quien lo usa. Lo usan la página de libro (título y resumen) y `MediaBlock` |
 
 Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
 
@@ -69,11 +74,13 @@ El favicon es un archivo del sitio, no una imagen de contenido: está en `public
 
 ### Navegación y pie
 
-- La navegación solo muestra «Inicio» (`/`). Cada PR añade su entrada al crear su página. La cabecera no lleva el enlace «Web del autor» en el PR-01.
+- La navegación solo muestra «Inicio» (`/`). El PR-03 no añade entradas: las de los libros y el autor las añade el PR-04 (especificación 004). La cabecera no lleva el enlace «Web del autor» en el PR-01.
 - El pie lleva `Brand` y los enlaces legales «Aviso legal» y «Privacidad». Hasta el PR-05, que crea esas páginas, son elementos `<a>` con texto y sin atributo `href`.
 - Las entradas de la navegación y del pie, con su texto y su ruta, están en `ui.json`.
 
 ### Variantes de `MediaBlock`
+
+En el PR-03 el tipo de `variant` admite `premise`, `story` y `closing`; una variante que no existe es un error de tipos. `hero` y `book` llegan con el PR-04 y el tipo se amplía entonces. El tope sigue siendo cinco (ADR-005).
 
 | Variante | Dónde | Composición |
 | --- | --- | --- |
@@ -82,6 +89,24 @@ El favicon es un archivo del sitio, no una imagen de contenido: está en `public
 | `premise` | Inicio de cada libro | Imagen apaisada del A+ junto al texto |
 | `story` | Lista de relatos | Imagen cuadrada y texto, alternando el lado en escritorio |
 | `closing` | Final de cada libro | Tarjeta con imagen, texto y acciones |
+
+**Cita de la premisa.** `premise.quote` (obligatorio en `books`) llega a `MediaBlock` en la prop opcional `quote`, que es la única que no usan todas las variantes: solo `premise` la pinta, como un `<p>` en cursiva con la tipografía `serif`, justo debajo del texto (`.preface-voice` del mockup, color `#ead9d2`, `clamp(1.3rem, 1.75vw, 1.55rem)`). Las demás variantes ignoran `quote`. No va en el slot, que se reserva para las acciones, ni se mezcla con `text`, para que la cita conserve su propio párrafo y su estilo. Pasa por `rich-text.ts` como el resto de textos.
+
+### Página de libro
+
+- **Estructura.** `[book].astro` genera una ruta por entrada de `books` (`getStaticPaths`); un libro que no existe da la 404. `title` y descripción de la página son el título y el `summary` del libro mientras no exista `seo` (PR-06). Excepción provisional y aceptada: hasta el PR-06 la descripción puede superar los 155 caracteres de web.md (el `summary` de Lamentos mide 159) y no se recorta ni se cambia el dato; el límite se exige cuando exista `seo`.
+- **Orden.** `h1` con el título y el resumen debajo, `BookSwitcher`, `premise`, relatos, `BookDetails`, `Faq` (solo si el libro tiene preguntas), `closing`.
+- **Titulares sin saltos.** El título del libro es el único `h1`. El titular de `premise`, de la ficha, de las preguntas y del cierre es `h2`; el título de cada relato, también `h2` dentro de la lista, y cada pregunta de `Faq`, `h3`.
+- **Anclas.** Cada relato es un elemento con `id` igual al id de la entrada (`la-foto`) y `scroll-margin-top` de la altura de la cabecera fija (`--spacing-header`), para que no quede tapado.
+- **Faq vacía.** Los dos libros tienen hoy `faq: []`: la sección no se pinta. El orden con preguntas se prueba con una copia compilada.
+- **Relatos.** Una lista ordenada (`<ol>`, con `role="list"` para Safari y sin el marcador del navegador), de `62rem` como máximo, con un `<li>` por relato de `getStoriesByBook`. El `<li>` lleva el ancla, la línea de arriba (y la de abajo en el último), el relleno vertical y la clase `group`; dentro, `MediaBlock` (`story`). En escritorio y tableta (desde 42rem), filas de imagen cuadrada y texto en rejilla `.82fr/1fr` que alterna con `nth-child(even)`: en los pares la rejilla pasa a `1fr/.82fr` y el texto se coloca primero solo con CSS (`order`), así que el HTML es el mismo en todas las filas y se lee imagen, número, titular y sinopsis. El número del relato es `order` a dos cifras (`01`), pasa como antetítulo y la variante `story` lo pinta como `.story-number`, decorativo (`aria-hidden="true"`). Las imágenes de Lamentos son de 600 × 600.
+- **Imágenes.** `Picture` de `astro:assets` con AVIF y WebP, varios anchos que nunca superan el del original, `alt`, `width` y `height`. Los anchos salen del original (`imageWidthsFor` de `src/lib/media-block.ts`): los de referencia que quedan claramente por debajo de él y el propio original, así que una imagen de 600 px también tiene varios. El `<img>` de reserva va en WebP, nunca en PNG ni JPEG, y cada variante da su `sizes`.
+- **`BookDetails`.** Filas, en este orden: género, relatos, páginas, idioma y fecha de publicación. Las etiquetas y el titular salen de `ui.json`. `details.language` guarda el código (`es`): el nombre visible («Español») es un texto de interfaz de `ui.json`, no de la colección; un código sin nombre en `ui.json` no se pinta. La fecha se formatea con la localización `es` en formato largo («1 de octubre de 2025») y en UTC, la zona en que YAML lee la fecha, para que no salga el día anterior al compilar al oeste de UTC. Una fila sin dato no se pinta (hoy faltan páginas y fecha).
+- **`Faq` y ficha.** No están en el mockup: se componen con los tokens y las medidas de las secciones vecinas (márgenes `gutter`, ancho `container`, `line` para separadores, `serif` en titulares).
+- **Cierre.** `MediaBlock` (`closing`) con los datos de `book.closing`, sin antetítulo, después de los relatos y de `StoryCarousel` (`.book-closing` del mockup): tarjeta de `62rem` como máximo con borde `#cea29c38` y fondo `#150f11`, separada `clamp(2.25rem, 5vw, 4.5rem)` de lo anterior (`2rem` por debajo de 42rem). Imagen y texto en `1.1fr/1fr`; la figura mide `21rem` de alto como mínimo y la imagen la cubre (`object-fit: cover`, `loading="lazy"`). Como la cubre, una imagen más apaisada que la figura se pinta más ancha que ella y se recorta por los lados: el `sizes` describe ese ancho pintado, no el de la figura (`sizes="auto"` no vale, mide la figura). Por debajo de 42rem es el ancho de la página menos los márgenes; desde 42rem, `47rem`: con Susurros (1280 × 793) la imagen se pinta entre unos 35rem y 47rem según la ventana (justo en 42rem la figura es estrecha y alta), y con Lamentos, cuadrada, el archivo mayor es el original de 600 px, así que no descarga de más. El texto, con relleno `clamp(1.5rem, 3.4vw, 3.25rem)`, va centrado en la altura de la tarjeta, y el titular, sin margen arriba. Por debajo de 42rem se apila: la figura en `16/10` y el texto debajo.
+- **Acciones del cierre** (slot de `closing`, `.book-actions` del mockup), en este orden: «Ver en Amazon» (`AmazonButton`), el fragmento (`excerpt`, pestaña nueva con `rel="noopener"`, texto `bookActions.excerpt`) y el enlace al otro libro, por su ruta interna. Ese enlace va al siguiente de la serie por `number` («Seguir con», `bookActions.nextBook`) o, desde el último, al primero («Empezar por», `bookActions.previousBook`), seguido del título del otro libro en cursiva (`<em>`). Los dos enlaces de texto son `.sample-link` (`#eac5be`, subrayados, `.875rem` y 500) y el del otro libro, en `rose`. Todas con 44 px de alto como mínimo; por debajo de 42rem el botón ocupa todo el ancho y los dos enlaces van debajo.
+- **Carrusel, estilos.** Por debajo de 42rem la misma lista es un carrusel horizontal solo con CSS (`.story-list` del mockup en ese corte): rejilla en columna con `grid-auto-columns: 84%` y `.9rem` de separación, sangrada hasta los bordes de la pantalla (margen negativo y relleno del `gutter`, `.25rem` arriba y `1rem` abajo), `overflow-x: auto`, `scroll-snap-type: x mandatory`, `scroll-padding-inline` del `gutter`, `overscroll-behavior-x: contain` (la rueda vertical sigue moviendo la página) y sin barra (`scrollbar-width: none` y `::-webkit-scrollbar` oculto para los Safari que solo leen ese). Cada `<li>` es una tarjeta: borde de 1 px `#cea29c38`, fondo `#150f11`, sin relleno ni las líneas de la lista, `scroll-snap-align: start`; dentro, la imagen arriba sin marco ni sombra (solo la línea `line` debajo) y el texto con el relleno de `.story-copy` (`1.05rem 1.1rem 1.35rem`), el número a `.55rem` y el titular de `2.15rem` a `.65rem` de la sinopsis. La `<ol>` lleva `tabindex="0"`: es una sola parada de tabulación, se desplaza con las flechas del teclado y muestra el foco por dentro. Las anclas siguen funcionando: al abrir `#la-foto` la página baja y la lista se desplaza hasta la tarjeta.
+- **Carrusel, marcado.** `StoryCarousel` va justo después de la `<ol>` (el script toma la lista como su hermano anterior) y pinta `.story-pager`: botón anterior, contador y botón siguiente, en ese orden. Los botones son `type="button"`, de `2.75rem` (44 px), con borde de 1 px `#c0757b54`, sin fondo, en `paper`, con el icono SVG del mockup (`viewBox` de 16, trazo de 1.5 en `currentColor`, `aria-hidden="true"`) y el nombre en `aria-label` desde `ui.json` (`carousel.previous` y `carousel.next`); desactivados, `disabled` y opacidad `.35`. El contador (`.pager-count`) es `serif` de `1.4rem` en `muted`, cifras tabulares, centrado y de `4.75rem` como mínimo; el número actual va en su propio `<span>` en `rose` y el total sale del número de relatos (`01 / 10`). La fila está centrada, con `1.1rem` de separación y `.1rem` por encima. Todo está en el HTML con el atributo `hidden` (que gana con `!important` en la base de Tailwind): sin JavaScript no aparece ni recibe el foco y el carrusel se desliza igual. El script quita `hidden` y desde ahí el CSS decide: `display: none` desde 42rem y `flex` por debajo, así que la fila sigue a la ventana sin más JavaScript.
 
 ## Estilos
 
@@ -103,7 +128,7 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 | `ease` | `cubic-bezier(.19, 1, .22, 1)` |
 
 - El cuadro de `Brand` va en Instrument Serif a peso 400 (`font-normal`), como el atajo `font` de `.brand-mark` en el mockup. Instrument Serif solo existe en 400: si heredara el 600 del enlace, el navegador sintetizaría la negrita.
-- Tipografías: Instrument Serif (normal y cursiva) y DM Sans, autoalojadas en WOFF2 en `src/assets/fonts/`. `Base` precarga DM Sans y Instrument Serif normal (`rel="preload"`) para que la cabecera no cambie de medida al cargarlas, y `body` lleva el fondo `ink`.
+- Tipografías: Instrument Serif (normal y cursiva) y DM Sans, autoalojadas en WOFF2 en `src/assets/fonts/`. `Base` precarga las tres (`rel="preload"`): DM Sans e Instrument Serif normal, para que la cabecera no cambie de medida al cargarlas, y la cursiva, que usan la cita de la premisa y las cursivas de los textos: sin ella, al abrir el ancla de un relato sin JavaScript el navegador calcula el desplazamiento con la tipografía de reserva y el relato queda bajo la cabecera. `body` lleva el fondo `ink`.
 - En el tema de Tailwind (`@theme` de `global.css`) los tokens son `--color-*`, `--font-serif`, `--font-sans`, `--spacing-gutter`, `--spacing-header`, `--container-container` y `--ease-ease`, y se usan como `bg-ink`, `text-paper`, `font-serif`, `px-gutter`, `min-h-header`, `max-w-container` y `ease-ease`. La altura de la cabecera cambia en los cortes sobrescribiendo `--spacing-header` en la base.
 - Dos cortes: 52rem y 42rem, como breakpoints `tablet` y `mobile` del tema (variantes `max-tablet:` y `max-mobile:`). Por debajo de 42rem la navegación se compacta, las tarjetas se apilan y los relatos pasan a carrusel.
 - Los cortes excluyen el valor límite (`width < 52rem`, `width < 42rem`), como las variantes `max-*:` de Tailwind; las `@media` de la base usan la misma forma para que a 672 px la altura de la cabecera y su rejilla salgan del mismo corte. El mockup usa `max-width` (lo incluye): solo difiere en ese píxel.
@@ -114,7 +139,7 @@ Tailwind CSS (ADR-016). Los tokens de `:root` del mockup son el tema de Tailwind
 Todo funciona sin JavaScript. Con él se añade:
 
 - **Navegación:** marca la sección actual y da fondo a la cabecera al bajar más de 40 px. El script solo pone o quita el atributo `data-scrolled` en la cabecera; el fondo opaco y la línea inferior salen de clases de Tailwind (`data-scrolled:`), y sus transiciones solo se aplican sin movimiento reducido. Sin JavaScript la cabecera conserva el degradado.
-- **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS. El script solo mueve con las flechas y actualiza el contador.
+- **Carrusel de relatos en móvil:** el desplazamiento y el ajuste por tarjeta son nativos de CSS (rejilla en columna, `grid-auto-columns: 84%`, `scroll-snap-type: x mandatory`, sin barra). El script de `StoryCarousel` muestra las flechas y el contador, calcula el índice con `scrollLeft` entre el paso de una tarjeta, escribe el contador a dos cifras, desactiva la flecha del extremo y mueve la lista al pulsar una flecha con `scrollBy` (`smooth`, o sin animación con movimiento reducido). El paso es la diferencia de `offsetLeft` entre las dos primeras tarjetas y se mide cada vez que se usa, porque cambia con el ancho; con la lista en vertical (desde 42rem) o con un solo relato vale 0 y el índice es el primero. En el extremo derecho de la lista el índice es el último. El estado se sincroniza al arrancar, en cada `scroll` de la lista (agrupado con `requestAnimationFrame`, así que el contador sigue a la lista mientras se desliza, con el dedo, la rueda o el teclado) y al cambiar el tamaño de la ventana. Solo cambia el número del `<span>`, no el contador entero.
 - **Analítica:** envía los eventos de los botones.
 
 El selector de libro, que en el mockup son pestañas con JavaScript, aquí son dos enlaces normales.
