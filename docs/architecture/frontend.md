@@ -13,7 +13,7 @@ src/
     ui.json            textos de interfaz (ADR-017)
   content.config.ts    esquemas de las colecciones y de ui.json
   assets/              imágenes originales: stories/, books/, series/ y tipografías (fonts/)
-  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher
+  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, RichText
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
                        colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
@@ -63,6 +63,7 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `AmazonButton` | Libro y formato | Enlace a la edición, en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts`. Hasta el PR-07 no lleva etiqueta de Attribution ni datos de analítica; entonces recibirá también la posición |
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
 | `BookSwitcher` | El libro actual | Dos enlaces normales entre las páginas de libro (título y número de relatos), con el actual marcado con `aria-current="page"` |
+| `RichText` | Un texto de las colecciones | Sus fragmentos de `rich-text.ts` como texto, `<em>` y `<br>`, sin contenedor: el elemento (`p`, `h1`…) lo pone quien lo usa. Lo usan la página de libro (título y resumen) y `MediaBlock` |
 
 Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
 
