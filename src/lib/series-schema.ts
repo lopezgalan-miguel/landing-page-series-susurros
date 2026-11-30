@@ -31,8 +31,9 @@ export const seriesSchema = ({ image }: SchemaContext) =>
       profiles: z.array(link),
     }),
     faq,
-    // El PR-05 fija los datos del titular; hasta entonces la clave solo puede faltar.
-    owner: z.never().optional(),
+    // Datos del titular del sitio (aviso legal): los cuatro son obligatorios. Son texto, no
+    // z.email(), para admitir los marcadores «Pendiente: …» hasta la fase 0.
+    owner: z.strictObject({ name: text, taxId: text, address: text, email: text }),
     // Hasta el PR-06 puede faltar; si está, con los mismos límites que en books.
     seo: seoWithImage(image).optional(),
   });
