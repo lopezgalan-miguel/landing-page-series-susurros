@@ -7,6 +7,7 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import RichText from '../components/RichText.astro';
 import BookSwitcher from '../components/BookSwitcher.astro';
+import MediaBlock from '../components/MediaBlock.astro';
 import { plainText } from '../lib/rich-text';
 
 export const getStaticPaths = (async () => {
@@ -17,7 +18,7 @@ export const getStaticPaths = (async () => {
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { book } = Astro.props as Props;
-const { title, summary, seo } = book.data;
+const { title, summary, premise, seo } = book.data;
 
 // title y descripción: los de seo si existe; si no, el título y el resumen sin marcas.
 const pageTitle = seo?.title ?? plainText(title);
@@ -25,14 +26,30 @@ const pageDescription = seo?.description ?? plainText(summary);
 ---
 
 <Base title={pageTitle} description={pageDescription}>
-  {/* Medidas de .story-explorer y .story-intro del mockup; arriba, la altura de la cabecera fija. */}
-  <div class="mx-auto max-w-[69rem] px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] text-center">
-    <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
-      <RichText text={title} />
-    </h1>
-    <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
-      <RichText text={summary} />
-    </p>
-    <BookSwitcher book={book} />
+  {/*
+    Medidas de .story-explorer (márgenes laterales y arriba, con la altura de la cabecera fija) y
+    de .story-shell (69rem de contenido) del mockup.
+  */}
+  <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))]">
+    <div class="mx-auto max-w-[69rem]">
+      <div class="text-center">
+        <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
+          <RichText text={title} />
+        </h1>
+        <p class="mx-auto mt-[.65rem] max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted">
+          <RichText text={summary} />
+        </p>
+      </div>
+      <BookSwitcher book={book} />
+      <MediaBlock
+        variant="premise"
+        image={premise.image}
+        alt={premise.alt}
+        eyebrow={premise.eyebrow}
+        heading={premise.heading}
+        text={premise.text}
+        quote={premise.quote}
+      />
+    </div>
   </div>
 </Base>

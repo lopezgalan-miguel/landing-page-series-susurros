@@ -58,7 +58,7 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
 | `Footer` | Nada | `Brand` y enlaces legales |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`h2` o `h3`), texto y `quote` (opcional); las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto o `h3`), texto y `quote` (opcional); las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro y formato | Enlace a la edición, en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts`. Hasta el PR-07 no lleva etiqueta de Attribution ni datos de analítica; entonces recibirá también la posición |
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
@@ -97,7 +97,7 @@ En el PR-03 el tipo de `variant` admite `premise`, `story` y `closing`; una vari
 - **Anclas.** Cada relato es un elemento con `id` igual al id de la entrada (`la-foto`) y `scroll-margin-top` de la altura de la cabecera fija (`--spacing-header`), para que no quede tapado.
 - **Faq vacía.** Los dos libros tienen hoy `faq: []`: la sección no se pinta. El orden con preguntas se prueba con una copia compilada.
 - **Relatos.** En escritorio, filas de imagen cuadrada y texto en rejilla `.82fr/1fr` que alterna con `nth-child(even)`; el número del relato sale de `order`. Las imágenes de Lamentos son de 600 × 600.
-- **Imágenes.** `Picture` de `astro:assets` con AVIF y WebP, varios anchos que nunca superan el del original, `alt`, `width` y `height`.
+- **Imágenes.** `Picture` de `astro:assets` con AVIF y WebP, varios anchos que nunca superan el del original, `alt`, `width` y `height`. Los anchos salen del original (`imageWidthsFor` de `src/lib/media-block.ts`): los de referencia que quedan claramente por debajo de él y el propio original, así que una imagen de 600 px también tiene varios. El `<img>` de reserva va en WebP, nunca en PNG ni JPEG, y cada variante da su `sizes`.
 - **`BookDetails`.** Filas, en este orden: género, relatos, páginas, idioma y fecha de publicación. Las etiquetas y el titular salen de `ui.json`. `details.language` guarda el código (`es`): el nombre visible («Español») es un texto de interfaz de `ui.json`, no de la colección; un código sin nombre en `ui.json` no se pinta. La fecha se formatea con la localización `es`. Una fila sin dato no se pinta (hoy faltan páginas y fecha).
 - **`Faq` y ficha.** No están en el mockup: se componen con los tokens y las medidas de las secciones vecinas (márgenes `gutter`, ancho `container`, `line` para separadores, `serif` en titulares).
 - **Acciones del cierre** (slot de `closing`): «Ver en Amazon» (`AmazonButton`), el fragmento (`excerpt`, pestaña nueva con `rel="noopener"`) y el enlace al otro libro. Todas con 44 px de alto como mínimo.

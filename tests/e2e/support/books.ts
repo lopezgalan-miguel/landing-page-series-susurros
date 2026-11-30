@@ -21,7 +21,15 @@ export interface BookData {
   title: string;
   number: number;
   summary: string;
-  premise: { alt: string; eyebrow: string; heading: string; text: string; quote: string };
+  // image: ruta del original relativa a src/content/books (la que escribe el YAML).
+  premise: {
+    image: string;
+    alt: string;
+    eyebrow: string;
+    heading: string;
+    text: string;
+    quote: string;
+  };
   closing: { alt: string; heading: string; text: string };
   details: {
     genre: string;
@@ -53,6 +61,10 @@ export const readBooks = (dir = root): Book[] =>
       data: parseYaml(readFileSync(path.join(booksDir(dir), name), 'utf8')) as BookData,
     }))
     .sort((a, b) => a.data.number - b.data.number);
+
+// Archivo original de la imagen de la premisa, resuelto desde la carpeta de los YAML.
+export const premiseImageFileOf = (book: Book, dir = root): string =>
+  path.resolve(booksDir(dir), book.data.premise.image);
 
 // Ruta pública de un libro: el id con barra final (web.md).
 export const bookPath = (book: Book): string => `/${book.id}/`;

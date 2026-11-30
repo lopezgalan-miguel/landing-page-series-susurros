@@ -69,6 +69,53 @@ const linkNodeModules = (dir: string): void => {
     if (!sharedCaches.has(entry)) symlinkSync(path.join(source, entry), path.join(target, entry));
 };
 
+// Copia temporal del proyecto (configuración, src/ y public/) con su propio node_modules/.
+const copyProjectTo = (prefix: string): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  for (const entry of readdirSync(root)) {
+    if (
+      /^astro\.config\./.test(entry) ||
+      ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
+    )
+      cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
+  }
+  linkNodeModules(dir);
+  return dir;
+};
+
+// Entorno de `pnpm build` y `pnpm typecheck`, sin las variables de Vitest.
+const astroEnv = (): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST'))),
+  NODE_ENV: 'production',
+  ASTRO_TELEMETRY_DISABLED: '1',
+});
+
+const runAstro = (dir: string, command: 'build' | 'check') =>
+  spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), command], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: astroEnv(),
+  });
+
+export interface CheckResult {
+  status: number | null;
+  output: string;
+}
+
+// Ejecuta `astro check` (lo mismo que `pnpm typecheck`) sobre una copia del proyecto con los
+// cambios de `prepare`. Sirve para probar que un uso mal tipado de un componente no pasa el
+// chequeo de tipos. La copia no lleva tests/: solo se comprueba src/.
+export const checkProject = ({ prepare }: Pick<BuildOptions, 'prepare'> = {}): CheckResult => {
+  const dir = copyProjectTo('content-check-');
+  try {
+    prepare?.(dir);
+    const result = runAstro(dir, 'check');
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 // Compila una copia del proyecto con `astro build`, sin las variables de Vitest, para que Astro
 // compile como en `pnpm build`. Cada compilación tarda unos segundos.
 export const buildProject = ({
@@ -76,29 +123,9 @@ export const buildProject = ({
   read = [],
   warm = false,
 }: BuildOptions = {}): BuildResult => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'content-build-'));
+  const dir = copyProjectTo('content-build-');
   try {
-    for (const entry of readdirSync(root)) {
-      if (
-        /^astro\.config\./.test(entry) ||
-        ['package.json', 'tsconfig.json', 'src', 'public'].includes(entry)
-      )
-        cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
-    }
-    linkNodeModules(dir);
-    const env: NodeJS.ProcessEnv = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST')),
-      ),
-      NODE_ENV: 'production',
-      ASTRO_TELEMETRY_DISABLED: '1',
-    };
-    const astroBuild = () =>
-      spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build'], {
-        cwd: dir,
-        encoding: 'utf8',
-        env,
-      });
+    const astroBuild = () => runAstro(dir, 'build');
     let warmup: BuildResult['warmup'];
     if (warm) {
       const first = astroBuild();

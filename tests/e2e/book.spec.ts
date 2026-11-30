@@ -9,9 +9,11 @@ import {
   pageDescriptionOf,
   pageTitleOf,
   plainOf,
+  premiseImageFileOf,
   readBooks,
   type Book,
 } from './support/books';
+import { imageFileSize, imageSizeOf, parseSrcset, widthOf } from './support/images';
 import {
   attrOf,
   buildCopy,
@@ -25,6 +27,7 @@ import {
   removeDir,
   root,
   stringsOf,
+  tagsOf,
   textNodesOf,
   titlesOf,
   writeUiInCopy,
@@ -37,6 +40,7 @@ import {
   isColor,
   px,
   stylesOf,
+  type Rgba,
 } from './support/styles';
 
 // Página de libro (docs/specs/003-libro.md, tarea 4 del plan): una ruta por cada entrada de books
@@ -1424,5 +1428,856 @@ test.describe('book switcher built from a copy with other ui.json texts', () => 
     } finally {
       removeDir(dir);
     }
+  });
+});
+
+// Premisa (docs/specs/003-libro.md, tarea 6 del plan; frontend.md, «Variantes de MediaBlock»,
+// «Cita de la premisa» e «Imágenes»): MediaBlock con la variante premise justo después del
+// selector, como .book-preface del mockup. Imagen apaisada 97/60 junto al texto en escritorio y
+// apilada por debajo de 42rem; antetítulo con línea, titular h2 en serif, texto y cita en cursiva.
+// La imagen es un <picture> de astro:assets con fuentes AVIF y WebP en varios anchos que no superan
+// el original, y un <img> con el alt de la colección, width y height. Todo está en el HTML: corre en
+// los cuatro proyectos, con y sin JavaScript.
+
+const mediaBlockComponent = 'src/components/MediaBlock.astro';
+
+// Medidas y colores del mockup (.book-preface, .preface-visual, .preface-copy, .eyebrow), en px
+// con 1rem = 16 px y el ancho de la ventana como 100vw.
+const premiseMaxWidth = 62 * 16;
+const premiseGap = (width: number) =>
+  isMobileWidth(width) ? 1.3 * 16 : clamp(1.5 * 16, 0.042 * width, 4 * 16);
+const premiseHeadingSize = (width: number) => clamp(2.1 * 16, 0.0335 * width, 3.1 * 16);
+const premiseQuoteSize = (width: number) => clamp(1.3 * 16, 0.0175 * width, 1.55 * 16);
+const premiseAspect = 97 / 60;
+const premiseColors = {
+  // .preface-voice: #ead9d2
+  quote: [234, 217, 210, 1],
+  // Borde de .preface-visual: #d3948738
+  frame: [211, 148, 135, 0x38 / 255],
+} as const satisfies Record<string, Rgba>;
+
+const premiseImageOf = (page: Page, book: Book) =>
+  mainOf(page).getByAltText(book.data.premise.alt, { exact: true });
+const premiseHeadingOf = (page: Page, book: Book) =>
+  mainOf(page).getByRole('heading', {
+    level: 2,
+    name: normalizeSpace(plainOf(book.data.premise.heading)),
+    exact: true,
+  });
+const premiseTextOf = (page: Page, text: string) =>
+  mainOf(page).getByText(normalizeSpace(plainOf(text)), { exact: true });
+
+// Abre la página y exige la imagen y el titular de la premisa: sin ellos, las pruebas que miden
+// esperarían hasta agotar el tiempo en lugar de fallar enseguida.
+const openPremise = async (page: Page, url: string, book: Book) => {
+  await openBook(page, url);
+  await expect(
+    premiseImageOf(page, book),
+    'no está la imagen de la premisa con su alt',
+  ).toHaveCount(1);
+  await expect(premiseHeadingOf(page, book), 'no está el titular h2 de la premisa').toHaveCount(1);
+};
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface PremiseStructure {
+  blockIsMain: boolean;
+  navBeforeBlock: boolean;
+  nested: boolean;
+  between: { texts: string[]; elements: string[] };
+  firstImageIsPremise: boolean;
+  firstH2IsPremise: boolean;
+  texts: string[];
+  headings: string[];
+  interactive: number;
+  images: number;
+  pictures: number;
+  parts: Record<'eyebrow' | 'text' | 'quote', { tag: string; insideHeading: boolean } | null>;
+  order: string[];
+  textContainsQuote: boolean;
+  boxes: Record<'block' | 'imageItem' | 'copyItem' | 'image', Box | null> &
+    Record<'eyebrow' | 'heading' | 'text' | 'quote', Box | null>;
+  copyTextAlign: string;
+}
+
+// Estructura de la premisa en la página: el bloque es el antecesor común más cercano de la imagen y
+// del titular; sus columnas, los hijos directos del bloque que contienen cada uno.
+const premiseStructureOf = (page: Page, book: Book): Promise<PremiseStructure | null> =>
+  page.evaluate(
+    ({ alt, heading, eyebrow, text, quote, label }) => {
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const norm = (value: string | null) => (value ?? '').replace(/\s+/g, ' ').trim();
+      const image = [...main.querySelectorAll('img')].find(
+        (img) => img.getAttribute('alt') === alt,
+      );
+      const h2 = [...main.querySelectorAll('h2')].find(
+        (item) => norm(item.textContent) === heading,
+      );
+      const nav = [...main.querySelectorAll('nav')].find(
+        (item) => item.getAttribute('aria-label') === label,
+      );
+      if (!image || !h2 || !nav) return null;
+      let block: Element | null = image.parentElement;
+      while (block && !block.contains(h2)) block = block.parentElement;
+      if (!block) return null;
+      const follows = (a: Node, b: Node) =>
+        !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !a.contains(b) &&
+        !b.contains(a);
+      const visibleTexts = (root: Node, keep: (node: Node) => boolean) => {
+        const found: string[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+          if (
+            /\S/.test(node.textContent ?? '') &&
+            !node.parentElement?.closest('script, style, template, noscript') &&
+            keep(node)
+          )
+            found.push(norm(node.textContent));
+        return found;
+      };
+      const container = block;
+      const between = (node: Node) => follows(nav, node) && follows(node, container);
+      // El elemento más interno del bloque cuyo texto es exactamente el buscado.
+      const elementWithText = (wanted: string) => {
+        const matches = [...container.querySelectorAll('*')].filter(
+          (element) => norm(element.textContent) === wanted,
+        );
+        return (
+          matches.find(
+            (element) => !matches.some((other) => other !== element && element.contains(other)),
+          ) ?? null
+        );
+      };
+      const parts = {
+        eyebrow: elementWithText(eyebrow),
+        text: elementWithText(text),
+        quote: elementWithText(quote),
+      };
+      const describe = (element: Element | null) =>
+        element
+          ? { tag: element.tagName, insideHeading: !!element.closest('h1, h2, h3, h4, h5, h6') }
+          : null;
+      const named: [string, Element | null][] = [
+        ['eyebrow', parts.eyebrow],
+        ['heading', h2],
+        ['text', parts.text],
+        ['quote', parts.quote],
+      ];
+      const ordered = named
+        .filter((entry): entry is [string, Element] => entry[1] !== null)
+        .sort(([, a], [, b]) => (a === b ? 0 : follows(a, b) ? -1 : 1))
+        .map(([name]) => name);
+      const childContaining = (target: Element) =>
+        [...container.children].find((child) => child.contains(target)) ?? null;
+      const boxOf = (element: Element | null) => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      const copyItem = childContaining(h2);
+      return {
+        blockIsMain: container === main,
+        navBeforeBlock: follows(nav, container),
+        nested: nav.contains(container) || container.contains(nav),
+        between: {
+          texts: visibleTexts(main, between),
+          elements: [
+            ...main.querySelectorAll(
+              'a, button, img, picture, svg, figure, section, article, ul, ol, dl, h1, h2, h3, h4, h5, h6',
+            ),
+          ]
+            .filter(between)
+            .map((element) => element.outerHTML.slice(0, 80)),
+        },
+        firstImageIsPremise: main.querySelector('img') === image,
+        firstH2IsPremise: main.querySelector('h2') === h2,
+        texts: visibleTexts(container, () => true),
+        headings: [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(
+          (element) => element.tagName,
+        ),
+        interactive: container.querySelectorAll('a, button, input, select, textarea').length,
+        images: container.querySelectorAll('img').length,
+        pictures: container.querySelectorAll('picture').length,
+        parts: {
+          eyebrow: describe(parts.eyebrow),
+          text: describe(parts.text),
+          quote: describe(parts.quote),
+        },
+        order: ordered,
+        textContainsQuote: !!parts.text && !!parts.quote && parts.text.contains(parts.quote),
+        boxes: {
+          block: boxOf(container),
+          imageItem: boxOf(childContaining(image)),
+          copyItem: boxOf(copyItem),
+          image: boxOf(image),
+          eyebrow: boxOf(parts.eyebrow),
+          heading: boxOf(h2),
+          text: boxOf(parts.text),
+          quote: boxOf(parts.quote),
+        },
+        copyTextAlign: copyItem ? getComputedStyle(copyItem).textAlign : '',
+      };
+    },
+    {
+      alt: book.data.premise.alt,
+      heading: normalizeSpace(plainOf(book.data.premise.heading)),
+      eyebrow: normalizeSpace(plainOf(book.data.premise.eyebrow)),
+      text: normalizeSpace(plainOf(book.data.premise.text)),
+      quote: normalizeSpace(plainOf(book.data.premise.quote)),
+      label: ui.bookSwitcher.label,
+    },
+  );
+
+// Atributos de la imagen de la premisa: el <picture> que la envuelve, sus <source> y el <img>.
+interface PictureMarkup {
+  parent: string;
+  sources: {
+    type: string | null;
+    srcset: string | null;
+    sizes: string | null;
+    media: string | null;
+  }[];
+  img: {
+    src: string | null;
+    srcset: string | null;
+    sizes: string | null;
+    alt: string | null;
+    width: string | null;
+    height: string | null;
+  };
+}
+
+const pictureMarkupOf = (image: Locator): Promise<PictureMarkup> =>
+  image.evaluate((img) => {
+    const picture = img.parentElement;
+    return {
+      parent: picture?.tagName ?? '',
+      sources: [...(picture?.querySelectorAll(':scope > source') ?? [])].map((source) => ({
+        type: source.getAttribute('type'),
+        srcset: source.getAttribute('srcset'),
+        sizes: source.getAttribute('sizes'),
+        media: source.getAttribute('media'),
+      })),
+      img: {
+        src: img.getAttribute('src'),
+        srcset: img.getAttribute('srcset'),
+        sizes: img.getAttribute('sizes'),
+        alt: img.getAttribute('alt'),
+        width: img.getAttribute('width'),
+        height: img.getAttribute('height'),
+      },
+    };
+  });
+
+// Tipo MIME de una URL de imagen por su extensión.
+const typeOfUrl = (url: string) => {
+  const extension = new URL(url, 'http://localhost').pathname.match(/\.([a-z0-9]+)$/i)?.[1];
+  return extension ? `image/${extension.toLowerCase().replace('jpg', 'jpeg')}` : '';
+};
+
+// Todas las URL de imagen de un <picture>: los srcset de las fuentes, el src y el srcset del <img>.
+const pictureUrlsOf = (markup: PictureMarkup) => {
+  const candidates = [
+    ...markup.sources.flatMap((source) => parseSrcset(source.srcset ?? '')),
+    ...parseSrcset(markup.img.srcset ?? ''),
+  ];
+  const urls = new Set(candidates.map(({ url }) => url));
+  if (markup.img.src) urls.add(markup.img.src);
+  return { candidates, urls: [...urls] };
+};
+
+// Valor de un atributo sizes en esta ventana: la primera condición que se cumple da el ancho (en
+// px CSS); «auto» se devuelve tal cual (el navegador usa el ancho de la maqueta).
+const resolveSizes = (page: Page, sizes: string) =>
+  page.evaluate((value) => {
+    const splitTop = (text: string, separator: RegExp) => {
+      const parts: string[] = [];
+      let depth = 0;
+      let current = '';
+      for (const char of text) {
+        if (char === '(') depth += 1;
+        if (char === ')') depth -= 1;
+        if (depth === 0 && separator.test(char)) {
+          if (current.trim()) parts.push(current.trim());
+          current = '';
+        } else current += char;
+      }
+      if (current.trim()) parts.push(current.trim());
+      return parts;
+    };
+    for (const entry of splitTop(value, /,/)) {
+      const tokens = splitTop(entry, /\s/);
+      const length = tokens.pop() ?? '';
+      const condition = tokens.join(' ');
+      if (condition && !window.matchMedia(condition).matches) continue;
+      if (length === 'auto') return 'auto';
+      const probe = document.createElement('div');
+      probe.style.cssText = `position:absolute;visibility:hidden;height:1px;width:${length}`;
+      document.body.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    }
+    return window.innerWidth;
+  }, sizes);
+
+// Maqueta de la premisa en la ventana actual (.book-preface del mockup): dos columnas desde 42rem
+// y una por debajo. Con `pageScroll`, además, la página entera no se desplaza en horizontal.
+const expectPremiseLayout = async (page: Page, book: Book, { pageScroll = true } = {}) => {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('Sin viewport');
+  const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  const structure = await premiseStructureOf(page, book);
+  const boxes = structure?.boxes;
+  if (!boxes?.block || !boxes.imageItem || !boxes.copyItem || !boxes.image)
+    throw new Error('Faltan las cajas de la premisa');
+  const { block, imageItem, copyItem, image } = boxes;
+  expect(imageItem).not.toEqual(copyItem);
+  const gap = premiseGap(viewport.width);
+  // Ancho de .book-preface: 62rem como máximo, dentro de los márgenes, y centrado.
+  const width = Math.min(premiseMaxWidth, clientWidth - 2 * gutterOf(viewport.width));
+  expect(Math.abs(block.width - width)).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(block.x + block.width / 2 - clientWidth / 2)).toBeLessThanOrEqual(1);
+
+  if (isMobileWidth(viewport.width)) {
+    // Por debajo de 42rem: una columna, la imagen encima y el texto debajo, con 1.3rem.
+    expect(Math.abs(imageItem.width - width)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(copyItem.width - width)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(imageItem.x - block.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(copyItem.y - (imageItem.y + imageItem.height) - gap)).toBeLessThanOrEqual(1.5);
+  } else {
+    // En escritorio: dos columnas 1.25fr / 1fr, la imagen a la izquierda, centradas en vertical.
+    const columns = width - gap;
+    expect(Math.abs(imageItem.width - (columns * 1.25) / 2.25)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(copyItem.width - columns / 2.25)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(imageItem.x - block.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(copyItem.x - (imageItem.x + imageItem.width) - gap)).toBeLessThanOrEqual(1.5);
+    const middle = (box: Box) => box.y + box.height / 2;
+    expect(Math.abs(middle(imageItem) - middle(copyItem))).toBeLessThanOrEqual(1.5);
+  }
+  // La imagen llena su columna (salvo el borde de 1 px) con la proporción 97/60 del mockup.
+  expect(Math.abs(image.width - imageItem.width)).toBeLessThanOrEqual(2.5);
+  expect(Math.abs(image.width / image.height - premiseAspect)).toBeLessThanOrEqual(0.02);
+  expect(image.x).toBeGreaterThanOrEqual(0);
+  expect(image.x + image.width).toBeLessThanOrEqual(clientWidth);
+  // Marco de .preface-visual: borde de 1 px en #d3948738 alrededor de la imagen.
+  const frame = await premiseImageOf(page, book).evaluate((img) => {
+    for (let node = img.parentElement; node && node.tagName !== 'MAIN'; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.borderTopStyle === 'solid' && Number.parseFloat(style.borderTopWidth) > 0)
+        return {
+          width: [
+            style.borderTopWidth,
+            style.borderRightWidth,
+            style.borderBottomWidth,
+            style.borderLeftWidth,
+          ],
+          color: style.borderTopColor,
+        };
+    }
+    return null;
+  });
+  expect(frame, 'la imagen no tiene el borde de .preface-visual').not.toBeNull();
+  expect(frame?.width).toEqual(['1px', '1px', '1px', '1px']);
+  expectColor(frame?.color ?? '', premiseColors.frame, 'borde de la imagen');
+  // Sin desplazamiento horizontal: el bloque cabe en la ventana y, con pageScroll, la página.
+  expect(block.x).toBeGreaterThanOrEqual(0);
+  expect(block.x + block.width).toBeLessThanOrEqual(clientWidth);
+  if (!pageScroll) return;
+  const { scrollWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+};
+
+for (const book of books) {
+  const url = bookPath(book);
+  const { premise } = book.data;
+  const expected = {
+    eyebrow: normalizeSpace(plainOf(premise.eyebrow)),
+    heading: normalizeSpace(plainOf(premise.heading)),
+    text: normalizeSpace(plainOf(premise.text)),
+    quote: normalizeSpace(plainOf(premise.quote)),
+  };
+  const original = imageFileSize(premiseImageFileOf(book));
+  const others = books.filter((other) => other.id !== book.id);
+
+  test.describe(`premise on ${url}`, () => {
+    test('comes right after the book switcher: the first image and the first h2 of main', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      const structure = await premiseStructureOf(page, book);
+      expect(structure, 'faltan el selector, la imagen o el titular de la premisa').not.toBeNull();
+      expect(structure?.blockIsMain, 'la imagen y el titular no comparten bloque').toBe(false);
+      expect(structure?.nested).toBe(false);
+      expect(structure?.navBeforeBlock).toBe(true);
+      // Nada entre el selector y la premisa: ni texto, ni enlaces, ni imágenes, ni titulares.
+      expect(structure?.between).toEqual({ texts: [], elements: [] });
+      expect(structure?.firstImageIsPremise).toBe(true);
+      expect(structure?.firstH2IsPremise).toBe(true);
+    });
+
+    test('shows the eyebrow, an h2 heading, the text and the quote of the book, in that order and nothing else', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      const structure = await premiseStructureOf(page, book);
+      expect(structure).not.toBeNull();
+      // Exactamente los cuatro textos de la colección, en el orden del mockup.
+      expect(normalizeSpace((structure?.texts ?? []).join(' '))).toBe(
+        [expected.eyebrow, expected.heading, expected.text, expected.quote].join(' '),
+      );
+      expect(structure?.order).toEqual(['eyebrow', 'heading', 'text', 'quote']);
+      // Un solo titular, h2 (frontend.md, «Titulares sin saltos»); el antetítulo no es un titular.
+      expect(structure?.headings).toEqual(['H2']);
+      expect(structure?.parts.eyebrow?.insideHeading).toBe(false);
+      expect(structure?.parts.eyebrow?.tag).not.toMatch(/^H[1-6]$/);
+      // Texto y cita, cada uno en su propio párrafo: la cita no va dentro del texto.
+      expect(structure?.parts.text).toEqual({ tag: 'P', insideHeading: false });
+      expect(structure?.parts.quote).toEqual({ tag: 'P', insideHeading: false });
+      expect(structure?.textContainsQuote).toBe(false);
+      // Una sola imagen, en un <picture>, y sin acciones: la premisa no lleva enlaces ni botones.
+      expect(structure?.images).toBe(1);
+      expect(structure?.pictures).toBe(1);
+      expect(structure?.interactive).toBe(0);
+      for (const target of [
+        premiseImageOf(page, book),
+        premiseHeadingOf(page, book),
+        premiseTextOf(page, premise.eyebrow),
+        premiseTextOf(page, premise.text),
+        premiseTextOf(page, premise.quote),
+      ]) {
+        await target.scrollIntoViewIfNeeded();
+        await expect(target).toBeVisible();
+        await expect.poll(() => effectiveOpacity(target)).toBe(1);
+      }
+      // El antetítulo se escribe tal cual en el HTML: la mayúscula es cosa del CSS.
+      await expect(premiseTextOf(page, premise.eyebrow)).toHaveText(expected.eyebrow);
+      // Sin asteriscos sin convertir y sin los textos del otro libro.
+      const html = await mainOf(page).innerHTML();
+      expect(textNodesOf(html).filter((text) => text.includes('*'))).toEqual([]);
+      for (const other of others)
+        await expect(
+          mainOf(page).getByText(normalizeSpace(plainOf(other.data.premise.heading))),
+        ).toHaveCount(0);
+    });
+
+    test('styles eyebrow, heading, text and quote like .preface-copy of the mockup', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Sin viewport');
+
+      // Antetítulo (.eyebrow.eyebrow-line): rosa, 12 px, 600, mayúsculas, tracking .18em y una
+      // línea de 1.45rem × 1 px delante.
+      const eyebrow = premiseTextOf(page, premise.eyebrow);
+      const eyebrowStyle = await stylesOf(eyebrow, [
+        'color',
+        'font-size',
+        'font-weight',
+        'text-transform',
+        'letter-spacing',
+        'font-family',
+      ]);
+      expectColor(eyebrowStyle.color ?? '', colors.rose, 'antetítulo');
+      expectPx(eyebrowStyle['font-size'] ?? '', 12, 'tamaño del antetítulo');
+      expect(eyebrowStyle['font-weight']).toBe('600');
+      expect(eyebrowStyle['text-transform']).toBe('uppercase');
+      expectPx(eyebrowStyle['letter-spacing'] ?? '', 0.18 * 12, 'tracking del antetítulo', 0.1);
+      expect(eyebrowStyle['font-family']).toMatch(/^"?DM Sans"?/);
+      const line = await stylesOf(
+        eyebrow,
+        ['content', 'display', 'width', 'height', 'background-color'],
+        '::before',
+      );
+      expect(line.content, 'el antetítulo no tiene la línea ::before').not.toMatch(
+        /^(none|normal)$/,
+      );
+      expect(line.display).not.toBe('none');
+      expectPx(line.width ?? '', 1.45 * 16, 'ancho de la línea del antetítulo', 0.1);
+      expectPx(line.height ?? '', 1, 'alto de la línea del antetítulo');
+      expectColor(line['background-color'] ?? '', colors.rose, 'línea del antetítulo');
+
+      // Titular (.preface-copy h4): Instrument Serif 400, paper, clamp(2.1rem, 3.35vw, 3.1rem)/1.02.
+      const heading = await stylesOf(premiseHeadingOf(page, book), [
+        'font-family',
+        'font-weight',
+        'font-style',
+        'font-size',
+        'line-height',
+        'color',
+      ]);
+      expect(heading['font-family']).toMatch(/^"?Instrument Serif"?/);
+      expect(heading['font-weight']).toBe('400');
+      expect(heading['font-style']).toBe('normal');
+      expectPx(
+        heading['font-size'] ?? '',
+        premiseHeadingSize(viewport.width),
+        'tamaño del titular',
+        0.1,
+      );
+      expectPx(
+        heading['line-height'] ?? '',
+        premiseHeadingSize(viewport.width) * 1.02,
+        'interlineado del titular',
+        0.5,
+      );
+      expectColor(heading.color ?? '', colors.paper, 'titular');
+
+      // Texto: muted, como máximo 30rem de ancho.
+      const text = premiseTextOf(page, premise.text);
+      const textStyle = await stylesOf(text, ['color', 'font-style']);
+      expectColor(textStyle.color ?? '', colors.muted, 'texto de la premisa');
+      expect(textStyle['font-style']).toBe('normal');
+      const textBox = await text.boundingBox();
+      if (!textBox) throw new Error('El texto no tiene caja');
+      expect(textBox.width).toBeLessThanOrEqual(30 * 16 + 0.5);
+
+      // Cita (.preface-voice): Instrument Serif en cursiva, #ead9d2, clamp(1.3rem, 1.75vw, 1.55rem)/1.25.
+      const quote = await stylesOf(premiseTextOf(page, premise.quote), [
+        'font-family',
+        'font-style',
+        'font-weight',
+        'font-size',
+        'line-height',
+        'color',
+      ]);
+      expect(quote['font-family']).toMatch(/^"?Instrument Serif"?/);
+      expect(quote['font-style']).toBe('italic');
+      expect(quote['font-weight']).toBe('400');
+      expectPx(
+        quote['font-size'] ?? '',
+        premiseQuoteSize(viewport.width),
+        'tamaño de la cita',
+        0.1,
+      );
+      expectPx(
+        quote['line-height'] ?? '',
+        premiseQuoteSize(viewport.width) * 1.25,
+        'interlineado de la cita',
+        0.5,
+      );
+      expectColor(quote.color ?? '', premiseColors.quote, 'cita');
+
+      // Separaciones verticales del mockup: .8rem sobre el titular, .9rem bajo él y sobre la cita.
+      const structure = await premiseStructureOf(page, book);
+      const boxes = structure?.boxes;
+      if (!boxes?.eyebrow || !boxes.heading || !boxes.text || !boxes.quote)
+        throw new Error('Faltan las cajas del texto de la premisa');
+      expect(
+        Math.abs(boxes.heading.y - (boxes.eyebrow.y + boxes.eyebrow.height) - 0.8 * 16),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(boxes.text.y - (boxes.heading.y + boxes.heading.height) - 0.9 * 16),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(boxes.quote.y - (boxes.text.y + boxes.text.height) - 0.9 * 16),
+      ).toBeLessThanOrEqual(1);
+      // El texto de la premisa va alineado a la izquierda, no centrado como el resumen.
+      expect(structure?.copyTextAlign).toMatch(/^(start|left)$/);
+    });
+
+    test('lays out image and text side by side from 42rem and stacked below, without horizontal scroll', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      await expectPremiseLayout(page, book);
+    });
+
+    // El corte es el de 42rem (max-mobile), no el de 52rem (max-tablet): a 700 y 820 px ya son dos
+    // columnas, a 660 px y a 320 px una. Comprueba el bloque, no el resto de la página.
+    for (const width of [320, 660, 700, 820]) {
+      test(`keeps the layout of its breakpoint at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openPremise(page, url, book);
+        await expectPremiseLayout(page, book, { pageScroll: false });
+      });
+    }
+
+    test('serves the image in a <picture> with AVIF and WebP sources in several widths and an <img> with alt, width and height', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      const markup = await pictureMarkupOf(premiseImageOf(page, book));
+      expect(markup.parent).toBe('PICTURE');
+      // Dos fuentes, AVIF primero: el navegador usa la primera que entiende.
+      expect(markup.sources.map(({ type }) => type)).toEqual(['image/avif', 'image/webp']);
+      const widthSets: number[][] = [];
+      for (const source of markup.sources) {
+        expect(source.media, 'las fuentes no se eligen por media').toBeNull();
+        expect((source.sizes ?? '').trim().length, `${source.type} sin sizes`).toBeGreaterThan(0);
+        const candidates = parseSrcset(source.srcset ?? '');
+        // Varios anchos, todos con descriptor w, distintos y sin superar el original.
+        const widths = candidates.map(({ descriptor }) => widthOf(descriptor));
+        expect(widths.every(Number.isInteger), source.srcset ?? '').toBe(true);
+        expect(new Set(widths).size).toBe(widths.length);
+        expect(widths.length).toBeGreaterThanOrEqual(2);
+        expect(Math.max(...widths)).toBeLessThanOrEqual(original.width);
+        for (const { url: candidate } of candidates) expect(typeOfUrl(candidate)).toBe(source.type);
+        widthSets.push([...widths].sort((a, b) => a - b));
+      }
+      // Los mismos anchos en AVIF y en WebP.
+      expect(widthSets[0]).toEqual(widthSets[1]);
+      // <img> de reserva: el alt de la colección, width y height enteros con la proporción del
+      // original y en WebP o AVIF, nunca PNG ni JPEG.
+      expect(markup.img.alt).toBe(premise.alt);
+      expect(markup.img.width).toMatch(/^\d+$/);
+      expect(markup.img.height).toMatch(/^\d+$/);
+      const width = Number(markup.img.width);
+      const height = Number(markup.img.height);
+      expect(width).toBeGreaterThan(0);
+      expect(width).toBeLessThanOrEqual(original.width);
+      expect(Math.abs(height - (width * original.height) / original.width)).toBeLessThanOrEqual(1);
+      const { urls } = pictureUrlsOf(markup);
+      expect(urls.length).toBeGreaterThanOrEqual(2);
+      for (const candidate of urls) expect(typeOfUrl(candidate)).toMatch(/^image\/(avif|webp)$/);
+      expect(typeOfUrl(markup.img.src ?? '')).toMatch(/^image\/(avif|webp)$/);
+      for (const { descriptor } of parseSrcset(markup.img.srcset ?? ''))
+        expect(widthOf(descriptor)).toBeLessThanOrEqual(original.width);
+    });
+
+    test('every image URL of the premise responds 200 with a real AVIF or WebP no wider than the original', async ({
+      page,
+      request,
+    }) => {
+      await openPremise(page, url, book);
+      const markup = await pictureMarkupOf(premiseImageOf(page, book));
+      const { candidates, urls } = pictureUrlsOf(markup);
+      expect(urls.length).toBeGreaterThanOrEqual(4);
+      const sizes = new Map<string, { width: number; height: number; format: string }>();
+      for (const candidate of urls) {
+        const response = await request.get(candidate);
+        expect(response.status(), candidate).toBe(200);
+        const type = response.headers()['content-type'] ?? '';
+        expect(type, candidate).toMatch(/^image\/(avif|webp)\b/);
+        // El tipo servido es el de la extensión y el archivo lo es de verdad.
+        expect(type.split(';')[0]).toBe(typeOfUrl(candidate));
+        const size = imageSizeOf(await response.body());
+        expect(size, `${candidate} no es un AVIF ni un WebP`).not.toBeNull();
+        expect(`image/${size?.format}`).toBe(typeOfUrl(candidate));
+        if (!size) continue;
+        // Ningún ancho supera el original y se conserva la proporción.
+        expect(size.width, candidate).toBeLessThanOrEqual(original.width);
+        expect(
+          Math.abs(size.height - (size.width * original.height) / original.width),
+          candidate,
+        ).toBeLessThanOrEqual(1);
+        sizes.set(candidate, size);
+      }
+      // El descriptor de cada candidato dice el ancho real del archivo.
+      for (const { url: candidate, descriptor } of candidates)
+        expect(sizes.get(candidate)?.width, `${candidate} ${descriptor}`).toBe(widthOf(descriptor));
+    });
+
+    test('loads the image from the AVIF source, with sizes that fit its rendered width', async ({
+      page,
+    }) => {
+      await openPremise(page, url, book);
+      const image = premiseImageOf(page, book);
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          image.evaluate(
+            (img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth,
+          ),
+        )
+        .toBeGreaterThan(0);
+      const loaded = await image.evaluate((img) => {
+        const element = img as HTMLImageElement;
+        return {
+          naturalWidth: element.naturalWidth,
+          naturalHeight: element.naturalHeight,
+          currentSrc: element.currentSrc,
+          renderedWidth: element.getBoundingClientRect().width,
+          loading: element.getAttribute('loading'),
+        };
+      });
+      expect(loaded.naturalWidth).toBeGreaterThan(0);
+      expect(loaded.naturalHeight).toBeGreaterThan(0);
+      expect(loaded.naturalWidth).toBeLessThanOrEqual(original.width);
+      // Chrome entiende AVIF: usa la primera fuente.
+      const markup = await pictureMarkupOf(image);
+      const avif = markup.sources.find(({ type }) => type === 'image/avif');
+      expect(avif, 'no hay fuente AVIF').toBeDefined();
+      const avifUrls = parseSrcset(avif?.srcset ?? '').map(
+        ({ url: candidate }) => new URL(candidate, page.url()).href,
+      );
+      expect(avifUrls).toContain(loaded.currentSrc);
+      // sizes describe el ancho con que se pinta la imagen: ni menos (se vería borrosa) ni mucho
+      // más (descargaría un archivo de más, como con 100vw en escritorio).
+      const resolved = await resolveSizes(page, avif?.sizes ?? '');
+      if (resolved === 'auto') expect(loaded.loading).toBe('lazy');
+      else {
+        expect(resolved).toBeGreaterThanOrEqual(loaded.renderedWidth - 1);
+        expect(resolved).toBeLessThanOrEqual(
+          Math.max(loaded.renderedWidth * 1.4, loaded.renderedWidth + 48),
+        );
+      }
+    });
+  });
+
+  test.describe(`served HTML of the premise on ${url} (no JavaScript involved)`, () => {
+    test('already contains the premise after the switcher, with its picture, eyebrow, h2, text and quote', async ({
+      request,
+    }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const switchers = switcherBlocksOf(main, ui.bookSwitcher.label);
+      expect(switchers).toHaveLength(1);
+      const switcherEnd = main.indexOf('</nav>', switchers[0]?.index ?? 0) + '</nav>'.length;
+      const after = main.slice(switcherEnd);
+      // La imagen de la premisa: un <picture> con fuentes AVIF y WebP y el <img> con su alt.
+      const picture = after.match(/<picture\b[^>]*>([\s\S]*?)<\/picture>/i);
+      expect(picture, 'no hay <picture> después del selector').not.toBeNull();
+      const sources = tagsOf(picture?.[1] ?? '', 'source');
+      expect(sources.map((tag) => attrOf(tag, 'type'))).toEqual(['image/avif', 'image/webp']);
+      for (const tag of sources) {
+        const widths = parseSrcset(decodeEntities(attrOf(tag, 'srcset') ?? '')).map(
+          ({ descriptor }) => widthOf(descriptor),
+        );
+        expect(widths.length).toBeGreaterThanOrEqual(2);
+        expect(Math.max(...widths)).toBeLessThanOrEqual(original.width);
+      }
+      const imgs = tagsOf(picture?.[1] ?? '', 'img');
+      expect(imgs).toHaveLength(1);
+      expect(decodeEntities(attrOf(imgs[0] ?? '', 'alt') ?? '')).toBe(premise.alt);
+      expect(attrOf(imgs[0] ?? '', 'width')).toMatch(/^\d+$/);
+      expect(attrOf(imgs[0] ?? '', 'height')).toMatch(/^\d+$/);
+      // El primer <img> de main es el de la premisa y el primer h2, su titular.
+      expect(decodeEntities(attrOf(tagsOf(main, 'img')[0] ?? '', 'alt') ?? '')).toBe(premise.alt);
+      const firstH2 = main.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? '';
+      expect(normalizeSpace(textNodesOf(firstH2).join(' '))).toBe(expected.heading);
+      // Los textos, en el orden del mockup y ya en el HTML, justo después del selector.
+      const texts = textNodesOf(after);
+      expect(texts.slice(0, 4)).toEqual([
+        expected.eyebrow,
+        expected.heading,
+        expected.text,
+        expected.quote,
+      ]);
+      // Entre el selector y el <picture> o el primer texto no hay enlaces, titulares ni imágenes.
+      const premiseStart = Math.min(
+        after.search(/<picture\b/i),
+        after.indexOf(expected.eyebrow) === -1 ? Infinity : after.indexOf(expected.eyebrow),
+      );
+      expect(after.slice(0, premiseStart)).not.toMatch(/<(a|button|img|h[1-6])\b/i);
+    });
+  });
+}
+
+// Marcado de un componente sin código: quita el frontmatter, los comentarios y los scripts, y
+// sustituye cada expresión {…} de primer nivel (con sus llaves anidadas y sus cadenas) por {}.
+const componentMarkupOf = (source: string) => {
+  const markup = source
+    .replace(/^---[\s\S]*?\n---/, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '');
+  let result = '';
+  let depth = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < markup.length; index += 1) {
+    const char = markup[index] ?? '';
+    if (depth > 0) {
+      if (quote) {
+        if (char === '\\') index += 1;
+        else if (char === quote) quote = null;
+      } else if (char === "'" || char === '"' || char === '`') quote = char;
+      else if (char === '{') depth += 1;
+      else if (char === '}') {
+        depth -= 1;
+        if (depth === 0) result += '{}';
+      }
+    } else if (char === '{') depth = 1;
+    else result += char;
+  }
+  return result;
+};
+
+const readMediaBlock = () => {
+  const file = path.join(root, mediaBlockComponent);
+  expect(existsSync(file), `falta ${mediaBlockComponent}`).toBe(true);
+  return readFileSync(file, 'utf8');
+};
+
+test.describe(`${mediaBlockComponent}: one component for every variant, without texts`, () => {
+  test('is imported by the book page and used with variant="premise" right after the switcher', () => {
+    readMediaBlock();
+    const source = readTemplate();
+    expect(source).toMatch(
+      /import\s+MediaBlock\s+from\s+['"][./]*components\/MediaBlock(\.astro)?['"]/,
+    );
+    const markup = source.replace(/^---[\s\S]*?\n---/, '');
+    const premiseUsage = markup.search(
+      /<MediaBlock\b[^>]*?\bvariant=(?:"premise"|\{\s*['"]premise['"]\s*\})/,
+    );
+    expect(premiseUsage, 'no hay <MediaBlock variant="premise">').toBeGreaterThan(0);
+    expect(premiseUsage).toBeGreaterThan(markup.search(/<BookSwitcher\b/));
+    // La premisa sale de la entrada del libro, no de textos escritos en la plantilla.
+    expect(markup).toMatch(/premise\.(image|alt|heading|text|quote|eyebrow)\b|\.\.\.\s*\w*premise/);
+  });
+
+  test('paints the image with Picture from astro:assets, never with a bare <img>', () => {
+    const source = readMediaBlock();
+    expect(source).toMatch(/import\s*\{[^}]*\bPicture\b[^}]*\}\s*from\s*['"]astro:assets['"]/);
+    const markup = componentMarkupOf(source);
+    expect(markup).toMatch(/<Picture\b/);
+    expect(markup).not.toMatch(/<img\b/i);
+  });
+
+  test('types variant with the union exported from src/lib/media-block.ts', () => {
+    const source = readMediaBlock();
+    expect(source).toMatch(
+      /import\s+(type\s+)?\{[^}]*\bMediaBlockVariant\b[^}]*\}\s*from\s*['"][./]*lib\/media-block(\.ts)?['"]/,
+    );
+    expect(source).toMatch(/\bvariant\s*:\s*MediaBlockVariant\b/);
+  });
+
+  test('has no literal text between tags', () => {
+    const texts = [...componentMarkupOf(readMediaBlock()).matchAll(/>([^<>]*)</g)]
+      .map((match) => (match[1] ?? '').replace(/\{\}/g, '').trim())
+      .filter((text) => /\p{L}/u.test(text));
+    expect(texts).toEqual([]);
+  });
+
+  test('has no literal human-readable attribute values', () => {
+    const markup = componentMarkupOf(readMediaBlock());
+    const literals = textAttributes.flatMap((name) =>
+      [...markup.matchAll(new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`, 'g'))].map(
+        (match) => `${name}="${match[1]}"`,
+      ),
+    );
+    expect(literals).toEqual([]);
+  });
+
+  test('names no book, copies no text of the books or of ui.json and no image path', () => {
+    const source = readMediaBlock();
+    const bookTexts = books.flatMap(({ id, data }) => [
+      id,
+      data.title,
+      data.premise.alt,
+      data.premise.eyebrow,
+      data.premise.heading,
+      data.premise.text,
+      data.premise.quote,
+    ]);
+    expect(bookTexts.filter((text) => source.includes(text))).toEqual([]);
+    const uiTexts = stringsOf(ui).filter((text) => /\p{L}{3}/u.test(text));
+    expect(uiTexts.filter((text) => source.includes(text))).toEqual([]);
+    expect(source).not.toMatch(/\.(webp|avif|png|jpe?g)\b/i);
+    expect(source).not.toMatch(/assets\//);
   });
 });
