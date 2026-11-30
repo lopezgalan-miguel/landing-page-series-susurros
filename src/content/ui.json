@@ -15,7 +15,8 @@
   "home": {
     "booksHeading": "Los libros",
     "discover": "Descubrir los libros",
-    "scroll": "Desplázate para explorar"
+    "scroll": "Desplázate para explorar",
+    "seeStories": "Ver los {count} relatos"
   },
   "notFound": {
     "title": "Página no encontrada",

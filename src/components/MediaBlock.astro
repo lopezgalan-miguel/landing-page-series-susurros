@@ -5,7 +5,8 @@
 // HTML es el mismo. Los textos pasan por RichText (cursiva y saltos, sin HTML). La imagen es un
 // <picture> en AVIF y WebP, en varios anchos que no superan el original y con reserva en WebP,
 // como el Picture de astro:assets; se compone aquí con getImage porque Picture no admite un
-// <source media> para la imagen de móvil del hero. Las acciones, si las hay, van en el slot.
+// <source media> para la imagen de móvil del hero. Las acciones, si las hay, van en el slot. El
+// fondo de book es una propiedad CSS (--books-background) que pone quien contiene las tarjetas.
 import type { ImageMetadata } from 'astro';
 import { getImage } from 'astro:assets';
 import RichText from './RichText.astro';
@@ -32,6 +33,8 @@ interface Props {
 interface Composition {
   root: string;
   visual: string;
+  // Marco del <picture>: la cubierta inclinada de book; las demás, un bloque sin más.
+  picture: string;
   image: string;
   // Ancho con que se pinta la imagen, para que el navegador elija el archivo del srcset.
   sizes: string;
@@ -71,6 +74,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     root: 'relative isolate grid min-h-[max(44rem,100svh)] items-center overflow-clip px-gutter pt-[calc(var(--spacing-header)+3.5rem)] pb-[7.5rem] max-mobile:min-h-[max(36.25rem,100svh)] max-mobile:pt-[calc(var(--spacing-header)+2rem)] max-mobile:pb-[6.15rem]',
     visual:
       "absolute inset-0 -z-1 m-0 after:absolute after:inset-0 after:bg-[linear-gradient(90deg,#100b0c80,#110b0c49_38%,#100a0b00_69%),linear-gradient(180deg,#100c0d2b,#100c0d00_62%,#100c0db3_92%,var(--color-ink))] after:content-[''] max-mobile:after:bg-[linear-gradient(90deg,#0e090ac9,#10090a79_63%,#100a0b12),linear-gradient(180deg,#100c0d04_65%,#100c0dbb_88%,var(--color-ink))]",
+    picture: 'block',
     image:
       'absolute inset-0 block h-full w-full object-cover object-[64%_center] max-mobile:object-[68%_center]',
     // Cubre la pantalla: al menos su ancho. La de móvil (900 px) siempre se pinta más ancha que su
@@ -88,10 +92,43 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     quote: null,
     actions: 'mt-[1.65rem] max-mobile:mt-[1.35rem]',
   },
+  // .book-card: tarjeta de la portada con la cubierta inclinada sobre el fondo de la galería
+  // (.book-display), el texto (.book-body) y las acciones (.book-actions) al pie. El fondo es la
+  // propiedad --books-background que pone la sección «Los libros» (frontend.md, «Fondo de la
+  // tarjeta de libro»): la misma URL que su ::before. La raíz es el grupo book: en la tarjeta par
+  // (Lamentos) el degradado, el anillo y el giro de la cubierta cambian solo con CSS, sin tocar el
+  // HTML. Por debajo de 42rem la tarjeta es más compacta y el botón, la primera acción, ocupa la
+  // fila entera.
+  book: {
+    root: 'group/book flex min-w-0 flex-col border border-[#cea29c38] bg-[#150f11]',
+    visual:
+      "relative isolate m-0 grid min-h-[clamp(15rem,20vw,21rem)] place-items-center overflow-hidden border-b border-line px-[1.25rem] py-[clamp(1.45rem,1.75vw,2.1rem)] [background:radial-gradient(ellipse_at_50%_58%,#75242b99,#2c1618a8_41%,#100c0dd6_82%),var(--books-background)_left_center/cover] group-even/book:[background:radial-gradient(ellipse_at_61%_53%,#68262cbd,#27171aca_45%,#110c10de_81%),var(--books-background)_right_center/cover] before:pointer-events-none before:absolute before:top-1/2 before:left-1/2 before:-z-1 before:aspect-square before:w-[min(71%,23rem)] before:-translate-1/2 before:rounded-full before:border before:border-[#d89a8840] before:shadow-[0_0_0_1.1rem_#d89a8810] before:content-[''] group-even/book:before:border-[#efabb549] group-even/book:before:shadow-[0_0_0_1.1rem_#efabb510] after:pointer-events-none after:absolute after:bottom-[8%] after:-z-1 after:h-[22%] after:w-[56%] after:rounded-full after:bg-[#090607a6] after:blur-[1rem] after:content-[''] max-mobile:min-h-[14.5rem] max-mobile:py-[1.1rem]",
+    // .cover: la cubierta inclinada, con su sombra y el lomo (::after); al pasar el ratón por la
+    // tarjeta se endereza.
+    picture:
+      "relative block w-[clamp(8.55rem,11.4vw,10.7rem)] shadow-[-1rem_1.25rem_2.15rem_#080405d9] transform-3d [transform:perspective(45rem)_rotateY(-9deg)_rotateZ(-5deg)] group-even/book:[transform:perspective(45rem)_rotateY(-10deg)_rotateZ(4deg)] group-hover/book:[transform:perspective(45rem)_rotateY(0deg)_rotateZ(0deg)_translateY(-.3rem)] after:absolute after:inset-y-px after:right-[-7px] after:w-[8px] after:origin-top-left after:[transform:skewY(-19deg)] after:bg-[repeating-linear-gradient(90deg,#2b1a19_0_1px,#70544a_1px_2px,#a17d69_2px_3px)] after:content-[''] motion-safe:transition-transform motion-safe:duration-[.85s] motion-safe:ease-ease max-mobile:w-[7.5rem]",
+    image: 'block h-auto w-full rounded-[1px_2px_2px_1px] border border-[#d68c824c]',
+    // La cubierta se pinta a 10.7rem como mucho y a 7.5rem por debajo de 42rem.
+    sizes: '(width < 42rem) 7.5rem, 10.7rem',
+    loading: 'lazy',
+    priority: false,
+    mobileMedia: null,
+    copy: 'flex flex-1 flex-col p-[clamp(1.3rem,2.35vw,2rem)]',
+    eyebrow:
+      'flex items-center gap-[.7rem] text-[.75rem] leading-[1.35] font-semibold tracking-[.18em] text-rose uppercase',
+    eyebrowHidden: false,
+    heading:
+      'mt-[.55rem] mb-[.7rem] font-serif text-[clamp(2.8rem,4.05vw,4.35rem)] leading-[.95] font-normal tracking-[-.024em] text-balance text-paper max-mobile:text-[2.6rem]',
+    text: 'max-w-[31rem] text-base leading-[1.6] text-muted',
+    quote: null,
+    actions:
+      'mt-auto flex flex-wrap items-center gap-[.35rem_1.1rem] pt-[1.35rem] max-mobile:justify-between max-mobile:gap-[.2rem_1rem] max-mobile:[&>:first-child]:mb-[.35rem] max-mobile:[&>:first-child]:w-full max-mobile:[&>:first-child]:basis-full',
+  },
   // .book-preface: imagen apaisada 97/60 junto al texto (1.25fr/1fr), apilada por debajo de 42rem.
   premise: {
     root: 'mx-auto grid max-w-[62rem] grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.2vw,4rem)] pt-[clamp(.4rem,1.4vw,1.1rem)] pb-[clamp(2rem,4.4vw,4rem)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-[1.3rem] max-mobile:pb-[2.2rem]',
     visual: framedVisual,
+    picture: 'block',
     image: 'block aspect-[97/60] h-auto w-full object-cover',
     sizes: `${mobileSizes}, (width < 70rem) 50vw, 34rem`,
     loading: 'eager',
@@ -116,6 +153,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   story: {
     root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
     visual: `${framedVisual} max-mobile:border-0 max-mobile:border-b max-mobile:border-line max-mobile:shadow-none`,
+    picture: 'block',
     image: 'block aspect-square h-auto w-full object-cover',
     sizes: `${mobileSizes}, (width < 70rem) 42vw, 26rem`,
     loading: 'lazy',
@@ -139,6 +177,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     root: 'mx-auto mt-[clamp(2.25rem,5vw,4.5rem)] grid max-w-[62rem] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border border-[#cea29c38] bg-[#150f11] max-mobile:mt-[2rem] max-mobile:grid-cols-[minmax(0,1fr)]',
     visual:
       'relative m-0 min-h-[21rem] overflow-hidden border-r border-line bg-[#1e1316] max-mobile:aspect-[16/10] max-mobile:min-h-0 max-mobile:border-r-0 max-mobile:border-b',
+    picture: 'block',
     image: 'absolute inset-0 block h-full w-full object-cover',
     // La imagen cubre la figura: si es más apaisada que ella, se pinta más ancha y se recorta. El
     // sizes da ese ancho pintado (frontend.md, «Cierre»), no el de la figura: desde 42rem la
@@ -207,7 +246,7 @@ const imageAttributes = { srcset: fallback.srcSet.attribute, ...fallback.attribu
 
 <div class={composition.root}>
   <figure class={composition.visual}>
-    <picture class="block">
+    <picture class={composition.picture}>
       {sources.map((source) => (
         <source {...source} />
       ))}

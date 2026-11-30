@@ -1,7 +1,7 @@
 // Variantes de MediaBlock (frontend.md, «Variantes de MediaBlock»; ADR-005). La lista es la fuente
-// del tipo: una variante que no está aquí es un error de tipos. Cinco es el tope (ADR-005): book
-// llega con la tarjeta de libro de la portada.
-export const mediaBlockVariants = ['hero', 'premise', 'story', 'closing'] as const;
+// del tipo: una variante que no está aquí es un error de tipos. Son cinco, el tope (ADR-005): una
+// sexta exige un ADR nuevo.
+export const mediaBlockVariants = ['hero', 'book', 'premise', 'story', 'closing'] as const;
 
 export type MediaBlockVariant = (typeof mediaBlockVariants)[number];
 
