@@ -37,6 +37,19 @@ export interface Ui {
   // otro libro, al que sigue su título en cursiva («Seguir con» hacia el siguiente de la serie y
   // «Empezar por» hacia el anterior, como en el mockup).
   bookActions: { excerpt: string; nextBook: string; previousBook: string };
+  // Ficha del libro (PR-03): titular de la sección, etiqueta de cada fila (con el nombre del campo
+  // de details) y nombre visible de cada idioma por su código (es: «Español»).
+  bookDetails: {
+    heading: string;
+    labels: {
+      genre: string;
+      stories: string;
+      pages: string;
+      language: string;
+      publicationDate: string;
+    };
+    languages: Record<string, string>;
+  };
 }
 
 // Se lee el archivo real: las pruebas comparan con lo que dice src/content/ui.json.

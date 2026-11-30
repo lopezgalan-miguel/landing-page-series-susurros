@@ -40,5 +40,16 @@
     "excerpt": "Leer un fragmento",
     "nextBook": "Seguir con",
     "previousBook": "Empezar por"
+  },
+  "bookDetails": {
+    "heading": "Ficha del libro",
+    "labels": {
+      "genre": "Género",
+      "stories": "Número de relatos",
+      "pages": "Páginas",
+      "language": "Idioma",
+      "publicationDate": "Fecha de publicación"
+    },
+    "languages": { "es": "Español" }
   }
 }

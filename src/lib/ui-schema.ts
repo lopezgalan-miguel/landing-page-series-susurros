@@ -12,6 +12,9 @@ const countTemplate = text
   .regex(/^[^{}]*\{count\}[^{}]*$/)
   .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u);
 
+// Código de idioma como el de details.language en books (ISO 639: «es»), no un nombre.
+const languageCode = z.string().regex(/^[a-z]{2,3}$/);
+
 export const uiSchema = z.strictObject({
   skipLink: text,
   brand: z.strictObject({ name: text, initials: text, label: text }),
@@ -41,6 +44,20 @@ export const uiSchema = z.strictObject({
   // Acciones del cierre del libro (PR-03): enlace al fragmento y comienzo del enlace al otro libro,
   // al que la página añade su título en cursiva: hacia el siguiente de la serie o hacia el anterior.
   bookActions: z.strictObject({ excerpt: text, nextBook: text, previousBook: text }),
+  // Ficha del libro (PR-03): titular de la sección, etiqueta de cada fila con el nombre del campo
+  // de details y nombre visible de cada idioma por su código. Las etiquetas de páginas y fecha son
+  // obligatorias aunque hoy falte el dato. Un código sin nombre no pinta la fila del idioma.
+  bookDetails: z.strictObject({
+    heading: text,
+    labels: z.strictObject({
+      genre: text,
+      stories: text,
+      pages: text,
+      language: text,
+      publicationDate: text,
+    }),
+    languages: z.record(languageCode, text),
+  }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;

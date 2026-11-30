@@ -35,6 +35,8 @@ interface RawUi {
   // Opcionales en el tipo: hasta que existan en ui.json, las pruebas fallan con su mensaje.
   amazon?: Entry;
   bookActions?: Entry;
+  // Ficha del libro (PR-03): titular, etiquetas de las filas y nombres visibles de los idiomas.
+  bookDetails?: Entry & { labels?: Entry; languages?: Entry };
 }
 type Path = (string | number)[];
 
@@ -115,7 +117,17 @@ const textPaths: Path[] = [
   ['bookActions', 'excerpt'],
   ['bookActions', 'nextBook'],
   ['bookActions', 'previousBook'],
+  ['bookDetails', 'heading'],
+  ['bookDetails', 'labels', 'genre'],
+  ['bookDetails', 'labels', 'stories'],
+  ['bookDetails', 'labels', 'pages'],
+  ['bookDetails', 'labels', 'language'],
+  ['bookDetails', 'labels', 'publicationDate'],
 ];
+// Nombres visibles de los idiomas por código (bookDetails.languages): un mapa, no un objeto de
+// claves fijas, así que quitar uno no lo prueba el bucle de textPaths (un código sin nombre no se
+// pinta, frontend.md). Sus valores se prueban aparte.
+const languagePaths: Path[] = [['bookDetails', 'languages', 'es']];
 // Todos los objetos del archivo, para comprobar que el esquema es estricto en cada nivel.
 const objectPaths: Path[] = [
   [],
@@ -130,6 +142,8 @@ const objectPaths: Path[] = [
   ['carousel'],
   ['amazon'],
   ['bookActions'],
+  ['bookDetails'],
+  ['bookDetails', 'labels'],
 ];
 const name = (route: Path) => (route.length ? route.join('.') : '(raíz)');
 
@@ -144,6 +158,7 @@ describe('ui.json file', () => {
       [
         'amazon',
         'bookActions',
+        'bookDetails',
         'bookSwitcher',
         'brand',
         'carousel',
@@ -173,6 +188,16 @@ describe('ui.json file', () => {
       'nextBook',
       'previousBook',
     ]);
+    expect(Object.keys(raw.bookDetails ?? {}).sort()).toEqual(['heading', 'labels', 'languages']);
+    // Una etiqueta por fila de la ficha, con el nombre del campo de details en la colección.
+    expect(Object.keys(raw.bookDetails?.labels ?? {}).sort()).toEqual([
+      'genre',
+      'language',
+      'pages',
+      'publicationDate',
+      'stories',
+    ]);
+    expect(Object.keys(raw.bookDetails?.languages ?? {})).toEqual(['es']);
   });
 
   it('only uses ASCII camelCase keys (no Spanish names, no accents)', () => {
@@ -198,14 +223,42 @@ describe('ui.json file', () => {
       'i18n',
       'translations',
     ];
-    const keys = collectKeys(readRaw());
-    for (const word of forbidden) expect(keys).not.toContain(word);
+    // Única excepción, documentada en content-model.md: la ficha del libro tiene la etiqueta de la
+    // fila del idioma (bookDetails.labels.language) y los nombres visibles de los idiomas por su
+    // código (bookDetails.languages: { es: «Español» }). No son textos por idioma de la web, sino
+    // el nombre del idioma en que está escrito cada libro.
+    const raw = readRaw();
+    const details = raw.bookDetails;
+    expect(details, 'ui.json no tiene bookDetails').toBeDefined();
+    const rest: Record<string, unknown> = { ...raw };
+    Reflect.deleteProperty(rest, 'bookDetails');
+    const labels = { ...details?.labels };
+    Reflect.deleteProperty(labels, 'language');
+    const keys = [
+      ...collectKeys(rest),
+      ...collectKeys({ heading: details?.heading, labels }),
+      ...Object.keys(details ?? {}).filter((key) => key !== 'languages'),
+    ];
+    for (const word of forbidden) expect(keys, word).not.toContain(word);
+  });
+
+  it('names the language of every book, by the code that the books collection stores', () => {
+    const languages = readRaw().bookDetails?.languages ?? {};
+    const booksDir = path.join(root, 'src/content/books');
+    const codes = readdirSync(booksDir)
+      .filter((file) => file.endsWith('.yaml'))
+      .map((file) => readFileSync(path.join(booksDir, file), 'utf8').match(/^ {2}language: (.+)$/m))
+      .map((match) => match?.[1]?.trim());
+    expect(codes).toEqual(['es', 'es']);
+    for (const code of codes) expect(languages, String(code)).toHaveProperty(String(code));
+    // Solo los idiomas que usa algún libro: sin nombres de reserva.
+    expect(Object.keys(languages)).toEqual([...new Set(codes)]);
   });
 
   it('has only non-empty trimmed strings as values (no numbers, nulls or blanks)', () => {
     const strings = collectStrings(readRaw());
     // Recuento exacto en el PR-01: cada PR que añada textos amplía textPaths.
-    expect(strings.length).toBe(textPaths.length);
+    expect(strings.length).toBe(textPaths.length + languagePaths.length);
     for (const text of strings) {
       expect(text.trim(), JSON.stringify(text)).toBe(text);
       expect(text.length).toBeGreaterThan(0);
@@ -301,6 +354,44 @@ describe('ui.json file', () => {
     expect(raw.bookActions?.nextBook).not.toBe(raw.bookActions?.previousBook);
   });
 
+  // Ficha del libro del PR-03 (content-model.md, clave bookDetails): el mockup no la tiene y los
+  // textos los fija la implementación. El titular de la sección, la etiqueta de cada fila con el
+  // nombre del campo de details y el nombre visible del idioma por su código.
+  it('has the book details heading, the label of each row and the visible name of Spanish', () => {
+    expect(readRaw().bookDetails).toEqual({
+      heading: 'Ficha del libro',
+      labels: {
+        genre: 'Género',
+        stories: 'Número de relatos',
+        pages: 'Páginas',
+        language: 'Idioma',
+        publicationDate: 'Fecha de publicación',
+      },
+      languages: { es: 'Español' },
+    });
+  });
+
+  it('keeps the book data and the other texts of the page out of the book details texts', () => {
+    const raw = readRaw();
+    const details = raw.bookDetails;
+    const texts = [
+      details?.heading,
+      ...Object.values(details?.labels ?? {}),
+      ...Object.values(details?.languages ?? {}),
+    ];
+    expect(texts).toHaveLength(7);
+    for (const text of texts) {
+      expect(typeof text).toBe('string');
+      // Ni el dato (el género, un número, una fecha) ni marcas de plantilla o de cursiva.
+      expect(text).not.toMatch(/relatos de terror|susurros|lamentos|\d|[{}*:]/i);
+    }
+    // Siete textos distintos: cada fila se distingue y el titular no repite una etiqueta.
+    expect(new Set(texts).size).toBe(7);
+    // El titular de la ficha no es el de otra sección ni la etiqueta de otra navegación.
+    expect(details?.heading).not.toBe(raw.bookSwitcher.label);
+    expect(details?.heading).not.toBe(raw.nav.label);
+  });
+
   it('has the two legal links with text and without any destination', () => {
     const links = readRaw().footer.legalLinks;
     expect(links).toEqual([{ label: 'Aviso legal' }, { label: 'Privacidad' }]);
@@ -393,6 +484,7 @@ describe('uiSchema', () => {
     'carousel',
     'amazon',
     'bookActions',
+    'bookDetails',
   ])('rejects a missing section %s', (section) => {
     expect(accepts(without([section]))).toBe(false);
   });
@@ -407,6 +499,7 @@ describe('uiSchema', () => {
     'carousel',
     'amazon',
     'bookActions',
+    'bookDetails',
   ])('rejects section %s when it is empty, a string or a list', (section) => {
     expect(accepts(withValue([section], {}))).toBe(false);
     expect(accepts(withValue([section], 'texto'))).toBe(false);
@@ -577,6 +670,94 @@ describe('uiSchema', () => {
     expect(accepts(withValue(['bookActions'], { ...full, previousBook: 7 }))).toBe(false);
   });
 
+  // Ficha del libro: titular, una etiqueta por fila y los nombres de los idiomas por código. Las
+  // etiquetas de páginas y fecha son obligatorias aunque hoy falte el dato: la ficha las usa en
+  // cuanto el libro lo tenga.
+  const fullDetails = {
+    heading: 'Ficha del libro',
+    labels: {
+      genre: 'Género',
+      stories: 'Número de relatos',
+      pages: 'Páginas',
+      language: 'Idioma',
+      publicationDate: 'Fecha de publicación',
+    },
+    languages: { es: 'Español' },
+  };
+
+  it('requires the book details heading, labels and languages: no subset is accepted', () => {
+    expect(accepts(withValue(['bookDetails'], fullDetails))).toBe(true);
+    for (const key of Object.keys(fullDetails)) {
+      const partial: Record<string, unknown> = { ...fullDetails };
+      Reflect.deleteProperty(partial, key);
+      expect(accepts(withValue(['bookDetails'], partial)), `sin ${key}`).toBe(false);
+    }
+    for (const key of Object.keys(fullDetails.labels)) {
+      const labels: Record<string, string> = { ...fullDetails.labels };
+      Reflect.deleteProperty(labels, key);
+      expect(accepts(withValue(['bookDetails'], { ...fullDetails, labels })), `sin ${key}`).toBe(
+        false,
+      );
+    }
+  });
+
+  it('accepts other book details texts and more languages (it validates the shape, not the text)', () => {
+    expect(
+      accepts(
+        withValue(['bookDetails'], {
+          heading: 'Datos del libro',
+          labels: {
+            genre: 'Tipo',
+            stories: 'Cantidad de relatos',
+            pages: 'Extensión',
+            language: 'Lengua',
+            publicationDate: 'Publicado',
+          },
+          languages: { es: 'Castellano', en: 'Inglés', ca: 'Catalán' },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects labels or languages that are not plain texts, lists or other shapes', () => {
+    expect(accepts(withValue(['bookDetails', 'labels'], 'Género'))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'labels'], ['Género', 'Relatos']))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'languages'], 'Español'))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'languages'], ['Español']))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'languages'], [{ es: 'Español' }]))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'languages'], null))).toBe(false);
+    expect(accepts(withValue(['bookDetails', 'labels', 'genre'], { es: 'Género' }))).toBe(false);
+  });
+
+  describe.each(languagePaths.map((route) => [name(route), route] as const))(
+    'language name %s',
+    (_label, route) => {
+      it('is rejected when the text is empty or only whitespace', () => {
+        expect(accepts(withValue(route, ''))).toBe(false);
+        expect(accepts(withValue(route, '   '))).toBe(false);
+        expect(accepts(withValue(route, '\n\t'))).toBe(false);
+      });
+
+      it('is rejected when the value is not a string', () => {
+        expect(accepts(withValue(route, 42))).toBe(false);
+        expect(accepts(withValue(route, null))).toBe(false);
+        expect(accepts(withValue(route, true))).toBe(false);
+        expect(accepts(withValue(route, ['Español']))).toBe(false);
+        expect(accepts(withValue(route, { label: 'Español' }))).toBe(false);
+      });
+    },
+  );
+
+  // Las claves del mapa son códigos de idioma como el de details.language (es), no nombres.
+  it.each(['Español', 'español', 'Spanish language', 'e s', ''])(
+    'rejects a language key that is not a language code: %j',
+    (key) => {
+      expect(accepts(withValue(['bookDetails', 'languages'], { es: 'Español', [key]: 'x' }))).toBe(
+        false,
+      );
+    },
+  );
+
   it('rejects an empty object and non-objects', () => {
     expect(accepts({})).toBe(false);
     expect(accepts(null)).toBe(false);
@@ -679,6 +860,18 @@ describe('ui (typed access)', () => {
     expect(ui.bookActions.previousBook).toBe('Empezar por');
   });
 
+  it('gives access to the book details heading, labels and language names', () => {
+    expect(ui.bookDetails.heading).toBe('Ficha del libro');
+    expect(ui.bookDetails.labels).toEqual({
+      genre: 'Género',
+      stories: 'Número de relatos',
+      pages: 'Páginas',
+      language: 'Idioma',
+      publicationDate: 'Fecha de publicación',
+    });
+    expect(ui.bookDetails.languages).toEqual({ es: 'Español' });
+  });
+
   it('gives access to legal links without href', () => {
     expect(ui.footer.legalLinks.map((link) => link.label)).toEqual(['Aviso legal', 'Privacidad']);
     for (const link of ui.footer.legalLinks) expect(link).not.toHaveProperty('href');
@@ -698,6 +891,14 @@ describe('ui (typed access)', () => {
     expectTypeOf(ui.bookActions.excerpt).toEqualTypeOf<string>();
     expectTypeOf(ui.bookActions.nextBook).toEqualTypeOf<string>();
     expectTypeOf(ui.bookActions.previousBook).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.heading).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.labels.genre).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.labels.stories).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.labels.pages).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.labels.language).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookDetails.labels.publicationDate).toEqualTypeOf<string>();
+    // Un mapa por código: el nombre de un código cualquiera puede no estar.
+    expectTypeOf(ui.bookDetails.languages).toExtend<Partial<Record<string, string>>>();
     expectTypeOf(ui.footer.legalLinks[0]).not.toHaveProperty('href');
   });
 });
@@ -787,6 +988,20 @@ describe('build-time validation', () => {
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/bookActions|previousBook/);
+  });
+
+  it('fails the build when a book details label is missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['bookDetails', 'labels', 'publicationDate']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/bookDetails|publicationDate/);
+  });
+
+  it('fails the build when the language names are missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['bookDetails', 'languages']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/bookDetails|languages/);
   });
 
   it('fails the build when a legal link has a destination', { timeout: 60_000 }, () => {

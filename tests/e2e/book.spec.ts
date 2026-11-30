@@ -7016,3 +7016,520 @@ test.describe('closing built from a copy with other texts, edition, excerpt and 
     }
   });
 });
+
+// Ficha del libro (docs/specs/003-libro.md, tarea 11 del plan; frontend.md, «BookDetails»): una
+// sección con titular h2 y una lista de definición entre los relatos (con sus flechas) y el
+// cierre. Filas, en este orden, de género, relatos, páginas, idioma y fecha de publicación; la que
+// no tiene dato no se pinta. Hoy los dos libros no tienen páginas ni fecha: solo se ven género,
+// relatos e idioma. Etiquetas, titular y nombre del idioma («Español» para el código es) salen de
+// ui.json (bookDetails). El mockup no tiene ficha: se compone con los márgenes del gutter y el
+// titular en serif, como las secciones vecinas. Las copias con páginas, fecha y null las compila
+// tests/unit/book-details.test.ts.
+
+interface DetailsTexts {
+  heading: string;
+  labels: Ui['bookDetails']['labels'];
+  languages: Record<string, string>;
+}
+
+// Textos de la ficha en ui.json. Si faltan, la prueba falla con un mensaje claro en lugar de un
+// «Cannot read properties of undefined».
+const detailsTextsOf = (source: Partial<Pick<Ui, 'bookDetails'>>): DetailsTexts => {
+  const texts = source.bookDetails;
+  const labels = texts?.labels;
+  const missing = [
+    typeof texts?.heading === 'string' ? null : 'bookDetails.heading',
+    ...(['genre', 'stories', 'pages', 'language', 'publicationDate'] as const).map((key) =>
+      typeof labels?.[key] === 'string' ? null : `bookDetails.labels.${key}`,
+    ),
+    texts?.languages && typeof texts.languages === 'object' ? null : 'bookDetails.languages',
+  ].filter(Boolean);
+  if (!texts || missing.length > 0)
+    throw new Error(`ui.json no tiene los textos de la ficha; faltan: ${missing.join(', ')}`);
+  return texts;
+};
+const detailsTexts = () => detailsTextsOf(ui);
+
+// Filas que se esperan hoy: género, número de relatos e idioma por su nombre visible.
+const expectedDetailsRows = (book: Book) => {
+  const texts = detailsTexts();
+  return [
+    { term: texts.labels.genre, definition: book.data.details.genre },
+    { term: texts.labels.stories, definition: String(book.data.details.stories) },
+    {
+      term: texts.labels.language,
+      definition: texts.languages[book.data.details.language] ?? '—',
+    },
+  ];
+};
+
+const detailsHeadingOf = (page: Page) =>
+  mainOf(page).getByRole('heading', { level: 2, name: detailsTexts().heading, exact: true });
+
+// Abre la página y exige el titular de la ficha: sin él, las pruebas que miden esperarían hasta
+// agotar el tiempo en lugar de fallar enseguida.
+const openDetails = async (page: Page, url: string) => {
+  await openBook(page, url);
+  await expect(detailsHeadingOf(page), 'no está el titular h2 de la ficha').toHaveCount(1);
+};
+
+interface DetailsStructure {
+  headingTag: string;
+  headingCount: number;
+  // Listas de definición de main y si la de la ficha va detrás de su titular.
+  listsInMain: number;
+  listAfterHeading: boolean;
+  // Hijos directos de la lista: dt, dd o div que agrupa un dt y su dd.
+  children: { tag: string; inner: string[] }[];
+  // dt y dd de la lista, en el orden del documento.
+  sequence: [string, string][];
+  pairs: { term: string; definition: string }[];
+  // dt sin dd detrás o dd sin dt delante.
+  orphans: number;
+  afterList: boolean;
+  afterPager: boolean;
+  pagerButtons: number;
+  beforeClosing: boolean;
+  insideStoryList: boolean;
+  insideClosing: boolean;
+  // Niveles de los titulares de main en el orden del documento.
+  headingLevels: number[];
+  detailsHeadingIndex: number;
+  // Texto visible de la sección (el antecesor más cercano del titular que contiene la lista).
+  sectionText: string;
+}
+
+const detailsStructureOf = (page: Page, book: Book): Promise<DetailsStructure | null> =>
+  page.evaluate(
+    ({ heading, closingHeading, carousel }) => {
+      const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const headings = [...main.querySelectorAll('h1, h2, h3, h4, h5, h6')] as HTMLElement[];
+      const matching = headings.filter((element) => normalize(element.innerText) === heading);
+      const title = matching[0];
+      if (!title) return null;
+      const follows = (first: Node, second: Node) =>
+        !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !first.contains(second) &&
+        !second.contains(first);
+      const lists = [...main.querySelectorAll('dl')];
+      const list = lists.find((element) => follows(title, element)) ?? null;
+      if (!list) return null;
+      let section: HTMLElement | null = title.parentElement;
+      while (section && !section.contains(list)) section = section.parentElement;
+      if (!section) return null;
+      const closing = headings.find(
+        (element) => element.tagName === 'H2' && normalize(element.innerText) === closingHeading,
+      );
+      const storyList = main.querySelector('ol');
+      const pagerButtons = [...main.querySelectorAll('button')].filter((button) =>
+        carousel.includes(button.getAttribute('aria-label') ?? ''),
+      );
+      const items = [...list.querySelectorAll('dt, dd')] as HTMLElement[];
+      const sequence = items.map(
+        (item) =>
+          [item.tagName.toLowerCase(), normalize(item.textContent ?? '')] as [string, string],
+      );
+      const pairs: { term: string; definition: string }[] = [];
+      let orphans = 0;
+      items.forEach((item, index) => {
+        const next = items[index + 1];
+        const previous = items[index - 1];
+        if (item.tagName === 'DT') {
+          if (next?.tagName === 'DD')
+            pairs.push({
+              term: normalize(item.textContent ?? ''),
+              definition: normalize(next.textContent ?? ''),
+            });
+          else orphans += 1;
+        } else if (previous?.tagName !== 'DT') orphans += 1;
+      });
+      const isInside = (element: Element, container: Element | null | undefined) =>
+        !!container && container.contains(element);
+      let closingBlock: HTMLElement | null = closing?.parentElement ?? null;
+      while (closingBlock && closingBlock !== main && !closingBlock.querySelector('img'))
+        closingBlock = closingBlock.parentElement;
+      return {
+        headingTag: title.tagName.toLowerCase(),
+        headingCount: matching.length,
+        listsInMain: lists.length,
+        listAfterHeading: follows(title, list),
+        children: [...list.children].map((child) => ({
+          tag: child.tagName.toLowerCase(),
+          inner: [...child.children].map((inner) => inner.tagName.toLowerCase()),
+        })),
+        sequence,
+        pairs,
+        orphans,
+        afterList: !!storyList && follows(storyList, section),
+        afterPager:
+          pagerButtons.length > 0 && pagerButtons.every((button) => follows(button, section)),
+        pagerButtons: pagerButtons.length,
+        beforeClosing: !!closing && follows(section, closing),
+        insideStoryList: !!section.closest('ol, ul, li'),
+        insideClosing: !!closingBlock && closingBlock !== main && isInside(section, closingBlock),
+        headingLevels: headings.map((element) => Number(element.tagName.slice(1))),
+        detailsHeadingIndex: headings.indexOf(title),
+        sectionText: normalize(section.innerText),
+      };
+    },
+    {
+      heading: detailsTexts().heading,
+      closingHeading: normalizeSpace(plainOf(book.data.closing.heading)),
+      carousel: [ui.carousel.previous, ui.carousel.next],
+    },
+  );
+
+const requireDetailsStructure = async (page: Page, book: Book) => {
+  const structure = await detailsStructureOf(page, book);
+  expect(
+    structure,
+    'no hay una ficha: un titular h2 con el texto de ui.json seguido de una lista de definición',
+  ).not.toBeNull();
+  if (!structure) throw new Error('sin ficha');
+  return structure;
+};
+
+// Cajas de la sección de la ficha, de su titular y de cada dt y dd, en la ventana actual.
+const detailsBoxesOf = (page: Page) =>
+  page.evaluate((heading) => {
+    const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+    const title = [...document.querySelectorAll('main h2')].find(
+      (element) => normalize((element as HTMLElement).innerText) === heading,
+    );
+    if (!title) return null;
+    let section: Element | null = title.parentElement;
+    while (section && !section.querySelector('dl')) section = section.parentElement;
+    const list = section?.querySelector('dl');
+    if (!section || !list) return null;
+    const box = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      };
+    };
+    // Una fila oculta solo a la vista (sr-only: 1 px, clip) o recortada con puntos suspensivos
+    // tendría caja, pero no se leería.
+    const itemBox = (element: Element) => {
+      const style = getComputedStyle(element);
+      return {
+        ...box(element),
+        tag: element.tagName.toLowerCase(),
+        fontSize: parseFloat(style.fontSize),
+        clipped:
+          (style.clip !== 'auto' && style.clip !== '') ||
+          style.clipPath !== 'none' ||
+          Number(style.opacity) === 0 ||
+          style.visibility !== 'visible' ||
+          (style.overflow !== 'visible' &&
+            (element as HTMLElement).scrollWidth > (element as HTMLElement).clientWidth + 1),
+      };
+    };
+    return {
+      section: box(section),
+      heading: box(title),
+      list: { ...box(list), scrollWidth: list.scrollWidth, clientWidth: list.clientWidth },
+      items: [...list.querySelectorAll('dt, dd')].map(itemBox),
+      page: {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      },
+    };
+  }, detailsTexts().heading);
+
+test.describe('book details texts and data used by these tests', () => {
+  test('ui.json has the heading, the five row labels and the name of the language of the books', () => {
+    const texts = detailsTexts();
+    expect(Object.keys(texts.labels).sort()).toEqual([
+      'genre',
+      'language',
+      'pages',
+      'publicationDate',
+      'stories',
+    ]);
+    for (const book of books)
+      expect(texts.languages[book.data.details.language], book.id).toEqual(expect.any(String));
+    // Seis textos distintos: ninguna fila se confunde con otra ni con el titular.
+    const all = [texts.heading, ...Object.values(texts.labels)];
+    expect(new Set(all).size).toBe(6);
+  });
+
+  test('the two books have genre, stories and language, and lack pages and publication date', () => {
+    expect(books.map(({ data }) => data.details.genre)).toEqual([
+      'Relatos de terror',
+      'Relatos de terror',
+    ]);
+    expect(books.map(({ data }) => data.details.stories)).toEqual([10, 7]);
+    expect(books.map(({ data }) => data.details.language)).toEqual(['es', 'es']);
+    for (const book of books) {
+      expect(book.data.details.pages ?? null, book.id).toBeNull();
+      expect(book.data.details.publicationDate ?? null, book.id).toBeNull();
+    }
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+
+  test.describe(`book details on ${url}`, () => {
+    test('goes after the stories and the carousel pager and before the closing, outside both', async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      const structure = await requireDetailsStructure(page, book);
+      expect(structure.insideStoryList, 'la ficha está dentro de la lista de relatos').toBe(false);
+      expect(structure.afterList, 'la ficha no va detrás de la lista de relatos').toBe(true);
+      expect(structure.pagerButtons, 'no están las flechas del carrusel').toBe(2);
+      expect(structure.afterPager, 'la ficha no va detrás de las flechas del carrusel').toBe(true);
+      expect(structure.beforeClosing, 'la ficha no va delante del cierre').toBe(true);
+      expect(structure.insideClosing, 'la ficha está dentro del bloque del cierre').toBe(false);
+      // Una sola ficha en la página.
+      expect(structure.headingCount).toBe(1);
+      expect(structure.listsInMain).toBe(1);
+    });
+
+    test(`shows the genre, ${book.data.details.stories} stories and the language, without rows for pages or publication date`, async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      const structure = await requireDetailsStructure(page, book);
+      const texts = detailsTexts();
+      expect(structure.pairs).toEqual(expectedDetailsRows(book));
+      expect(structure.sequence).toEqual(
+        expectedDetailsRows(book).flatMap(({ term, definition }) => [
+          ['dt', term],
+          ['dd', definition],
+        ]),
+      );
+      // Ni las etiquetas de los datos que faltan ni restos de ellos.
+      const mainText = normalizeSpace(await mainOf(page).innerText());
+      expect(mainText).not.toContain(texts.labels.pages);
+      expect(mainText).not.toContain(texts.labels.publicationDate);
+      expect(structure.sectionText).not.toMatch(/\b(null|undefined|NaN|Invalid Date)\b/);
+      // El idioma por su nombre, no por el código.
+      expect(structure.pairs.map(({ definition }) => definition)).not.toContain(
+        book.data.details.language,
+      );
+      // La sección no tiene más texto que el titular y las filas.
+      expect(structure.sectionText).toBe(
+        normalizeSpace(
+          [
+            texts.heading,
+            ...expectedDetailsRows(book).flatMap(({ term, definition }) => [term, definition]),
+          ].join(' '),
+        ),
+      );
+      // Cada término y cada valor se ven, con y sin JavaScript.
+      const list = mainOf(page).locator('dl');
+      await expect(list.getByRole('term')).toHaveCount(3);
+      await expect(list.getByRole('definition')).toHaveCount(3);
+      for (const { term, definition } of expectedDetailsRows(book)) {
+        await expect(list.getByRole('term').filter({ hasText: term })).toBeVisible();
+        await expect(
+          list
+            .getByRole('definition')
+            .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(definition)}\\s*$`) }),
+        ).toBeVisible();
+      }
+    });
+
+    test('associates each label with its value (dt and dd) and keeps the heading levels without skips', async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      const structure = await requireDetailsStructure(page, book);
+      expect(structure.headingTag).toBe('h2');
+      expect(structure.listAfterHeading).toBe(true);
+      expect(structure.orphans, 'hay un dt sin su dd o un dd sin su dt').toBe(0);
+      // Hijos válidos de <dl>: dt y dd, o un div por fila con su dt y su dd.
+      for (const child of structure.children) {
+        if (child.tag === 'div') expect(child.inner).toEqual(['dt', 'dd']);
+        else expect(['dt', 'dd']).toContain(child.tag);
+      }
+      // Sin saltos: un solo h1 al principio y cada titular a lo sumo un nivel por debajo del
+      // anterior. El titular de la ficha, h2 como el último relato y el cierre.
+      const levels = structure.headingLevels;
+      expect(levels[0]).toBe(1);
+      expect(levels.filter((level) => level === 1)).toHaveLength(1);
+      levels.forEach((level, index) => {
+        if (index > 0)
+          expect(level, `salto de nivel en el titular ${index + 1}`).toBeLessThanOrEqual(
+            (levels[index - 1] ?? 1) + 1,
+          );
+      });
+      expect(levels[structure.detailsHeadingIndex]).toBe(2);
+      expect(
+        levels[structure.detailsHeadingIndex + 1],
+        'el titular siguiente no es el h2 del cierre',
+      ).toBe(2);
+    });
+
+    test('has its heading in the serif font of the theme, like the neighbouring sections', async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      const heading = detailsHeadingOf(page);
+      await expect(heading).toBeVisible();
+      const family = await heading.evaluate((element) => getComputedStyle(element).fontFamily);
+      expect(family).toMatch(/^"?Instrument Serif"?/);
+    });
+
+    test('stays inside the gutters at the width of the project', async ({ page }) => {
+      await openDetails(page, url);
+      const width = page.viewportSize()?.width ?? 0;
+      const boxes = await detailsBoxesOf(page);
+      expect(boxes, 'no se pudo medir la ficha').not.toBeNull();
+      if (!boxes) return;
+      const gutter = gutterOf(width);
+      for (const [label, box] of [
+        ['sección', boxes.section],
+        ['titular', boxes.heading],
+        ['lista', boxes.list],
+        ...boxes.items.map((item, index) => [`fila ${index + 1}`, item] as const),
+      ] as const) {
+        expect(box.left, `${label}: se sale por la izquierda`).toBeGreaterThanOrEqual(gutter - 1);
+        expect(box.right, `${label}: se sale por la derecha`).toBeLessThanOrEqual(
+          width - gutter + 1,
+        );
+      }
+      expect(boxes.page.scrollWidth).toBeLessThanOrEqual(boxes.page.clientWidth);
+    });
+
+    test('does not cause horizontal scroll at 390 px, nor clip its rows', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openDetails(page, url);
+      await detailsHeadingOf(page).scrollIntoViewIfNeeded();
+      const boxes = await detailsBoxesOf(page);
+      expect(boxes, 'no se pudo medir la ficha').not.toBeNull();
+      if (!boxes) return;
+      expect(boxes.page.scrollWidth, 'la página se desplaza en horizontal').toBeLessThanOrEqual(
+        boxes.page.clientWidth,
+      );
+      expect(boxes.list.scrollWidth, 'la lista recorta su contenido').toBeLessThanOrEqual(
+        boxes.list.clientWidth,
+      );
+      for (const item of [boxes.section, boxes.heading, boxes.list, ...boxes.items]) {
+        expect(item.left).toBeGreaterThanOrEqual(0);
+        expect(item.right).toBeLessThanOrEqual(390);
+        expect(item.width).toBeGreaterThan(0);
+        expect(item.height).toBeGreaterThan(0);
+      }
+      // Cada etiqueta y cada valor se leen enteros: con un cuerpo de letra legible, una línea de
+      // alto como mínimo y sin recortes.
+      boxes.items.forEach((item, index) => {
+        const label = `${item.tag} ${Math.floor(index / 2) + 1}`;
+        expect(item.fontSize, `${label}: letra demasiado pequeña`).toBeGreaterThanOrEqual(12);
+        expect(item.height, `${label}: más bajo que una línea`).toBeGreaterThanOrEqual(
+          item.fontSize * 0.8,
+        );
+        // Un sr-only mide 1 px; una cifra suelta («7»), algo más de media letra.
+        expect(item.width, `${label}: sin ancho para su texto`).toBeGreaterThan(2);
+        expect(item.clipped, `${label}: oculto o recortado`).toBe(false);
+      });
+    });
+
+    test('lays out each value beside or below its own label, in the order of the rows', async ({
+      page,
+    }) => {
+      await openDetails(page, url);
+      await detailsHeadingOf(page).scrollIntoViewIfNeeded();
+      const boxes = await detailsBoxesOf(page);
+      expect(boxes, 'no se pudo medir la ficha').not.toBeNull();
+      if (!boxes) return;
+      const terms = boxes.items.filter(({ tag }) => tag === 'dt');
+      const definitions = boxes.items.filter(({ tag }) => tag === 'dd');
+      expect(terms).toHaveLength(3);
+      expect(definitions).toHaveLength(3);
+      const center = (box: { left: number; right: number; top: number; bottom: number }) => ({
+        x: (box.left + box.right) / 2,
+        y: (box.top + box.bottom) / 2,
+      });
+      const distance = (a: (typeof terms)[number], b: (typeof terms)[number]) =>
+        Math.hypot(center(a).x - center(b).x, center(a).y - center(b).y);
+      definitions.forEach((definition, index) => {
+        const term = terms[index];
+        if (!term) throw new Error(`sin dt ${index + 1}`);
+        // A la derecha de su etiqueta, en la misma línea, o debajo de ella; nunca delante.
+        const beside = definition.left >= term.right - 1 && definition.top < term.bottom;
+        const below = definition.top >= term.bottom - 1;
+        expect(beside || below, `valor ${index + 1}: no va al lado ni debajo de su etiqueta`).toBe(
+          true,
+        );
+        // Ninguna otra etiqueta le queda más cerca que la suya.
+        const own = distance(term, definition);
+        terms.forEach((other, otherIndex) => {
+          if (otherIndex !== index)
+            expect(
+              own,
+              `valor ${index + 1}: la etiqueta ${otherIndex + 1} le queda más cerca que la suya`,
+            ).toBeLessThan(distance(other, definition));
+        });
+      });
+      // Las filas se leen en su orden: cada etiqueta, debajo de la anterior o a su derecha.
+      terms.forEach((term, index) => {
+        const previous = terms[index - 1];
+        if (!previous) return;
+        const after =
+          term.top >= previous.bottom - 1 ||
+          (Math.abs(term.top - previous.top) < 2 && term.left > previous.right);
+        expect(after, `la etiqueta ${index + 1} no va detrás de la ${index}`).toBe(true);
+      });
+    });
+
+    test('has no axe violations in the definition list', async ({ page, browser }) => {
+      await withAxePage(page, browser, url, async (target, status) => {
+        expect(status).toBe(200);
+        await expect(target.locator('main dl')).toHaveCount(1);
+        const results = await new AxeBuilder({ page: target }).include('main dl').analyze();
+        expect(
+          results.violations.flatMap(({ id, nodes }) =>
+            nodes.map((node) => `${id}: ${node.target.join(' ')}`),
+          ),
+        ).toEqual([]);
+        // Se analizó de verdad una lista de definición con sus filas.
+        const passed = results.passes.map(({ id }) => id);
+        expect(passed).toContain('definition-list');
+        expect(passed).toContain('dlitem');
+      });
+    });
+  });
+
+  test.describe(`served HTML of the book details on ${url} (no JavaScript involved)`, () => {
+    test('has the heading and every row in the HTML of the page', async ({ request }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const texts = detailsTexts();
+      const lists = [...main.matchAll(/<dl\b[^>]*>([\s\S]*?)<\/dl>/gi)].map((match) => match[1]);
+      expect(lists).toHaveLength(1);
+      const items = [...(lists[0] ?? '').matchAll(/<(dt|dd)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(
+        (match) => [
+          match[1].toLowerCase(),
+          normalizeSpace(decodeEntities(match[2].replace(/<[^>]+>/g, ' '))),
+        ],
+      );
+      expect(items).toEqual(
+        expectedDetailsRows(book).flatMap(({ term, definition }) => [
+          ['dt', term],
+          ['dd', definition],
+        ]),
+      );
+      // El titular va en el HTML, como h2, delante de la lista.
+      const heading = [...main.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].find(
+        (match) =>
+          normalizeSpace(decodeEntities(match[1].replace(/<[^>]+>/g, ' '))) === texts.heading,
+      );
+      expect(heading, 'el titular de la ficha no está en el HTML').toBeDefined();
+      expect(heading?.index ?? Infinity).toBeLessThan(main.search(/<dl\b/i));
+      // Ni la lista ni sus filas llevan hidden: se leen sin JavaScript.
+      expect(lists[0]).not.toMatch(/\shidden(\s|=|>)/);
+    });
+  });
+}

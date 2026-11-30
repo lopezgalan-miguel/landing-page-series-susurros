@@ -121,7 +121,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | `amazon` | Texto del botón («Ver en Amazon») | PR-03 |
 | `bookActions` | Texto del enlace al fragmento (`excerpt`: «Leer un fragmento») y comienzo del enlace al otro libro del cierre, al que la página añade su título en cursiva: hacia el siguiente de la serie (`nextBook`: «Seguir con») y hacia el anterior (`previousBook`: «Empezar por») | PR-03 |
 | `carousel` | Etiquetas accesibles de las flechas anterior y siguiente (`previous` y `next`); el contador son números y no lleva texto | PR-03 |
-| `bookDetails` | Titular de la ficha, etiqueta de cada fila (género, relatos, páginas, idioma, fecha) y nombres visibles de los idiomas por código (`es`: «Español») | PR-03 |
+| `bookDetails` | Titular de la ficha (`heading`: «Ficha del libro»), etiqueta de cada fila con el nombre del campo de `details` (`labels`: `genre`, `stories`, `pages`, `language` y `publicationDate`; las de páginas y fecha son obligatorias aunque hoy falte el dato) y nombres visibles de los idiomas por código (`languages`: `{ "es": "Español" }`, un mapa con claves ISO 639 en minúsculas y solo los idiomas que usa algún libro). Es la única clave con nombres de idioma: no son textos por idioma de la web, sino el nombre del idioma en que está escrito cada libro | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |
 
 Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etiquetas de Attribution y los eventos de analítica (PR-07) y la navegación de libros y autor (PR-04) quedan fuera del PR-03.
