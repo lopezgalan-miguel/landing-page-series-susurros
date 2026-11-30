@@ -6,7 +6,7 @@ Landing de la serie *Susurros de terror*, de Mic Llorente: un sitio estático he
 | --- | --- |
 | [overview.md](overview.md) | Objetivos, piezas, versiones, alojamiento y qué queda fuera |
 | [decisions.md](decisions.md) | Decisiones y por qué, con las que siguen pendientes |
-| [content-model.md](content-model.md) | Las tres colecciones de contenido, los textos de interfaz y sus validaciones |
+| [content-model.md](content-model.md) | Las cuatro colecciones de contenido, los textos de interfaz y sus validaciones |
 | [web.md](web.md) | Cómo funciona: URL, SEO, visibilidad en IA, datos estructurados, medición, rendimiento, accesibilidad, despliegue y pruebas |
 | [frontend.md](frontend.md) | Ficheros, páginas y componentes, con el contrato de cada uno |
 
