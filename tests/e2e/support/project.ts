@@ -31,6 +31,12 @@ export interface Ui {
   bookSwitcher: { label: string; storyCount: string };
   // Flechas del carrusel de relatos (PR-03): etiquetas accesibles de los dos botones.
   carousel: { previous: string; next: string };
+  // Botón de Amazon (PR-03): su texto visible.
+  amazon: { label: string };
+  // Acciones del cierre del libro (PR-03): texto del enlace al fragmento y comienzo del enlace al
+  // otro libro, al que sigue su título en cursiva («Seguir con» hacia el siguiente de la serie y
+  // «Empezar por» hacia el anterior, como en el mockup).
+  bookActions: { excerpt: string; nextBook: string; previousBook: string };
 }
 
 // Se lee el archivo real: las pruebas comparan con lo que dice src/content/ui.json.

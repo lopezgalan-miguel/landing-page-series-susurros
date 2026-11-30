@@ -119,7 +119,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | --- | --- | --- |
 | `bookSwitcher` | Etiqueta accesible del selector de libro y plantilla del recuento de relatos | PR-03 |
 | `amazon` | Texto del botón («Ver en Amazon») | PR-03 |
-| `bookActions` | Texto del enlace al fragmento y del enlace al otro libro del cierre | PR-03 |
+| `bookActions` | Texto del enlace al fragmento (`excerpt`: «Leer un fragmento») y comienzo del enlace al otro libro del cierre, al que la página añade su título en cursiva: hacia el siguiente de la serie (`nextBook`: «Seguir con») y hacia el anterior (`previousBook`: «Empezar por») | PR-03 |
 | `carousel` | Etiquetas accesibles de las flechas anterior y siguiente (`previous` y `next`); el contador son números y no lleva texto | PR-03 |
 | `bookDetails` | Titular de la ficha, etiqueta de cada fila (género, relatos, páginas, idioma, fecha) y nombres visibles de los idiomas por código (`es`: «Español») | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |

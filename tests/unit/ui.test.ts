@@ -32,6 +32,9 @@ interface RawUi {
   notFound: Entry;
   bookSwitcher: Entry;
   carousel: Entry;
+  // Opcionales en el tipo: hasta que existan en ui.json, las pruebas fallan con su mensaje.
+  amazon?: Entry;
+  bookActions?: Entry;
 }
 type Path = (string | number)[];
 
@@ -57,9 +60,16 @@ const collectKeys = (value: unknown, out: string[] = []): string[] => {
 };
 
 // Copia del ui.json real con un solo cambio, indicado por una ruta (con índices para arrays).
+// Si falta un nivel intermedio, lo dice: así una sección que aún no existe falla con un mensaje
+// claro y no con «Cannot read properties of undefined».
 const parentOf = (data: unknown, route: Path): Record<string | number, unknown> => {
   let node = data as Record<string | number, unknown>;
-  for (const step of route.slice(0, -1)) node = node[step] as Record<string | number, unknown>;
+  route.slice(0, -1).forEach((step, index) => {
+    const next = node[step];
+    if (next === null || typeof next !== 'object')
+      throw new Error(`ui.json no tiene ${route.slice(0, index + 1).join('.')}`);
+    node = next as Record<string | number, unknown>;
+  });
   return node;
 };
 const without = (route: Path): unknown => {
@@ -101,6 +111,10 @@ const textPaths: Path[] = [
   ['bookSwitcher', 'storyCount'],
   ['carousel', 'previous'],
   ['carousel', 'next'],
+  ['amazon', 'label'],
+  ['bookActions', 'excerpt'],
+  ['bookActions', 'nextBook'],
+  ['bookActions', 'previousBook'],
 ];
 // Todos los objetos del archivo, para comprobar que el esquema es estricto en cada nivel.
 const objectPaths: Path[] = [
@@ -114,6 +128,8 @@ const objectPaths: Path[] = [
   ['notFound'],
   ['bookSwitcher'],
   ['carousel'],
+  ['amazon'],
+  ['bookActions'],
 ];
 const name = (route: Path) => (route.length ? route.join('.') : '(raíz)');
 
@@ -125,7 +141,18 @@ describe('ui.json file', () => {
   it('has exactly the expected keys at every level, in English', () => {
     const raw = readRaw();
     expect(Object.keys(raw).sort()).toEqual(
-      ['bookSwitcher', 'brand', 'carousel', 'footer', 'home', 'nav', 'notFound', 'skipLink'].sort(),
+      [
+        'amazon',
+        'bookActions',
+        'bookSwitcher',
+        'brand',
+        'carousel',
+        'footer',
+        'home',
+        'nav',
+        'notFound',
+        'skipLink',
+      ].sort(),
     );
     expect(Object.keys(raw.brand).sort()).toEqual(['initials', 'label', 'name']);
     expect(Object.keys(raw.nav).sort()).toEqual(['items', 'label']);
@@ -140,6 +167,12 @@ describe('ui.json file', () => {
     ]);
     expect(Object.keys(raw.bookSwitcher).sort()).toEqual(['label', 'storyCount']);
     expect(Object.keys(raw.carousel).sort()).toEqual(['next', 'previous']);
+    expect(Object.keys(raw.amazon ?? {})).toEqual(['label']);
+    expect(Object.keys(raw.bookActions ?? {}).sort()).toEqual([
+      'excerpt',
+      'nextBook',
+      'previousBook',
+    ]);
   });
 
   it('only uses ASCII camelCase keys (no Spanish names, no accents)', () => {
@@ -238,6 +271,36 @@ describe('ui.json file', () => {
     }
   });
 
+  // Acciones del cierre del libro del PR-03 (content-model.md, claves amazon y bookActions): el
+  // texto del botón de Amazon, el del enlace al fragmento y el comienzo del enlace al otro libro,
+  // al que la página añade el título del libro en cursiva. Los valores salen del mockup: «Seguir
+  // con *Lamentos de terror*» en el cierre de Susurros (hacia el siguiente de la serie) y «Empezar
+  // por *Susurros de terror*» en el de Lamentos (hacia el anterior).
+  it('has the Amazon button text and the closing action texts from the mockup', () => {
+    const raw = readRaw();
+    expect(raw.amazon).toEqual({ label: 'Ver en Amazon' });
+    expect(raw.bookActions).toEqual({
+      excerpt: 'Leer un fragmento',
+      nextBook: 'Seguir con',
+      previousBook: 'Empezar por',
+    });
+  });
+
+  it('keeps the book titles out of the closing action texts (they come from the collection)', () => {
+    const raw = readRaw();
+    const texts = [raw.amazon?.label, ...Object.values(raw.bookActions ?? {})];
+    expect(texts).toHaveLength(4);
+    for (const text of texts) {
+      expect(typeof text).toBe('string');
+      expect(text).not.toMatch(/susurros|lamentos|terror|\*/i);
+      // Sin marcas de plantilla: el título se añade detrás, en su propio <em>.
+      expect(text).not.toMatch(/[{}]/);
+    }
+    // Cuatro textos distintos: cada acción se distingue de las demás.
+    expect(new Set(texts).size).toBe(4);
+    expect(raw.bookActions?.nextBook).not.toBe(raw.bookActions?.previousBook);
+  });
+
   it('has the two legal links with text and without any destination', () => {
     const links = readRaw().footer.legalLinks;
     expect(links).toEqual([{ label: 'Aviso legal' }, { label: 'Privacidad' }]);
@@ -319,21 +382,36 @@ describe('uiSchema', () => {
     },
   );
 
-  it.each(['skipLink', 'brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher', 'carousel'])(
-    'rejects a missing section %s',
-    (section) => {
-      expect(accepts(without([section]))).toBe(false);
-    },
-  );
+  it.each([
+    'skipLink',
+    'brand',
+    'nav',
+    'footer',
+    'home',
+    'notFound',
+    'bookSwitcher',
+    'carousel',
+    'amazon',
+    'bookActions',
+  ])('rejects a missing section %s', (section) => {
+    expect(accepts(without([section]))).toBe(false);
+  });
 
-  it.each(['brand', 'nav', 'footer', 'home', 'notFound', 'bookSwitcher', 'carousel'])(
-    'rejects section %s when it is empty, a string or a list',
-    (section) => {
-      expect(accepts(withValue([section], {}))).toBe(false);
-      expect(accepts(withValue([section], 'texto'))).toBe(false);
-      expect(accepts(withValue([section], []))).toBe(false);
-    },
-  );
+  it.each([
+    'brand',
+    'nav',
+    'footer',
+    'home',
+    'notFound',
+    'bookSwitcher',
+    'carousel',
+    'amazon',
+    'bookActions',
+  ])('rejects section %s when it is empty, a string or a list', (section) => {
+    expect(accepts(withValue([section], {}))).toBe(false);
+    expect(accepts(withValue([section], 'texto'))).toBe(false);
+    expect(accepts(withValue([section], []))).toBe(false);
+  });
 
   // La plantilla del recuento lleva {count} una sola vez: es donde el selector pone el número de
   // relatos del libro. Sin él, el selector diría «relatos» sin número.
@@ -439,6 +517,66 @@ describe('uiSchema', () => {
     ).toBe(false);
   });
 
+  // El esquema exige los textos del botón de Amazon, del fragmento y de los dos comienzos del enlace
+  // al otro libro: ninguno basta solo.
+  it('requires the Amazon button text as { label }', () => {
+    expect(accepts(withValue(['amazon'], { label: 'Comprar en Amazon' }))).toBe(true);
+    expect(accepts(withValue(['amazon'], 'Ver en Amazon'))).toBe(false);
+    expect(accepts(withValue(['amazon'], { text: 'Ver en Amazon' }))).toBe(false);
+    expect(accepts(withValue(['amazon'], { label: 'Ver en Amazon', aria: 'x' }))).toBe(false);
+  });
+
+  it('requires the three closing action texts: no subset is accepted', () => {
+    const full = {
+      excerpt: 'Leer un fragmento',
+      nextBook: 'Seguir con',
+      previousBook: 'Empezar por',
+    };
+    expect(accepts(withValue(['bookActions'], full))).toBe(true);
+    for (const key of Object.keys(full)) {
+      const partial: Record<string, string> = { ...full };
+      Reflect.deleteProperty(partial, key);
+      expect(accepts(withValue(['bookActions'], partial)), `sin ${key}`).toBe(false);
+    }
+    expect(accepts(withValue(['bookActions'], { excerpt: 'Leer un fragmento' }))).toBe(false);
+  });
+
+  it('accepts other closing action texts (it validates the shape, not the text)', () => {
+    expect(
+      accepts(
+        withValue(['bookActions'], {
+          excerpt: 'Abrir la muestra',
+          nextBook: 'Continuar con',
+          previousBook: 'Volver a',
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects closing action texts that are not plain texts, use other keys or add a language', () => {
+    const full = {
+      excerpt: 'Leer un fragmento',
+      nextBook: 'Seguir con',
+      previousBook: 'Empezar por',
+    };
+    expect(accepts(withValue(['bookActions'], { ...full, otherBook: 'Seguir con' }))).toBe(false);
+    expect(
+      accepts(
+        withValue(['bookActions'], {
+          excerpt: 'Leer un fragmento',
+          otherBook: 'Seguir con',
+        }),
+      ),
+    ).toBe(false);
+    expect(accepts(withValue(['bookActions'], { ...full, excerpt: ['Leer un fragmento'] }))).toBe(
+      false,
+    );
+    expect(accepts(withValue(['bookActions'], { ...full, nextBook: { es: 'Seguir con' } }))).toBe(
+      false,
+    );
+    expect(accepts(withValue(['bookActions'], { ...full, previousBook: 7 }))).toBe(false);
+  });
+
   it('rejects an empty object and non-objects', () => {
     expect(accepts({})).toBe(false);
     expect(accepts(null)).toBe(false);
@@ -534,6 +672,13 @@ describe('ui (typed access)', () => {
     expect(ui.carousel.next).toBe('Relato siguiente');
   });
 
+  it('gives access to the Amazon button and closing action texts', () => {
+    expect(ui.amazon.label).toBe('Ver en Amazon');
+    expect(ui.bookActions.excerpt).toBe('Leer un fragmento');
+    expect(ui.bookActions.nextBook).toBe('Seguir con');
+    expect(ui.bookActions.previousBook).toBe('Empezar por');
+  });
+
   it('gives access to legal links without href', () => {
     expect(ui.footer.legalLinks.map((link) => link.label)).toEqual(['Aviso legal', 'Privacidad']);
     for (const link of ui.footer.legalLinks) expect(link).not.toHaveProperty('href');
@@ -549,6 +694,10 @@ describe('ui (typed access)', () => {
     expectTypeOf(ui.bookSwitcher.storyCount).toEqualTypeOf<string>();
     expectTypeOf(ui.carousel.previous).toEqualTypeOf<string>();
     expectTypeOf(ui.carousel.next).toEqualTypeOf<string>();
+    expectTypeOf(ui.amazon.label).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookActions.excerpt).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookActions.nextBook).toEqualTypeOf<string>();
+    expectTypeOf(ui.bookActions.previousBook).toEqualTypeOf<string>();
     expectTypeOf(ui.footer.legalLinks[0]).not.toHaveProperty('href');
   });
 });
@@ -624,6 +773,20 @@ describe('build-time validation', () => {
     expect(result.status).not.toBe(0);
     expect(result.built).toBe(false);
     expect(result.output).toMatch(/carousel|next/);
+  });
+
+  it('fails the build when the Amazon button text is missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['amazon', 'label']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/amazon|label/);
+  });
+
+  it('fails the build when a closing action text is missing', { timeout: 60_000 }, () => {
+    const result = buildWith(without(['bookActions', 'previousBook']));
+    expect(result.status).not.toBe(0);
+    expect(result.built).toBe(false);
+    expect(result.output).toMatch(/bookActions|previousBook/);
   });
 
   it('fails the build when a legal link has a destination', { timeout: 60_000 }, () => {

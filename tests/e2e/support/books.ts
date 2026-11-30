@@ -31,7 +31,8 @@ export interface BookData {
     text: string;
     quote: string;
   };
-  closing: { alt: string; heading: string; text: string };
+  // image: ruta del original relativa a src/content/books, como en premise.
+  closing: { image: string; alt: string; heading: string; text: string };
   details: {
     genre: string;
     stories: number;
@@ -66,6 +67,10 @@ export const readBooks = (dir = root): Book[] =>
 // Archivo original de la imagen de la premisa, resuelto desde la carpeta de los YAML.
 export const premiseImageFileOf = (book: Book, dir = root): string =>
   path.resolve(booksDir(dir), book.data.premise.image);
+
+// Archivo original de la imagen del cierre, resuelto desde la carpeta de los YAML.
+export const closingImageFileOf = (book: Book, dir = root): string =>
+  path.resolve(booksDir(dir), book.data.closing.image);
 
 // Ruta pública de un libro: el id con barra final (web.md).
 export const bookPath = (book: Book): string => `/${book.id}/`;

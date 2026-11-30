@@ -2,7 +2,7 @@
 // importa el módulo de colecciones de Astro. Devuelve la URL tal como está en la colección; la
 // etiqueta de Attribution se añade en el PR-07.
 
-type Format = 'kindle' | 'paperback' | 'hardcover';
+export type Format = 'kindle' | 'paperback' | 'hardcover';
 
 interface LinkableBook {
   title: string;

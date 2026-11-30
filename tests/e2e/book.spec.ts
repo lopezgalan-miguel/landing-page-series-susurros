@@ -5,6 +5,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import {
   booksDir,
   bookPath,
+  closingImageFileOf,
   normalizeSpace,
   pageDescriptionOf,
   pageTitleOf,
@@ -38,6 +39,7 @@ import {
   textNodesOf,
   titlesOf,
   writeUiInCopy,
+  type Ui,
 } from './support/project';
 import {
   colors,
@@ -5489,6 +5491,1523 @@ test.describe('carousel pager built from a copy with other labels and a one-stor
         await expect(pagerCounterOf(page)).toHaveText(counterTextOf(1, 1));
         await expect(previous).toBeDisabled();
         await expect(next).toBeDisabled();
+      } finally {
+        await context.close();
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
+});
+
+// Cierre del libro (docs/specs/003-libro.md, tarea 10 del plan; frontend.md, «Acciones del
+// cierre» y «Variantes de MediaBlock»): MediaBlock con la variante closing al final de main, como
+// .book-closing del mockup: tarjeta con la imagen, el titular h2, el texto (con la cursiva de la
+// colección) y, en el slot, tres acciones en este orden: AmazonButton («Ver en Amazon», a la
+// edición del libro, en pestaña nueva con rel="noopener" y un nombre accesible que empieza por el
+// texto visible e incluye el título, WCAG 2.5.3), el fragmento (excerpt, pestaña nueva, noopener) y
+// el enlace al otro libro (ruta interna; «Seguir con» o «Empezar por», según vaya al siguiente o al
+// anterior de la serie, y su título en cursiva). A 390 px el botón ocupa el ancho de la tarjeta y
+// las tres acciones miden al menos 44 × 44 px. Todo está en el HTML: corre en los cuatro proyectos,
+// con y sin JavaScript. Los textos salen de ui.json (amazon y bookActions).
+
+const amazonButtonComponent = 'src/components/AmazonButton.astro';
+
+// Medidas y colores del mockup (.book-closing, .closing-visual, .closing-copy, .button y
+// .sample-link), en px con 1rem = 16 px.
+const closingMaxWidth = 62 * 16;
+const closingVisualMinHeight = 21 * 16;
+const closingMobileAspect = 16 / 10;
+const closingColors = {
+  // .book-closing: borde #cea29c38 y fondo #150f11.
+  border: [206, 162, 156, 0x38 / 255],
+  background: [21, 15, 17, 1],
+  // .button: fondo --wine (#8d2d39), texto #fff3ed y borde #c0757b54.
+  buttonBackground: [141, 45, 57, 1],
+  buttonText: [255, 243, 237, 1],
+  buttonBorder: [192, 117, 123, 0x54 / 255],
+  // .sample-link: #eac5be; .story-link (enlace al otro libro): --rose.
+  sampleLink: [234, 197, 190, 1],
+} as const satisfies Record<string, Rgba>;
+const minTouchTarget = 44;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+interface ActionTexts {
+  amazon: string;
+  excerpt: string;
+  nextBook: string;
+  previousBook: string;
+}
+
+// Textos del cierre en ui.json. Si faltan, la prueba falla con un mensaje claro en lugar de un
+// «Cannot read properties of undefined».
+const actionTextsOf = (source: Partial<Pick<Ui, 'amazon' | 'bookActions'>>): ActionTexts => {
+  const texts = {
+    amazon: source.amazon?.label,
+    excerpt: source.bookActions?.excerpt,
+    nextBook: source.bookActions?.nextBook,
+    previousBook: source.bookActions?.previousBook,
+  };
+  const missing = Object.entries(texts)
+    .filter(([, value]) => typeof value !== 'string' || value.trim() === '')
+    .map(([key]) => key);
+  if (missing.length > 0)
+    throw new Error(
+      `ui.json no tiene los textos del cierre (amazon.label, bookActions.excerpt, bookActions.nextBook, bookActions.previousBook); faltan: ${missing.join(', ')}`,
+    );
+  return texts as ActionTexts;
+};
+const actionTexts = () => actionTextsOf(ui);
+
+const otherBookOf = (book: Book, list: Book[] = books): Book => {
+  const other = list.find(({ id }) => id !== book.id);
+  if (!other) throw new Error(`No hay otro libro que ${book.id}`);
+  return other;
+};
+// Comienzo del enlace al otro libro: hacia el siguiente de la serie, «Seguir con»; hacia el
+// anterior, «Empezar por» (mockup: Susurros → «Seguir con Lamentos», Lamentos → «Empezar por
+// Susurros»). Lo decide number, no el nombre del archivo.
+const otherBookPrefixOf = (book: Book, other: Book, texts = actionTexts()) =>
+  other.data.number > book.data.number ? texts.nextBook : texts.previousBook;
+const otherBookNameOf = (book: Book, list: Book[] = books, texts = actionTexts()) => {
+  const other = otherBookOf(book, list);
+  return `${otherBookPrefixOf(book, other, texts)} ${normalizeSpace(plainOf(other.data.title))}`;
+};
+
+const closingHeadingOf = (page: Page, book: Book) =>
+  mainOf(page).getByRole('heading', {
+    level: 2,
+    name: normalizeSpace(plainOf(book.data.closing.heading)),
+    exact: true,
+  });
+const closingImageOf = (page: Page, book: Book) =>
+  mainOf(page).getByAltText(book.data.closing.alt, { exact: true });
+const amazonLinksOf = (page: Page) =>
+  mainOf(page).getByRole('link', { name: new RegExp(`^${escapeRegExp(actionTexts().amazon)}`) });
+const excerptLinksOf = (page: Page) =>
+  mainOf(page).getByRole('link', { name: new RegExp(`^${escapeRegExp(actionTexts().excerpt)}`) });
+const otherBookLinksOf = (page: Page, book: Book) =>
+  mainOf(page).getByRole('link', { name: otherBookNameOf(book), exact: true });
+
+// Cómo se pinta la imagen del cierre ya cargada. Cubre su caja con object-fit: cover
+// (.closing-visual img del mockup): si el archivo es más apaisado que la caja, se pinta más ancho
+// que la caja y se recorta por los lados. `painted` es ese ancho en px CSS: el mayor entre el de
+// la caja y su alto por la proporción del original (width / height del <img>). `picked` es el
+// ancho (descriptor w) del archivo que eligió el navegador en la fuente AVIF y `widest`, el mayor
+// del srcset. Espera a que la imagen (lazy) termine de cargar.
+interface ClosingPaint {
+  objectFit: string;
+  box: { width: number; height: number };
+  aspect: number;
+  painted: number;
+  sizes: string;
+  currentSrc: string;
+  picked: number;
+  widest: number;
+  widths: number[];
+}
+
+// Archivo que elige un navegador para un hueco de `slot` px CSS con densidad `dpr`: el más estrecho
+// que llega a slot × dpr; si ninguno llega, el más ancho. Chrome nunca elige uno más ancho que este
+// (a veces, con DPR > 1, uno más estrecho), así que sirve de techo para lo que puede descargar.
+const pickCandidate = (widths: number[], slot: number, dpr: number) => {
+  const sorted = [...widths].sort((a, b) => a - b);
+  return sorted.find((width) => width >= slot * dpr) ?? sorted.at(-1) ?? 0;
+};
+
+// Hasta dónde puede pasarse el sizes del ancho pintado sin descargar de más: un 40 % o 48 px.
+const generousSlotOf = (painted: number) => Math.max(painted * 1.4, painted + 48);
+
+const closingPaintOf = async (page: Page, book: Book): Promise<ClosingPaint> => {
+  const image = closingImageOf(page, book);
+  await image.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      image.evaluate(
+        (img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth,
+      ),
+    )
+    .toBeGreaterThan(0);
+  const loaded = await image.evaluate((img) => {
+    const element = img as HTMLImageElement;
+    const rect = element.getBoundingClientRect();
+    return {
+      objectFit: getComputedStyle(element).objectFit,
+      box: { width: rect.width, height: rect.height },
+      aspect: Number(element.getAttribute('width')) / Number(element.getAttribute('height')),
+      currentSrc: element.currentSrc,
+    };
+  });
+  const markup = await pictureMarkupOf(image);
+  const avif = markup.sources.find(({ type }) => type === 'image/avif');
+  expect(avif, 'no hay fuente AVIF').toBeDefined();
+  const candidates = parseSrcset(avif?.srcset ?? '').map(({ url: candidate, descriptor }) => ({
+    href: new URL(candidate, page.url()).href,
+    width: widthOf(descriptor),
+  }));
+  const picked = candidates.find(({ href }) => href === loaded.currentSrc);
+  expect(picked, `${loaded.currentSrc} no es un candidato de la fuente AVIF`).toBeDefined();
+  expect(Number.isFinite(loaded.aspect) && loaded.aspect > 0, 'width y height del <img>').toBe(
+    true,
+  );
+  return {
+    ...loaded,
+    painted: Math.max(loaded.box.width, loaded.box.height * loaded.aspect),
+    sizes: avif?.sizes ?? '',
+    picked: picked?.width ?? 0,
+    widest: Math.max(...candidates.map(({ width }) => width)),
+    widths: candidates.map(({ width }) => width),
+  };
+};
+
+// Abre la página y exige el titular y la imagen del cierre: sin ellos, las pruebas que miden o
+// pulsan esperarían hasta agotar el tiempo en lugar de fallar enseguida.
+const openClosing = async (page: Page, url: string, book: Book) => {
+  await openBook(page, url);
+  await expect(closingHeadingOf(page, book), 'no está el titular h2 del cierre').toHaveCount(1);
+  await expect(closingImageOf(page, book), 'no está la imagen del cierre con su alt').toHaveCount(
+    1,
+  );
+  actionTexts();
+};
+
+interface ClosingAction {
+  href: string | null;
+  target: string | null;
+  rel: string | null;
+  text: string;
+  ems: string[];
+  dataAttributes: string[];
+  hidden: boolean;
+}
+
+interface ClosingStructure {
+  insideList: boolean;
+  afterList: boolean;
+  afterPager: boolean;
+  pagerButtons: number;
+  after: { texts: string[]; elements: string[] };
+  sameColumn: boolean;
+  imageFirst: boolean;
+  headings: { tag: string; text: string }[];
+  textParagraph: { found: boolean; ems: string[]; afterHeading: boolean } | null;
+  // Párrafos del bloque que no llevan enlaces: el texto y, si lo hubiera, un antetítulo.
+  paragraphs: string[];
+  blockText: string;
+  actions: ClosingAction[];
+  actionsAfterText: boolean;
+  actionsShareParent: boolean;
+  pictures: number;
+}
+
+// Estructura del cierre: el bloque es el antecesor común más cercano de la imagen y del titular;
+// sus columnas, los hijos del bloque que contienen cada uno. «after» es lo que queda en main
+// detrás del bloque: texto, enlaces, botones, imágenes y titulares.
+const closingStructureOf = (page: Page, book: Book): Promise<ClosingStructure | null> =>
+  page.evaluate(
+    ({ heading, alt, text, carousel }) => {
+      const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const h2 = [...main.querySelectorAll('h2')].find(
+        (element) => normalize(element.innerText) === heading,
+      );
+      const img = [...main.querySelectorAll('img')].find(
+        (element) => element.getAttribute('alt') === alt,
+      );
+      if (!h2 || !img) return null;
+      let block: HTMLElement | null = h2.parentElement;
+      while (block && !block.contains(img)) block = block.parentElement;
+      if (!block || block === main || !main.contains(block)) return null;
+      const columnOf = (element: Element) =>
+        [...block.children].find((child) => child.contains(element)) ?? null;
+      const imageColumn = columnOf(img);
+      const copyColumn = columnOf(h2);
+      const follows = (first: Node, second: Node) =>
+        !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !first.contains(second) &&
+        !second.contains(first);
+      const list = main.querySelector('ol');
+      const pagerButtons = [...main.querySelectorAll('button')].filter((button) =>
+        carousel.includes(button.getAttribute('aria-label') ?? ''),
+      );
+      const isOutsideScripts = (node: Node) =>
+        !node.parentElement?.closest('script, style, template, noscript');
+      const texts: string[] = [];
+      const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode())
+        if (isOutsideScripts(node) && /\S/.test(node.textContent ?? '') && follows(block, node))
+          texts.push(normalize(node.textContent ?? ''));
+      const elements = [
+        ...main.querySelectorAll('a, button, img, picture, svg, h1, h2, h3, h4, h5, h6'),
+      ]
+        .filter((element) => follows(block, element))
+        .map((element) => element.outerHTML.slice(0, 80));
+      const paragraph = [...block.querySelectorAll('p')].find(
+        (element) => normalize(element.innerText) === text,
+      );
+      const anchors = [...block.querySelectorAll('a')];
+      const hiddenOf = (element: HTMLElement) => {
+        for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (node.hidden || style.display === 'none' || style.visibility !== 'visible')
+            return true;
+        }
+        return false;
+      };
+      const parents = new Set(anchors.map((anchor) => anchor.parentElement));
+      return {
+        insideList: !!block.closest('ol, ul, li'),
+        afterList: list ? follows(list, block) : false,
+        afterPager:
+          pagerButtons.length > 0 && pagerButtons.every((button) => follows(button, block)),
+        pagerButtons: pagerButtons.length,
+        after: { texts, elements },
+        sameColumn: imageColumn === copyColumn,
+        imageFirst: !!imageColumn && !!copyColumn && follows(imageColumn, copyColumn),
+        headings: [...block.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((element) => ({
+          tag: element.tagName.toLowerCase(),
+          text: normalize((element as HTMLElement).innerText),
+        })),
+        textParagraph: paragraph
+          ? {
+              found: true,
+              ems: [...paragraph.querySelectorAll('em')].map((em) =>
+                normalize(em.textContent ?? ''),
+              ),
+              afterHeading: follows(h2, paragraph),
+            }
+          : null,
+        paragraphs: [...block.querySelectorAll('p')]
+          .filter((element) => !element.querySelector('a'))
+          .map((element) => normalize(element.innerText)),
+        blockText: normalize(block.innerText),
+        actions: anchors.map((anchor) => ({
+          href: anchor.getAttribute('href'),
+          target: anchor.getAttribute('target'),
+          rel: anchor.getAttribute('rel'),
+          text: normalize(anchor.innerText),
+          ems: [...anchor.querySelectorAll('em, i')].map((em) => normalize(em.textContent ?? '')),
+          dataAttributes: anchor
+            .getAttributeNames()
+            .filter((name) => name.startsWith('data-') && !name.startsWith('data-astro-')),
+          hidden: hiddenOf(anchor),
+        })),
+        actionsAfterText:
+          !!paragraph &&
+          anchors.length > 0 &&
+          anchors.every((anchor) => follows(paragraph, anchor)),
+        actionsShareParent: anchors.length > 0 && parents.size === 1,
+        pictures: block.querySelectorAll('picture').length,
+      };
+    },
+    {
+      heading: normalizeSpace(plainOf(book.data.closing.heading)),
+      alt: book.data.closing.alt,
+      text: normalizeSpace(plainOf(book.data.closing.text)),
+      carousel: [ui.carousel.previous, ui.carousel.next],
+    },
+  );
+
+// Exige la estructura del cierre: sin ella, la prueba falla diciendo qué falta.
+const requireClosingStructure = async (page: Page, book: Book) => {
+  const structure = await closingStructureOf(page, book);
+  expect(structure, 'no hay un bloque de cierre con su imagen y su titular h2').not.toBeNull();
+  if (!structure) throw new Error('sin cierre');
+  return structure;
+};
+
+const relTokensOf = (rel: string | null) => (rel ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+
+interface ClosingLayout {
+  block: Box;
+  parent: Box;
+  imageColumn: Box;
+  copyColumn: Box;
+  copyContent: Box;
+  figure: Box;
+  image: Box;
+  actions: (Box & { href: string })[];
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+// Cajas del cierre en la ventana actual: bloque, columnas, contenido de la columna del texto (sin
+// el relleno), la figura y la imagen, y cada acción por su href.
+const closingLayoutOf = (page: Page, book: Book, hrefs: string[]): Promise<ClosingLayout | null> =>
+  page.evaluate(
+    ({ heading, alt, hrefs: wanted }) => {
+      const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+      const main = document.querySelector('main');
+      const h2 = [...(main?.querySelectorAll('h2') ?? [])].find(
+        (element) => normalize(element.innerText) === heading,
+      );
+      const img = [...(main?.querySelectorAll('img') ?? [])].find(
+        (element) => element.getAttribute('alt') === alt,
+      );
+      if (!main || !h2 || !img) return null;
+      let block: HTMLElement | null = h2.parentElement;
+      while (block && !block.contains(img)) block = block.parentElement;
+      if (!block || block === main) return null;
+      const columnOf = (element: Element) =>
+        [...block.children].find((child) => child.contains(element)) ?? null;
+      const imageColumn = columnOf(img);
+      const copyColumn = columnOf(h2);
+      const figure = img.closest('figure') ?? imageColumn;
+      if (!imageColumn || !copyColumn || !figure || !block.parentElement) return null;
+      const box = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y + window.scrollY, width: rect.width, height: rect.height };
+      };
+      const copyStyle = getComputedStyle(copyColumn);
+      const copyBox = box(copyColumn);
+      const left = parseFloat(copyStyle.paddingLeft) + parseFloat(copyStyle.borderLeftWidth);
+      const right = parseFloat(copyStyle.paddingRight) + parseFloat(copyStyle.borderRightWidth);
+      const anchors = [...block.querySelectorAll('a')];
+      return {
+        block: box(block),
+        parent: box(block.parentElement),
+        imageColumn: box(imageColumn),
+        copyColumn: copyBox,
+        copyContent: {
+          x: copyBox.x + left,
+          y: copyBox.y,
+          width: copyBox.width - left - right,
+          height: copyBox.height,
+        },
+        figure: box(figure),
+        image: box(img),
+        actions: wanted.map((href) => {
+          const anchor = anchors.find((element) => element.getAttribute('href') === href);
+          return anchor
+            ? { ...box(anchor), href }
+            : { x: Number.NaN, y: Number.NaN, width: 0, height: 0, href };
+        }),
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      };
+    },
+    {
+      heading: normalizeSpace(plainOf(book.data.closing.heading)),
+      alt: book.data.closing.alt,
+      hrefs,
+    },
+  );
+
+const requireClosingLayout = async (page: Page, book: Book, hrefs: string[]) => {
+  const layout = await closingLayoutOf(page, book, hrefs);
+  expect(layout, 'no hay un bloque de cierre con su imagen y su titular h2').not.toBeNull();
+  if (!layout) throw new Error('sin cierre');
+  return layout;
+};
+
+interface ClosingSpacing {
+  // Del borde inferior de lo último visible de main antes del cierre al borde superior del bloque.
+  gapAbove: number;
+  // Del borde izquierdo de la columna del texto al titular: el relleno de .closing-copy.
+  headingInset: number;
+  // Centro vertical del contenido del texto (del titular a la última acción) y del bloque.
+  copyCenter: number;
+  blockCenter: number;
+}
+
+// Espaciado del cierre en la ventana actual. Lo de antes se mide con todo lo visible de main que
+// va delante del bloque en el documento, sea cual sea la sección (relatos, flechas, ficha…).
+const closingSpacingOf = (page: Page, book: Book): Promise<ClosingSpacing | null> =>
+  page.evaluate(
+    ({ heading, alt }) => {
+      const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+      const main = document.querySelector('main');
+      const h2 = [...(main?.querySelectorAll('h2') ?? [])].find(
+        (element) => normalize(element.innerText) === heading,
+      );
+      const img = [...(main?.querySelectorAll('img') ?? [])].find(
+        (element) => element.getAttribute('alt') === alt,
+      );
+      if (!main || !h2 || !img) return null;
+      let block: HTMLElement | null = h2.parentElement;
+      while (block && !block.contains(img)) block = block.parentElement;
+      if (!block || block === main) return null;
+      const copyColumn = [...block.children].find((child) => child.contains(h2));
+      if (!copyColumn) return null;
+      const blockRect = block.getBoundingClientRect();
+      let bottom = Number.NEGATIVE_INFINITY;
+      for (const element of main.querySelectorAll('*')) {
+        const precedes =
+          !!(element.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          !element.contains(block);
+        if (!precedes) continue;
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        if (!element.checkVisibility({ visibilityProperty: true })) continue;
+        bottom = Math.max(bottom, rect.bottom);
+      }
+      const anchors = [...block.querySelectorAll('a')];
+      const copyTop = h2.getBoundingClientRect().top;
+      const copyBottom = Math.max(
+        ...anchors.map((anchor) => anchor.getBoundingClientRect().bottom),
+        h2.getBoundingClientRect().bottom,
+      );
+      return {
+        gapAbove: blockRect.top - bottom,
+        headingInset: h2.getBoundingClientRect().left - copyColumn.getBoundingClientRect().left,
+        copyCenter: (copyTop + copyBottom) / 2,
+        blockCenter: blockRect.top + blockRect.height / 2,
+      };
+    },
+    { heading: normalizeSpace(plainOf(book.data.closing.heading)), alt: book.data.closing.alt },
+  );
+
+const requireClosingSpacing = async (page: Page, book: Book) => {
+  const spacing = await closingSpacingOf(page, book);
+  expect(spacing, 'no hay un bloque de cierre con su imagen y su titular h2').not.toBeNull();
+  if (!spacing) throw new Error('sin cierre');
+  return spacing;
+};
+
+// clamp(min, vw, max) en px para el ancho de ventana dado.
+const clampPx = (min: number, vw: number, max: number, width: number) =>
+  Math.min(max, Math.max(min, (vw / 100) * width));
+
+// El elemento enfocado está en :focus-visible y pinta un contorno de verdad (ni «none», ni 0 px,
+// ni transparente), como el :focus-visible global del mockup.
+const expectVisibleFocus = async (page: Page, label: string) => {
+  const focus = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active) return null;
+    const style = getComputedStyle(active);
+    return {
+      visible: active.matches(':focus-visible'),
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      color: style.outlineColor,
+    };
+  });
+  expect(focus?.visible, `${label}: no está en :focus-visible`).toBe(true);
+  expect(focus?.style, `${label}: no muestra el foco`).not.toBe('none');
+  expect(px(focus?.width ?? '0px'), `${label}: contorno de 0 px`).toBeGreaterThanOrEqual(1);
+  expect(
+    parseColor(focus?.color ?? '')?.[3] ?? 0,
+    `${label}: contorno transparente`,
+  ).toBeGreaterThan(0);
+};
+
+// Responde en local a las direcciones externas (Amazon y el fragmento): las pruebas no salen a la
+// red y la pestaña nueva carga igual.
+const stubExternalPages = async (page: Page) => {
+  for (const pattern of [
+    'https://www.amazon.es/**',
+    'https://amazon.es/**',
+    'https://micllorente.com/**',
+  ])
+    await page.context().route(pattern, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: '<!doctype html><title>Externa</title><p>Página externa de prueba</p>',
+      }),
+    );
+};
+
+test.describe('closing texts used by these tests', () => {
+  test('ui.json has the texts of the Amazon button, the excerpt and the link to the other book from the mockup', () => {
+    expect(actionTexts()).toEqual({
+      amazon: 'Ver en Amazon',
+      excerpt: 'Leer un fragmento',
+      nextBook: 'Seguir con',
+      previousBook: 'Empezar por',
+    });
+  });
+
+  test('the two books have one kindle edition each, with different ASINs, and an excerpt', () => {
+    expect(
+      books.map(({ id, data }) => [id, data.editions.map(({ format, asin }) => [format, asin])]),
+    ).toEqual([
+      ['susurros-de-terror', [['kindle', 'B0FVQFTXS6']]],
+      ['lamentos-de-terror', [['kindle', 'B0HN65S3HJ']]],
+    ]);
+    for (const book of books) {
+      expect(book.data.editions[0]?.url).toBe(
+        `https://www.amazon.es/dp/${book.data.editions[0]?.asin}`,
+      );
+      expect(book.data.excerpt).toMatch(/^https:\/\//);
+      expect(existsSync(closingImageFileOf(book)), `${book.id}: imagen del cierre`).toBe(true);
+    }
+    expect(otherBookOf(books[0] as Book).id).toBe('lamentos-de-terror');
+    expect(otherBookOf(books[1] as Book).id).toBe('susurros-de-terror');
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+  const other = otherBookOf(book);
+  const edition = book.data.editions[0];
+  const otherEdition = other.data.editions[0];
+  const title = normalizeSpace(plainOf(book.data.title));
+  const otherTitle = normalizeSpace(plainOf(other.data.title));
+  const closingText = normalizeSpace(plainOf(book.data.closing.text));
+  const hrefsOf = () => [edition?.url ?? '', book.data.excerpt, bookPath(other)];
+
+  test.describe(`closing on ${url}`, () => {
+    test('is the last block of main: after the stories and the carousel pager, outside the list', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const structure = await requireClosingStructure(page, book);
+      expect(structure.insideList, 'el cierre está dentro de la lista de relatos').toBe(false);
+      expect(structure.afterList, 'el cierre no va detrás de la lista de relatos').toBe(true);
+      expect(structure.pagerButtons, 'no están las flechas del carrusel').toBe(2);
+      expect(structure.afterPager, 'el cierre no va detrás de las flechas del carrusel').toBe(true);
+      // Nada de contenido en main detrás del cierre.
+      expect(structure.after).toEqual({ texts: [], elements: [] });
+      // Imagen y texto en columnas distintas, la imagen primero (.closing-visual y .closing-copy).
+      expect(structure.sameColumn).toBe(false);
+      expect(structure.imageFirst).toBe(true);
+      expect(structure.pictures).toBe(1);
+    });
+
+    test('shows an h2 heading and the text of the collection, with its italics in <em> and no asterisks', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const structure = await requireClosingStructure(page, book);
+      // Un solo titular en el bloque, h2 (frontend.md, «Titulares sin saltos»).
+      expect(structure.headings).toEqual([
+        { tag: 'h2', text: normalizeSpace(plainOf(book.data.closing.heading)) },
+      ]);
+      expect(structure.textParagraph, 'el texto del cierre no está en un <p>').not.toBeNull();
+      expect(structure.textParagraph?.afterHeading).toBe(true);
+      expect(structure.textParagraph?.ems).toEqual(markedItalicsOf(book.data.closing.text));
+      expect(structure.blockText).toContain(closingText);
+      expect(structure.blockText).not.toContain('*');
+      // Ni el titular ni el texto del otro libro.
+      expect(structure.blockText).not.toContain(
+        normalizeSpace(plainOf(other.data.closing.heading)),
+      );
+      expect(structure.blockText).not.toContain(normalizeSpace(plainOf(other.data.closing.text)));
+      await expect(closingHeadingOf(page, book)).toBeVisible();
+    });
+
+    test('has three visible actions after the text, in one row container and in this order: Amazon, excerpt, other book', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const structure = await requireClosingStructure(page, book);
+      expect(structure.actions.map(({ href }) => href)).toEqual(hrefsOf());
+      expect(structure.actions.map(({ text }) => text)).toEqual([
+        actionTexts().amazon,
+        actionTexts().excerpt,
+        otherBookNameOf(book),
+      ]);
+      expect(structure.actions.map(({ hidden }) => hidden)).toEqual([false, false, false]);
+      expect(structure.actionsAfterText, 'las acciones no van detrás del texto').toBe(true);
+      expect(structure.actionsShareParent, 'las tres acciones no comparten contenedor').toBe(true);
+    });
+
+    test(`has exactly one «Ver en Amazon» link in main, to the edition of ${book.data.title} and not to the other book`, async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const links = amazonLinksOf(page);
+      await expect(links).toHaveCount(1);
+      const link = links.first();
+      await expect(link).toBeVisible();
+      // La URL tal como está en la colección: sin etiqueta de Attribution ni parámetros (PR-07).
+      await expect(link).toHaveAttribute('href', edition?.url ?? '');
+      const href = (await link.getAttribute('href')) ?? '';
+      expect(new URL(href).search).toBe('');
+      expect(href).toContain(edition?.asin ?? '—');
+      expect(href).not.toContain(otherEdition?.asin ?? '—');
+      // Ningún enlace de la página va a la edición del otro libro.
+      await expect(page.locator(`a[href*="${otherEdition?.asin ?? '—'}"]`)).toHaveCount(0);
+      await expect(page.locator(`a[href="${edition?.url ?? ''}"]`)).toHaveCount(1);
+      // El texto visible es el de ui.json, sin más.
+      expect(normalizeSpace(await link.innerText())).toBe(actionTexts().amazon);
+      // Ni datos de analítica ni etiquetas todavía.
+      const dataAttributes = await link.evaluate((element) =>
+        element
+          .getAttributeNames()
+          .filter((name) => name.startsWith('data-') && !name.startsWith('data-astro-')),
+      );
+      expect(dataAttributes).toEqual([]);
+      // Es el botón del cierre: va dentro del bloque del titular del cierre.
+      const inClosing = await link.evaluate(
+        (element, heading) => {
+          for (
+            let node = element.parentElement;
+            node && node.tagName !== 'MAIN';
+            node = node.parentElement
+          )
+            if (
+              [...node.querySelectorAll('h2')].some(
+                (h2) => h2.innerText.replace(/\s+/g, ' ').trim() === heading,
+              )
+            )
+              return true;
+          return false;
+        },
+        normalizeSpace(plainOf(book.data.closing.heading)),
+      );
+      expect(inClosing, 'el botón no está en el bloque del cierre').toBe(true);
+    });
+
+    test('opens Amazon in a new tab with target="_blank" and rel="noopener"', async ({ page }) => {
+      await openClosing(page, url, book);
+      const link = amazonLinksOf(page).first();
+      await expect(link).toHaveAttribute('target', '_blank');
+      const rel = await link.getAttribute('rel');
+      expect(relTokensOf(rel)).toContain('noopener');
+    });
+
+    test('names the Amazon button starting with its visible text and including the book title (WCAG 2.5.3)', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const link = amazonLinksOf(page).first();
+      await expect(link).toHaveAccessibleName(
+        new RegExp(`^${escapeRegExp(actionTexts().amazon)}\\b`),
+      );
+      await expect(link).toHaveAccessibleName(new RegExp(escapeRegExp(title)));
+      await expect(link).not.toHaveAccessibleName(new RegExp(escapeRegExp(otherTitle)));
+      // Un nombre distinto del texto visible: el título no se queda solo en el aria-label vacío.
+      await expect(link).not.toHaveAccessibleName(actionTexts().amazon);
+    });
+
+    test('clicking «Ver en Amazon» opens a popup with the edition and leaves the book page as it was', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      await stubExternalPages(page);
+      const before = page.url();
+      const link = amazonLinksOf(page).first();
+      const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+      await popup.waitForLoadState('domcontentloaded');
+      expect(popup.url()).toBe(edition?.url ?? '');
+      // rel="noopener": la pestaña nueva no tiene acceso a la página del libro.
+      expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+      expect(page.url()).toBe(before);
+      await expect(h1Of(page)).toHaveText(title);
+      await popup.close();
+    });
+
+    test('links the excerpt of the book in a new tab with rel="noopener"', async ({ page }) => {
+      await openClosing(page, url, book);
+      const links = excerptLinksOf(page);
+      await expect(links).toHaveCount(1);
+      const link = links.first();
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', book.data.excerpt);
+      await expect(link).toHaveAttribute('target', '_blank');
+      expect(relTokensOf(await link.getAttribute('rel'))).toContain('noopener');
+      expect(normalizeSpace(await link.innerText())).toBe(actionTexts().excerpt);
+      await expect(page.locator(`a[href="${other.data.excerpt}"]`)).toHaveCount(0);
+
+      await stubExternalPages(page);
+      const before = page.url();
+      const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+      await popup.waitForLoadState('domcontentloaded');
+      expect(popup.url()).toBe(book.data.excerpt);
+      expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+      expect(page.url()).toBe(before);
+      await popup.close();
+    });
+
+    test(`links ${other.data.title} by its internal URL, with its title in italics, in the same tab`, async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const links = otherBookLinksOf(page, book);
+      await expect(links).toHaveCount(1);
+      const link = links.first();
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', bookPath(other));
+      // Navegación interna: en la misma pestaña.
+      expect(await link.getAttribute('target')).toBeNull();
+      // «Seguir con» o «Empezar por» y el título del otro libro en <em>.
+      expect(normalizeSpace(await link.innerText())).toBe(otherBookNameOf(book));
+      await expect(link.locator('em')).toHaveCount(1);
+      await expect(link.locator('em')).toHaveText(otherTitle);
+      // El comienzo no va en cursiva.
+      const prefix = otherBookPrefixOf(book, other);
+      expect(normalizeSpace(await link.locator('em').innerText())).not.toContain(prefix);
+      // Hacia el siguiente, «Seguir con»; hacia el anterior, «Empezar por» (como en el mockup).
+      expect(prefix).toBe(
+        book.id === 'susurros-de-terror' ? actionTexts().nextBook : actionTexts().previousBook,
+      );
+    });
+
+    test(`navigates to ${bookPath(other)} from the closing, also without JavaScript`, async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const link = otherBookLinksOf(page, book).first();
+      const baseURL = test.info().project.use.baseURL ?? 'http://localhost:4321';
+      const target = new URL(bookPath(other), baseURL).href;
+      const [response] = await Promise.all([
+        page.waitForResponse((candidate) => candidate.url() === target),
+        link.click(),
+      ]);
+      expect(response.status()).toBe(200);
+      await expect(page).toHaveURL(target);
+      await expect(h1Of(page)).toHaveText(otherTitle);
+      // Y en la página del otro libro, su propio cierre.
+      await expect(closingHeadingOf(page, other)).toHaveCount(1);
+    });
+
+    test('at 390 px the three actions are at least 44 × 44 px and the Amazon button fills the card width', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openClosing(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const layout = await requireClosingLayout(page, book, hrefsOf());
+      const [amazon, excerpt, next] = layout.actions;
+      for (const action of layout.actions) {
+        expect(action.height, `${action.href}: alto`).toBeGreaterThanOrEqual(minTouchTarget);
+        expect(action.width, `${action.href}: ancho`).toBeGreaterThanOrEqual(minTouchTarget);
+      }
+      // El botón ocupa todo el ancho del texto de la tarjeta (.book-actions .button del mockup).
+      expect(Math.abs((amazon?.width ?? 0) - layout.copyContent.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs((amazon?.x ?? 0) - layout.copyContent.x)).toBeLessThanOrEqual(1);
+      // Y va solo en su fila: los otros dos enlaces, debajo.
+      for (const action of [excerpt, next])
+        expect(action?.y ?? 0).toBeGreaterThanOrEqual((amazon?.y ?? 0) + (amazon?.height ?? 0) - 1);
+      // Ninguna acción se sale de la tarjeta ni la página se desplaza en horizontal.
+      for (const action of layout.actions)
+        expect(action.x + action.width).toBeLessThanOrEqual(
+          layout.block.x + layout.block.width + 0.5,
+        );
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+    });
+
+    test('at 390 px the card is stacked: the image on top, 16/10, and the text below, both at full width', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openClosing(page, url, book);
+      const layout = await requireClosingLayout(page, book, hrefsOf());
+      const inner = layout.block.width - 2;
+      expect(Math.abs(layout.imageColumn.width - inner)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(layout.copyColumn.width - inner)).toBeLessThanOrEqual(1.5);
+      expect(layout.copyColumn.y).toBeGreaterThanOrEqual(
+        layout.imageColumn.y + layout.imageColumn.height - 1.5,
+      );
+      // .closing-visual en móvil: aspect-ratio 16 / 10, con la imagen cubriéndola.
+      expect(
+        Math.abs(layout.figure.width / layout.figure.height - closingMobileAspect),
+      ).toBeLessThanOrEqual(0.02);
+      expect(Math.abs(layout.image.width - layout.figure.width)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(layout.image.height - layout.figure.height)).toBeLessThanOrEqual(1.5);
+    });
+
+    test('at 1440 px image and text sit side by side (1.1fr / 1fr) and the Amazon button keeps its own width', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openClosing(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const layout = await requireClosingLayout(page, book, hrefsOf());
+      // Tarjeta de 62rem como máximo, centrada.
+      expect(layout.block.width).toBeLessThanOrEqual(closingMaxWidth + 0.5);
+      expect(
+        Math.abs(layout.block.width - Math.min(closingMaxWidth, layout.parent.width)),
+      ).toBeLessThanOrEqual(1);
+      const leftGap = layout.block.x - layout.parent.x;
+      const rightGap =
+        layout.parent.x + layout.parent.width - (layout.block.x + layout.block.width);
+      expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1);
+      // La imagen a la izquierda y el texto a la derecha, en la misma fila.
+      expect(layout.imageColumn.x + layout.imageColumn.width).toBeLessThanOrEqual(
+        layout.copyColumn.x + 1,
+      );
+      expect(Math.abs(layout.imageColumn.y - layout.copyColumn.y)).toBeLessThanOrEqual(1.5);
+      expect(
+        Math.abs(layout.imageColumn.width / layout.copyColumn.width - 1.1),
+      ).toBeLessThanOrEqual(0.03);
+      // .closing-visual: 21rem de alto como mínimo, con la imagen cubriéndola.
+      expect(layout.figure.height).toBeGreaterThanOrEqual(closingVisualMinHeight - 0.5);
+      expect(Math.abs(layout.image.width - layout.figure.width)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(layout.image.height - layout.figure.height)).toBeLessThanOrEqual(1.5);
+      // width: fit-content del .button: no ocupa la columna.
+      const [amazon] = layout.actions;
+      expect(amazon?.width ?? 0).toBeGreaterThan(minTouchTarget);
+      expect(amazon?.width ?? Infinity).toBeLessThan(layout.copyContent.width / 2);
+      for (const action of layout.actions)
+        expect(action.height, `${action.href}: alto`).toBeGreaterThanOrEqual(minTouchTarget);
+    });
+
+    test('styles the card, the Amazon button and the two text links like the mockup', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const structureBlock = closingHeadingOf(page, book).locator('xpath=ancestor::*[.//img][1]');
+      const card = await stylesOf(structureBlock, [
+        'background-color',
+        'border-top-width',
+        'border-top-style',
+        'border-top-color',
+        'border-left-color',
+      ]);
+      expectColor(card['background-color'] ?? '', closingColors.background, 'fondo de la tarjeta');
+      expectPx(card['border-top-width'] ?? '', 1, 'borde de la tarjeta');
+      expect(card['border-top-style']).toBe('solid');
+      expectColor(card['border-top-color'] ?? '', closingColors.border, 'borde de la tarjeta');
+      expectColor(card['border-left-color'] ?? '', closingColors.border, 'borde de la tarjeta');
+
+      const button = await stylesOf(amazonLinksOf(page).first(), [
+        'background-color',
+        'color',
+        'border-top-width',
+        'border-top-style',
+        'border-top-color',
+        'font-size',
+        'font-weight',
+        'min-height',
+        'justify-content',
+        'align-items',
+      ]);
+      expectColor(
+        button['background-color'] ?? '',
+        closingColors.buttonBackground,
+        'fondo del botón',
+      );
+      expectColor(button.color ?? '', closingColors.buttonText, 'texto del botón');
+      expectPx(button['border-top-width'] ?? '', 1, 'borde del botón');
+      expect(button['border-top-style']).toBe('solid');
+      expectColor(button['border-top-color'] ?? '', closingColors.buttonBorder, 'borde del botón');
+      expectPx(button['font-size'] ?? '', 14, 'tamaño del texto del botón');
+      expect(button['font-weight']).toBe('600');
+      expectPx(button['min-height'] ?? '', 48, 'min-height del botón');
+      expect(button['justify-content']).toBe('center');
+      expect(button['align-items']).toBe('center');
+      const box = await amazonLinksOf(page).first().boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(48 - 0.5);
+
+      const links = [
+        {
+          locator: excerptLinksOf(page).first(),
+          color: closingColors.sampleLink,
+          label: 'fragmento',
+        },
+        { locator: otherBookLinksOf(page, book).first(), color: colors.rose, label: 'otro libro' },
+      ];
+      for (const { locator, color, label } of links) {
+        const style = await stylesOf(locator, [
+          'color',
+          'font-size',
+          'font-weight',
+          'text-decoration-line',
+          'min-height',
+          'background-color',
+        ]);
+        expectColor(style.color ?? '', color, `${label}: color`);
+        expectPx(style['font-size'] ?? '', 14, `${label}: tamaño`);
+        expect(style['font-weight'], label).toBe('500');
+        expect(style['text-decoration-line'], label).toContain('underline');
+        expectPx(style['min-height'] ?? '', 44, `${label}: min-height`);
+        // Un enlace de texto, no otro botón.
+        expect(
+          isColor(style['background-color'] ?? '', closingColors.buttonBackground),
+          label,
+        ).toBe(false);
+      }
+    });
+
+    test('serves the image in a <picture> with AVIF and WebP sources in several widths and an <img> with alt, width and height', async ({
+      page,
+      request,
+    }) => {
+      await openClosing(page, url, book);
+      const original = imageFileSize(closingImageFileOf(book));
+      const markup = await pictureMarkupOf(closingImageOf(page, book));
+      expect(markup.parent).toBe('PICTURE');
+      expect(markup.sources.map(({ type }) => type)).toEqual(['image/avif', 'image/webp']);
+      const widthSets: number[][] = [];
+      for (const source of markup.sources) {
+        expect(source.media).toBeNull();
+        expect((source.sizes ?? '').trim().length, `${source.type} sin sizes`).toBeGreaterThan(0);
+        const candidates = parseSrcset(source.srcset ?? '');
+        const widths = candidates.map(({ descriptor }) => widthOf(descriptor));
+        expect(widths.every(Number.isInteger), source.srcset ?? '').toBe(true);
+        expect(new Set(widths).size).toBe(widths.length);
+        expect(widths.length).toBeGreaterThanOrEqual(2);
+        expect(Math.max(...widths)).toBeLessThanOrEqual(original.width);
+        for (const { url: candidate } of candidates) expect(typeOfUrl(candidate)).toBe(source.type);
+        widthSets.push([...widths].sort((a, b) => a - b));
+      }
+      expect(widthSets[0]).toEqual(widthSets[1]);
+      expect(markup.img.alt).toBe(book.data.closing.alt);
+      expect(markup.img.width).toMatch(/^\d+$/);
+      expect(markup.img.height).toMatch(/^\d+$/);
+      const width = Number(markup.img.width);
+      const height = Number(markup.img.height);
+      expect(width).toBeGreaterThan(0);
+      expect(width).toBeLessThanOrEqual(original.width);
+      expect(Math.abs(height - (width * original.height) / original.width)).toBeLessThanOrEqual(1);
+      expect(typeOfUrl(markup.img.src ?? '')).toMatch(/^image\/(avif|webp)$/);
+      // Cada URL responde con un AVIF o un WebP de verdad, del ancho que dice y sin superar el
+      // original.
+      const { candidates, urls } = pictureUrlsOf(markup);
+      expect(urls.length).toBeGreaterThanOrEqual(4);
+      const sizes = new Map<string, number>();
+      for (const candidate of urls) {
+        const response = await request.get(candidate);
+        expect(response.status(), candidate).toBe(200);
+        const size = imageSizeOf(await response.body());
+        expect(size, `${candidate} no es un AVIF ni un WebP`).not.toBeNull();
+        expect(`image/${size?.format}`).toBe(typeOfUrl(candidate));
+        expect(size?.width ?? Infinity).toBeLessThanOrEqual(original.width);
+        if (size) sizes.set(candidate, size.width);
+      }
+      for (const { url: candidate, descriptor } of candidates)
+        expect(sizes.get(candidate), `${candidate} ${descriptor}`).toBe(widthOf(descriptor));
+      // No es la imagen de la premisa ni la del otro libro.
+      const premiseMarkup = await pictureMarkupOf(premiseImageOf(page, book));
+      expect(urls).not.toContain(premiseMarkup.img.src);
+    });
+
+    test('has no eyebrow or other paragraph: only the heading, the text and the actions', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const structure = await requireClosingStructure(page, book);
+      // .closing-copy del mockup: h4, un <p> y .book-actions; sin antetítulo ni cita.
+      expect(structure.paragraphs).toEqual([closingText]);
+    });
+
+    test('lazy-loads the closing image and the browser loads a file of its srcset that fits the rendered width', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const image = closingImageOf(page, book);
+      // Va al final de la página: loading="lazy", como en el mockup.
+      await expect(image).toHaveAttribute('loading', 'lazy');
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          image.evaluate(
+            (img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth,
+          ),
+        )
+        .toBeGreaterThan(0);
+      const loaded = await image.evaluate((img) => {
+        const element = img as HTMLImageElement;
+        return { currentSrc: element.currentSrc };
+      });
+      const markup = await pictureMarkupOf(image);
+      const avif = markup.sources.find(({ type }) => type === 'image/avif');
+      expect(avif, 'no hay fuente AVIF').toBeDefined();
+      const avifUrls = parseSrcset(avif?.srcset ?? '').map(
+        ({ url: candidate }) => new URL(candidate, page.url()).href,
+      );
+      // Chrome entiende AVIF: usa la primera fuente.
+      expect(avifUrls).toContain(loaded.currentSrc);
+      // sizes describe el ancho con que se pinta la imagen, que con object-fit: cover no es el de
+      // la caja sino el que la cubre (incidencia de QA: en Susurros a 1440 px la caja mide
+      // 518 × 456 y la imagen de 1280 × 793 se pinta a 736 px). Ni menos (se vería borrosa) ni
+      // mucho más, salvo que el exceso lo corte el ancho del original (el navegador no puede
+      // cargar un archivo más ancho que el mayor del srcset).
+      const paint = await closingPaintOf(page, book);
+      expect(paint.objectFit).toBe('cover');
+      const resolved = await resolveSizes(page, avif?.sizes ?? '');
+      // sizes="auto" hace que el navegador use el ancho de la caja, no el pintado: con cover se
+      // quedaría corto igual que ahora.
+      expect(resolved, `sizes «${paint.sizes}»: auto mide la caja, no lo pintado`).not.toBe('auto');
+      const slot = resolved === 'auto' ? 0 : resolved;
+      const detail = `sizes «${paint.sizes}» da ${slot} px; se pintan ${paint.painted.toFixed(1)} px en una caja de ${paint.box.width.toFixed(0)} × ${paint.box.height.toFixed(0)}`;
+      expect(slot, detail).toBeGreaterThanOrEqual(paint.painted * 0.99);
+      // Ni mucho más: el archivo que corresponde a este sizes no es más ancho que el que
+      // correspondería a un sizes holgado. Si el exceso lo corta el ancho del original (Lamentos,
+      // 600 px), da igual; un sizes fijo y enorme (p. ej. 80rem) descargaría 1280 px en un móvil.
+      for (const dpr of [1, 2])
+        expect(
+          pickCandidate(paint.widths, slot, dpr),
+          `${detail}; DPR ${dpr}: descarga de más`,
+        ).toBeLessThanOrEqual(pickCandidate(paint.widths, generousSlotOf(paint.painted), dpr));
+      // Todos los archivos salen de la imagen del cierre de este libro, no de la del otro.
+      const own = path.parse(closingImageFileOf(book)).name;
+      const others = path.parse(closingImageFileOf(other)).name;
+      const { urls } = pictureUrlsOf(markup);
+      for (const candidate of urls) {
+        expect(candidate, `${candidate} no es ${own}`).toContain(own);
+        expect(candidate).not.toContain(others);
+      }
+    });
+
+    // Nitidez del cierre (incidencia de QA: a 1440 px Susurros cargaba el archivo de 540 px para
+    // pintar 736). En contextos nuevos, sin caché, a varias anchuras y con DPR 1 y 2: el archivo
+    // que carga el navegador llega al ancho pintado × DPR, o es el mayor del srcset si el original
+    // no da para tanto; y no es más ancho que el que pediría un sizes holgado (no descarga de más).
+    // Los proyectos de 390 px miden anchuras de móvil y los dos lados de 42rem (671 y 672: a 672
+    // la tarjeta pasa a dos columnas y la caja es estrecha y alta, el peor caso, también para la
+    // imagen cuadrada de Lamentos); los de 1440, tableta ancha, los dos lados de 70rem (1119 y
+    // 1120, donde cambia el sizes actual) y escritorio. Sin JavaScript igual: la elección es del
+    // navegador.
+    test('loads a closing file at least as wide as the painted cover image, and not much wider, at several widths and at DPR 1 and 2', async ({
+      browser,
+    }) => {
+      const use = test.info().project.use;
+      const widths =
+        (use.viewport?.width ?? 0) < 672
+          ? [390, 660, 671, 672, 700, 820]
+          : [1024, 1119, 1120, 1280, 1440, 1920];
+      const failures: string[] = [];
+      for (const width of widths)
+        for (const deviceScaleFactor of [1, 2]) {
+          const context = await browser.newContext({
+            viewport: { width, height: 900 },
+            deviceScaleFactor,
+            baseURL: use.baseURL,
+            javaScriptEnabled: use.javaScriptEnabled !== false,
+          });
+          try {
+            const target = await context.newPage();
+            await openClosing(target, url, book);
+            const paint = await closingPaintOf(target, book);
+            expect(paint.objectFit).toBe('cover');
+            const needed = Math.min(paint.painted * deviceScaleFactor, paint.widest);
+            const allowed = pickCandidate(
+              paint.widths,
+              generousSlotOf(paint.painted),
+              deviceScaleFactor,
+            );
+            const where = `${width} px, DPR ${deviceScaleFactor}: carga ${paint.picked}w para pintar ${(paint.painted * deviceScaleFactor).toFixed(0)} px (caja ${paint.box.width.toFixed(0)} × ${paint.box.height.toFixed(0)}, sizes «${paint.sizes}»)`;
+            if (paint.picked < needed * 0.98) failures.push(where);
+            if (paint.picked > allowed)
+              failures.push(`${where}: descarga de más, bastaba ${allowed}w`);
+          } finally {
+            await context.close();
+          }
+        }
+      expect(failures).toEqual([]);
+    });
+
+    test('reaches the three actions with Tab in order (Amazon, excerpt, other book), each with a visible focus ring', async ({
+      page,
+    }) => {
+      await openClosing(page, url, book);
+      const amazon = amazonLinksOf(page).first();
+      const excerpt = excerptLinksOf(page).first();
+      const next = otherBookLinksOf(page, book).first();
+      await excerpt.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(amazon, 'Shift+Tab desde el fragmento no vuelve al botón').toBeFocused();
+      await expectVisibleFocus(page, 'Ver en Amazon');
+      await page.keyboard.press('Tab');
+      await expect(excerpt, 'Tab desde el botón no va al fragmento').toBeFocused();
+      await expectVisibleFocus(page, 'fragmento');
+      await page.keyboard.press('Tab');
+      await expect(next, 'Tab desde el fragmento no va al otro libro').toBeFocused();
+      await expectVisibleFocus(page, 'otro libro');
+    });
+
+    test('styles the heading, the text and the italics like the mockup', async ({ page }) => {
+      await openClosing(page, url, book);
+      const width = page.viewportSize()?.width ?? 0;
+      // .closing-copy h4: Instrument Serif 400 de clamp(2.1rem, 3.35vw, 3.1rem) en paper, sin
+      // margen arriba (lo anula .closing-copy h4) y .9rem debajo.
+      const heading = await stylesOf(closingHeadingOf(page, book), [
+        'font-family',
+        'font-weight',
+        'font-size',
+        'color',
+        'margin-top',
+        'margin-bottom',
+      ]);
+      expect(heading['font-family']).toMatch(/^"?Instrument Serif"?/);
+      expect(heading['font-weight']).toBe('400');
+      expectPx(
+        heading['font-size'] ?? '',
+        clampPx(33.6, 3.35, 49.6, width),
+        'tamaño del titular',
+        0.5,
+      );
+      expectColor(heading.color ?? '', colors.paper, 'color del titular');
+      expectPx(heading['margin-top'] ?? '', 0, 'margen sobre el titular', 0.5);
+      expectPx(heading['margin-bottom'] ?? '', 0.9 * 16, 'margen bajo el titular', 0.5);
+      // .closing-copy p: muted y 30rem como máximo.
+      const paragraph = mainOf(page).locator('p', { hasText: closingText });
+      await expect(paragraph).toHaveCount(1);
+      const text = await stylesOf(paragraph, ['color', 'max-width']);
+      expectColor(text.color ?? '', colors.muted, 'color del texto');
+      expectPx(text['max-width'] ?? '', 30 * 16, 'ancho máximo del texto', 0.5);
+      // Las cursivas se ven en cursiva: la del título del otro libro y las del texto.
+      const italics = [
+        otherBookLinksOf(page, book).first().locator('em'),
+        ...(await paragraph.locator('em').all()),
+      ];
+      for (const italic of italics)
+        expect((await stylesOf(italic, ['font-style']))['font-style']).toBe('italic');
+    });
+
+    test('at 390 px keeps the mockup spacing: 2rem above the card and 1.5rem of padding around the text', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openClosing(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const spacing = await requireClosingSpacing(page, book);
+      // .book-closing { margin-top: 2rem } por debajo de 42rem.
+      expect(spacing.gapAbove, 'separación sobre el cierre').toBeGreaterThanOrEqual(2 * 16 - 0.5);
+      // .closing-copy { padding: clamp(1.5rem, 3.4vw, 3.25rem) }: 1.5rem a 390 px.
+      expect(Math.abs(spacing.headingInset - clampPx(24, 3.4, 52, 390))).toBeLessThanOrEqual(1);
+    });
+
+    test('at 1440 px keeps the mockup spacing and centres the text vertically next to the image', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openClosing(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const spacing = await requireClosingSpacing(page, book);
+      // .book-closing { margin-top: clamp(2.25rem, 5vw, 4.5rem) }: 4.5rem a 1440 px.
+      expect(spacing.gapAbove, 'separación sobre el cierre').toBeGreaterThanOrEqual(
+        clampPx(36, 5, 72, 1440) - 0.5,
+      );
+      // .closing-copy { padding: clamp(1.5rem, 3.4vw, 3.25rem) }: 3.4vw a 1440 px.
+      expect(Math.abs(spacing.headingInset - clampPx(24, 3.4, 52, 1440))).toBeLessThanOrEqual(1);
+      // .closing-copy { justify-content: center }: el texto, centrado en la altura de la tarjeta.
+      expect(Math.abs(spacing.copyCenter - spacing.blockCenter)).toBeLessThanOrEqual(2);
+    });
+  });
+
+  test.describe(`served HTML of the closing on ${url} (no JavaScript involved)`, () => {
+    test('already contains, after the story list, the closing h2, its text, its picture and the three actions', async ({
+      request,
+    }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '';
+      const listEnd = main.lastIndexOf('</ol>');
+      expect(listEnd, 'no está la lista de relatos').toBeGreaterThan(0);
+      const after = main.slice(listEnd);
+      const h2s = [...after.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((match) => ({
+        text: normalizeSpace(textNodesOf(match[1] ?? '').join(' ')),
+        index: match.index ?? 0,
+      }));
+      const heading = h2s.find(
+        ({ text }) => text === normalizeSpace(plainOf(book.data.closing.heading)),
+      );
+      expect(heading, 'el titular del cierre no está detrás de la lista').toBeDefined();
+      const closing = after.slice(heading?.index ?? 0);
+      // Sin etiquetas (la cursiva parte el texto en varios nodos) y sin asteriscos.
+      expect(
+        normalizeSpace(
+          decodeEntities(
+            closing.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ''),
+          ),
+        ),
+      ).toContain(closingText);
+      expect(textNodesOf(closing).join(' ')).not.toContain('*');
+      for (const italic of markedItalicsOf(book.data.closing.text))
+        expect(closing).toMatch(new RegExp(`<em\\b[^>]*>\\s*${escapeRegExp(italic)}\\s*</em>`));
+      // La imagen, antes del titular, con su alt.
+      const beforeHeading = after.slice(0, heading?.index ?? 0);
+      const images = tagsOf(beforeHeading, 'img').filter(
+        (tag) => decodeEntities(attrOf(tag, 'alt') ?? '') === book.data.closing.alt,
+      );
+      expect(images).toHaveLength(1);
+      expect(attrOf(images[0] ?? '', 'width')).toMatch(/^\d+$/);
+      expect(attrOf(images[0] ?? '', 'height')).toMatch(/^\d+$/);
+      expect(
+        tagsOf(beforeHeading, 'source')
+          .map((tag) => attrOf(tag, 'type'))
+          .slice(-2),
+      ).toEqual(['image/avif', 'image/webp']);
+
+      const anchors = [
+        ...closing.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi),
+      ].map((match) => ({ tag: `<a${match[1] ?? ''}>`, inner: match[2] ?? '' }));
+      expect(anchors.map(({ tag }) => decodeEntities(attrOf(tag, 'href') ?? ''))).toEqual(
+        hrefsOf(),
+      );
+      const [amazon, excerpt, next] = anchors;
+      for (const [label, anchor] of [
+        ['amazon', amazon],
+        ['excerpt', excerpt],
+      ] as const) {
+        expect(attrOf(anchor?.tag ?? '', 'target'), label).toBe('_blank');
+        expect(relTokensOf(attrOf(anchor?.tag ?? '', 'rel') ?? null), label).toContain('noopener');
+        expect(anchor?.tag ?? '', label).not.toMatch(/\shidden\b/);
+      }
+      expect(normalizeSpace(textNodesOf(amazon?.inner ?? '').join(' '))).toBe(actionTexts().amazon);
+      const amazonName = decodeEntities(attrOf(amazon?.tag ?? '', 'aria-label') ?? '');
+      expect(amazonName.startsWith(actionTexts().amazon), amazonName).toBe(true);
+      expect(amazonName).toContain(title);
+      expect(normalizeSpace(textNodesOf(excerpt?.inner ?? '').join(' '))).toBe(
+        actionTexts().excerpt,
+      );
+      expect(attrOf(next?.tag ?? '', 'target')).toBeUndefined();
+      expect(next?.inner ?? '').toMatch(
+        new RegExp(`<em\\b[^>]*>\\s*${escapeRegExp(otherTitle)}\\s*</em>`),
+      );
+      expect(normalizeSpace(textNodesOf(next?.inner ?? '').join(' '))).toBe(otherBookNameOf(book));
+      // Nada detrás del cierre en main.
+      const lastAnchorEnd = closing.lastIndexOf('</a>');
+      expect(textNodesOf(closing.slice(lastAnchorEnd + 4))).toEqual([]);
+      expect(closing.slice(lastAnchorEnd + 4)).not.toMatch(/<(a|button|img|picture|svg|h[1-6])\b/i);
+    });
+
+    test('never links the Amazon edition or the excerpt of the other book', async ({ request }) => {
+      const html = await (await request.get(url)).text();
+      expect(html).not.toContain(otherEdition?.asin ?? '—');
+      expect(decodeEntities(html)).not.toContain(other.data.excerpt);
+      expect(html).toContain(edition?.url ?? '—');
+      expect(decodeEntities(html)).toContain(book.data.excerpt);
+    });
+  });
+}
+
+// La cursiva del cierre de Lamentos (content-model.md, «Cursiva y salto de línea»): los dos
+// títulos en <em>, como el <i> del mockup, y sin los asteriscos del YAML.
+test.describe('the closing text of «Lamentos de terror» on /lamentos-de-terror/', () => {
+  test('shows both titles in <em> and no asterisks', async ({ page }) => {
+    const lamentos = books.find(({ id }) => id === 'lamentos-de-terror');
+    if (!lamentos) throw new Error('Falta Lamentos de terror');
+    expect(lamentos.data.closing.text).toContain('*Lamentos de terror*');
+    expect(lamentos.data.closing.text).toContain('*Susurros de terror*');
+    await openClosing(page, bookPath(lamentos), lamentos);
+    const structure = await requireClosingStructure(page, lamentos);
+    expect(structure.textParagraph?.ems).toEqual(['Lamentos de terror', 'Susurros de terror']);
+    expect(structure.blockText).toContain(
+      'Lamentos de terror continúa la noche que empezó en Susurros de terror.',
+    );
+    expect(structure.blockText).not.toContain('*');
+  });
+});
+
+// Código de AmazonButton y de la plantilla: el botón usa lib/links.ts y el texto de ui.json, sin
+// URL, ASIN ni textos escritos; acepta la posición para el PR-07 sin pintar nada con ella todavía.
+const readAmazonButton = () => {
+  const file = path.join(root, amazonButtonComponent);
+  expect(existsSync(file), `no existe ${amazonButtonComponent}`).toBe(true);
+  return readFileSync(file, 'utf8');
+};
+
+test.describe(`${amazonButtonComponent}: the link of lib/links.ts with the text of ui.json`, () => {
+  test('builds the URL with amazonLink from src/lib/links.ts and takes the book, the format and the position', () => {
+    const source = readAmazonButton();
+    expect(source).toMatch(
+      /import\s*\{[^}]*\bamazonLink\b[^}]*\}\s*from\s*['"][./]*lib\/links(\.ts)?['"]/,
+    );
+    expect(source).toMatch(/\bamazonLink\s*\(/);
+    // El formato que recibe el botón llega a amazonLink: sin él, un format="paperback" daría la
+    // primera edición.
+    expect(source).toMatch(/\bamazonLink\s*\([^()]*,[^()]*\bformat\b[^()]*\)/);
+    const frontmatter = source.match(/^---([\s\S]*?)\n---/)?.[1] ?? '';
+    expect(frontmatter).toMatch(/\bbook\s*:/);
+    expect(frontmatter).toMatch(/\bformat\s*\?\s*:/);
+    expect(frontmatter).toMatch(/\bposition\s*\?\s*:/);
+    expect(source).toMatch(/\bui\.amazon\.label\b/);
+  });
+
+  test('opens in a new tab with rel noopener and writes no URL, ASIN, text or analytics attribute', () => {
+    const source = readAmazonButton();
+    const markup = componentMarkupOf(source);
+    expect(markup).toMatch(/<a\b/);
+    expect(source).toMatch(/\starget=(?:"_blank"|\{\s*['"]_blank['"]\s*\})/);
+    expect(source).toMatch(
+      /\srel=(?:"[^"]*\bnoopener\b[^"]*"|\{\s*['"][^'"]*\bnoopener\b[^'"]*['"]\s*\})/,
+    );
+    expect(source).not.toMatch(/amazon\.es/i);
+    expect(source).not.toMatch(/\bB0[A-Z0-9]{8}\b/);
+    expect(source).not.toContain(actionTexts().amazon);
+    for (const book of books) expect(source).not.toContain(book.data.title);
+    expect(markup).not.toMatch(/\sdata-(?!astro-)[a-z-]+=/);
+    const texts = [...markup.matchAll(/>([^<>]*)</g)]
+      .map((match) => (match[1] ?? '').replace(/\{\}/g, '').trim())
+      .filter((text) => /\p{L}/u.test(text));
+    expect(texts).toEqual([]);
+  });
+
+  test('is used by the book page inside MediaBlock closing, after the stories and the carousel', () => {
+    readAmazonButton();
+    const source = readTemplate();
+    expect(source).toMatch(
+      /import\s+AmazonButton\s+from\s+['"][./]*components\/AmazonButton(\.astro)?['"]/,
+    );
+    const markup = source.replace(/^---[\s\S]*?\n---/, '');
+    const closingStart = markup.search(
+      /<MediaBlock\b[^>]*?\bvariant=(?:"closing"|\{\s*['"]closing['"]\s*\})/,
+    );
+    expect(closingStart, 'no hay <MediaBlock variant="closing">').toBeGreaterThan(0);
+    expect(closingStart).toBeGreaterThan(markup.search(/<StoryCarousel\b/));
+    expect(closingStart).toBeGreaterThan(markup.lastIndexOf('</ol>'));
+    const closingEnd = markup.indexOf('</MediaBlock>', closingStart);
+    expect(closingEnd, 'el MediaBlock closing no tiene slot').toBeGreaterThan(closingStart);
+    const slot = markup.slice(closingStart, closingEnd);
+    expect(slot).toMatch(/<AmazonButton\b/);
+    expect(slot).toMatch(/\bexcerpt\b/);
+    // Los textos del fragmento y del otro libro salen de ui.json (bookActions).
+    expect(source).toMatch(/\bbookActions\b/);
+    expect(source).toMatch(/\bnextBook\b/);
+    expect(source).toMatch(/\bpreviousBook\b/);
+    // Los datos del cierre salen de la entrada del libro.
+    expect(markup).toMatch(/closing\.(image|alt|heading|text)\b|\.\.\.\s*\w*closing/);
+  });
+});
+
+// Los textos del cierre viven solo en ui.json: ningún archivo de src/ fuera de src/content/ los
+// copia (la copia compilada comprueba además que salen de allí).
+test.describe('closing action texts only in ui.json', () => {
+  test('no file of src/ outside src/content/ contains the texts of the closing actions', () => {
+    const texts = Object.values(actionTexts());
+    const files = listFiles(path.join(root, 'src')).filter(
+      (file) =>
+        !file.startsWith(path.join(root, 'src/content') + path.sep) &&
+        /\.(astro|ts|tsx|js|mjs|css)$/.test(file),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    const copies = files.flatMap((file) => {
+      const source = readFileSync(file, 'utf8');
+      return texts
+        .filter((text) => source.includes(text))
+        .map((text) => `${path.relative(root, file)}: ${text}`);
+    });
+    expect(copies).toEqual([]);
+  });
+});
+
+// Compila una copia con otros textos del cierre en ui.json, otra edición y otro fragmento para
+// Susurros y los number de los libros intercambiados, y la sirve con page.route: el botón sigue a
+// la colección y a ui.json, y el comienzo del enlace al otro libro sale de number (Susurros pasa a
+// ser el segundo: su cierre lleva a Lamentos con «Empezar por»).
+test.describe('closing built from a copy with other texts, edition, excerpt and order', () => {
+  test.describe.configure({ timeout: 240_000 });
+
+  test('takes the URLs from the books collection, the texts from ui.json and the direction from number', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'mobile', 'compila una sola vez, en mobile');
+    const susurros = books.find(({ id }) => id === 'susurros-de-terror');
+    const lamentos = books.find(({ id }) => id === 'lamentos-de-terror');
+    if (!susurros || !lamentos) throw new Error('Faltan los libros');
+    const dir = copyProject();
+    try {
+      const original = readUi(dir);
+      const texts = {
+        amazon: 'Comprar & «prueba»',
+        excerpt: 'Muestra & «prueba»',
+        nextBook: 'Después & va',
+        previousBook: 'Antes & va',
+      };
+      writeUiInCopy(dir, {
+        ...original,
+        amazon: { label: texts.amazon },
+        bookActions: {
+          excerpt: texts.excerpt,
+          nextBook: texts.nextBook,
+          previousBook: texts.previousBook,
+        },
+      });
+      const asin = 'B0TESTAAAA';
+      const editionUrl = `https://www.amazon.es/dp/${asin}`;
+      const excerpt = 'https://muestras.example/susurros-de-terror/';
+      const susurrosFile = path.join(booksDir(dir), `${susurros.id}.yaml`);
+      let source = readFileSync(susurrosFile, 'utf8');
+      expect(source.split('B0FVQFTXS6')).toHaveLength(3);
+      expect(source).toContain(susurros.data.excerpt);
+      source = source.replaceAll('B0FVQFTXS6', asin).replace(susurros.data.excerpt, excerpt);
+      // Y un texto del cierre con cursiva, salto de línea, «&» y algo que parece HTML: pasa por la
+      // función de cursiva, que pinta <em> y <br> y escapa lo demás.
+      const closingLine = `  text: ${susurros.data.closing.text}`;
+      expect(source.split(closingLine)).toHaveLength(2);
+      source = source.replace(
+        closingLine,
+        '  text: "Una *pista* & <b>nada</b>\\nOtra línea del cierre"',
+      );
+      writeFileSync(susurrosFile, source);
+      for (const book of books) {
+        const file = path.join(booksDir(dir), `${book.id}.yaml`);
+        const yaml = readFileSync(file, 'utf8');
+        expect(yaml).toMatch(new RegExp(`^number: ${book.data.number}$`, 'm'));
+        writeFileSync(
+          file,
+          yaml.replace(/^number: \d+$/m, `number: ${books.length + 1 - book.data.number}`),
+        );
+      }
+      const swapped = readBooks(dir);
+      expect(swapped.map(({ id }) => id)).toEqual(['lamentos-de-terror', 'susurros-de-terror']);
+      const result = buildCopy(dir);
+      expect(result.status, result.output).toBe(0);
+
+      const baseURL = test.info().project.use.baseURL ?? 'http://localhost:4321';
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL });
+      try {
+        await context.route(`${baseURL}/**`, async (route) => {
+          const { pathname } = new URL(route.request().url());
+          let file = path.join(result.outDir, decodeURIComponent(pathname));
+          if (pathname.endsWith('/')) file = path.join(file, 'index.html');
+          if (!existsSync(file)) return route.fulfill({ status: 404, body: 'Not found' });
+          return route.fulfill({ path: file });
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(10_000);
+
+        // Susurros: la edición y el fragmento nuevos, los textos nuevos y, como ahora es el
+        // segundo, «Antes & va Lamentos de terror».
+        expect((await page.goto(bookPath(susurros)))?.status()).toBe(200);
+        const amazon = mainOf(page).getByRole('link', {
+          name: new RegExp(`^${escapeRegExp(texts.amazon)}`),
+        });
+        await expect(amazon).toHaveCount(1);
+        await expect(amazon).toHaveAttribute('href', editionUrl);
+        await expect(amazon).toHaveAccessibleName(new RegExp(escapeRegExp(susurros.data.title)));
+        // El nombre accesible empieza por el texto visible nuevo, no por el de siempre.
+        await expect(amazon).toHaveAccessibleName(new RegExp(`^${escapeRegExp(texts.amazon)}`));
+        await expect(amazon).toHaveAttribute('target', '_blank');
+        expect(normalizeSpace(await amazon.innerText())).toBe(texts.amazon);
+        const sample = mainOf(page).getByRole('link', {
+          name: new RegExp(`^${escapeRegExp(texts.excerpt)}`),
+        });
+        await expect(sample).toHaveCount(1);
+        await expect(sample).toHaveAttribute('href', excerpt);
+        await expect(sample).toHaveAttribute('target', '_blank');
+        expect(relTokensOf(await sample.getAttribute('rel'))).toContain('noopener');
+        // El texto del cierre: <em> para la cursiva, <br> para el salto y el resto como texto.
+        const closingParagraph = await page.evaluate(() => {
+          const paragraph = [...document.querySelectorAll('main p')].find((element) =>
+            (element.textContent ?? '').includes('Otra línea del cierre'),
+          );
+          return paragraph
+            ? {
+                text: paragraph.textContent ?? '',
+                ems: [...paragraph.querySelectorAll('em')].map((em) => em.textContent),
+                breaks: paragraph.querySelectorAll('br').length,
+                bold: paragraph.querySelectorAll('b').length,
+              }
+            : null;
+        });
+        expect(closingParagraph, 'no está el texto nuevo del cierre').not.toBeNull();
+        expect(closingParagraph?.ems).toEqual(['pista']);
+        expect(closingParagraph?.breaks).toBe(1);
+        expect(closingParagraph?.bold).toBe(0);
+        expect(closingParagraph?.text).toContain('& <b>nada</b>');
+        expect(closingParagraph?.text).not.toContain('*');
+        const toLamentos = mainOf(page).getByRole('link', {
+          name: `${texts.previousBook} ${lamentos.data.title}`,
+          exact: true,
+        });
+        await expect(toLamentos).toHaveCount(1);
+        await expect(toLamentos).toHaveAttribute('href', bookPath(lamentos));
+        const html = await page.content();
+        expect(html).not.toContain('B0FVQFTXS6');
+        for (const text of Object.values(actionTextsOf(original)))
+          expect(normalizeSpace(await mainOf(page).innerText())).not.toContain(text);
+
+        // Lamentos, ahora el primero: «Después & va Susurros de terror».
+        expect((await page.goto(bookPath(lamentos)))?.status()).toBe(200);
+        const toSusurros = mainOf(page).getByRole('link', {
+          name: `${texts.nextBook} ${susurros.data.title}`,
+          exact: true,
+        });
+        await expect(toSusurros).toHaveCount(1);
+        await expect(toSusurros).toHaveAttribute('href', bookPath(susurros));
+        await expect(
+          mainOf(page).getByRole('link', { name: new RegExp(`^${escapeRegExp(texts.amazon)}`) }),
+        ).toHaveAttribute('href', lamentos.data.editions[0]?.url ?? '');
       } finally {
         await context.close();
       }

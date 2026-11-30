@@ -32,5 +32,13 @@
   "carousel": {
     "previous": "Relato anterior",
     "next": "Relato siguiente"
+  },
+  "amazon": {
+    "label": "Ver en Amazon"
+  },
+  "bookActions": {
+    "excerpt": "Leer un fragmento",
+    "nextBook": "Seguir con",
+    "previousBook": "Empezar por"
   }
 }

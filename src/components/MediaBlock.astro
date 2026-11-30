@@ -94,22 +94,29 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     quote: null,
     actions: 'mt-[1.2rem] flex flex-wrap items-center gap-[1rem]',
   },
-  // .book-closing: tarjeta con imagen, texto y acciones (1.1fr/1fr). El cierre la completa.
+  // .book-closing: tarjeta de 62rem con imagen y texto (1.1fr/1fr), separada de lo anterior. La
+  // figura mide 21rem como mínimo y la imagen la cubre; el texto va centrado en la altura de la
+  // tarjeta y el titular, sin margen arriba. Las acciones son .book-actions: por debajo de 42rem
+  // la tarjeta se apila (figura en 16/10) y la primera acción, el botón, ocupa toda la fila.
   closing: {
-    root: 'mx-auto grid max-w-[62rem] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border border-[#cea29c38] bg-[#150f11] max-mobile:grid-cols-[minmax(0,1fr)]',
+    root: 'mx-auto mt-[clamp(2.25rem,5vw,4.5rem)] grid max-w-[62rem] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border border-[#cea29c38] bg-[#150f11] max-mobile:mt-[2rem] max-mobile:grid-cols-[minmax(0,1fr)]',
     visual:
-      'relative m-0 overflow-hidden border-r border-line bg-[#1e1316] max-mobile:border-r-0 max-mobile:border-b',
-    image: 'block h-full w-full object-cover',
-    sizes: `${mobileSizes}, (width < 70rem) 52vw, 33rem`,
+      'relative m-0 min-h-[21rem] overflow-hidden border-r border-line bg-[#1e1316] max-mobile:aspect-[16/10] max-mobile:min-h-0 max-mobile:border-r-0 max-mobile:border-b',
+    image: 'absolute inset-0 block h-full w-full object-cover',
+    // La imagen cubre la figura: si es más apaisada que ella, se pinta más ancha y se recorta. El
+    // sizes da ese ancho pintado (frontend.md, «Cierre»), no el de la figura: desde 42rem la
+    // figura es estrecha y alta y Susurros (1280 × 793) se pinta a 47rem como mucho.
+    sizes: `${mobileSizes}, 47rem`,
     loading: 'lazy',
-    copy: 'self-center p-[clamp(1.5rem,4vw,3.5rem)]',
+    copy: 'flex flex-col justify-center p-[clamp(1.5rem,3.4vw,3.25rem)]',
     eyebrow: eyebrowLine,
     eyebrowHidden: false,
     heading:
-      'mt-[.8rem] mb-[.9rem] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper',
+      'mt-0 mb-[.9rem] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper',
     text: 'max-w-[30rem] text-pretty text-muted',
     quote: null,
-    actions: 'mt-[1.4rem] flex flex-wrap items-center gap-[.75rem_1.25rem]',
+    actions:
+      'flex flex-wrap items-center gap-[.35rem_1.1rem] pt-[1.35rem] max-mobile:justify-between max-mobile:gap-[.2rem_1rem] max-mobile:[&>:first-child]:mb-[.35rem] max-mobile:[&>:first-child]:w-full max-mobile:[&>:first-child]:basis-full',
   },
 };
 

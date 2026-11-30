@@ -36,6 +36,11 @@ export const uiSchema = z.strictObject({
   // Flechas del carrusel de relatos (PR-03): etiquetas accesibles de los dos botones, que solo
   // llevan un icono.
   carousel: z.strictObject({ previous: text, next: text }),
+  // Botón de Amazon (PR-03): texto visible; el nombre accesible le añade el título del libro.
+  amazon: z.strictObject({ label: text }),
+  // Acciones del cierre del libro (PR-03): enlace al fragmento y comienzo del enlace al otro libro,
+  // al que la página añade su título en cursiva: hacia el siguiente de la serie o hacia el anterior.
+  bookActions: z.strictObject({ excerpt: text, nextBook: text, previousBook: text }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;

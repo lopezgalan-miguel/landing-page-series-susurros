@@ -9,6 +9,7 @@ import { absoluteUrl } from '../lib/urls';
 import { ui } from '../lib/ui';
 import dmSans from '../assets/fonts/dm-sans.woff2?url';
 import instrumentRegular from '../assets/fonts/instrument-regular.woff2?url';
+import instrumentItalic from '../assets/fonts/instrument-italic.woff2?url';
 
 interface Props {
   title: string;
@@ -32,9 +33,14 @@ const mainId = 'contenido';
     <link rel="canonical" href={canonical} />
     {/* Sin icono declarado, el navegador pide /favicon.ico y recibe un 404. */}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    {/* Se precargan las tipografías de la cabecera para que el texto no cambie de medida al cargarlas. */}
+    {/*
+      Se precargan las tipografías para que el texto no cambie de medida al cargarlas: las de la
+      cabecera y la cursiva, sin la que el ancla de un relato, sin JavaScript, se calcula con la
+      tipografía de reserva y el relato queda bajo la cabecera.
+    */}
     <link rel="preload" href={dmSans} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={instrumentRegular} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={instrumentItalic} as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <a
