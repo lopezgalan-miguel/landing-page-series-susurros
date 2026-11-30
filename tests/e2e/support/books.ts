@@ -13,7 +13,8 @@ type ParseYaml = (source: string) => unknown;
 const requireFromAstro = createRequire(
   path.join(realpathSync(path.join(root, 'node_modules/astro')), 'package.json'),
 );
-const { parseYaml } = requireFromAstro('@astrojs/internal-helpers/yaml') as {
+// Exportado: también lo usa support/stories.ts para el frontmatter de los relatos.
+export const { parseYaml } = requireFromAstro('@astrojs/internal-helpers/yaml') as {
   parseYaml: ParseYaml;
 };
 

@@ -1,7 +1,7 @@
 ---
 // Bloque de imagen y texto (frontend.md, «Componentes» y «Variantes de MediaBlock»; ADR-005): una
-// sola API para todas las variantes. La variante elige las clases, el tamaño de la imagen y si se
-// pinta la cita; el HTML es el mismo. Los textos pasan por RichText (cursiva y saltos, sin HTML) y
+// sola API para todas las variantes. La variante elige las clases, el tamaño de la imagen, si se
+// pinta la cita y si el antetítulo es decorativo (aria-hidden); el HTML es el mismo. Los textos pasan por RichText (cursiva y saltos, sin HTML) y
 // la imagen por Picture de astro:assets, en AVIF y WebP y en varios anchos que no superan el
 // original. Las acciones, si las hay, van en el slot.
 import type { ImageMetadata } from 'astro';
@@ -34,6 +34,8 @@ interface Composition {
   loading: 'eager' | 'lazy';
   copy: string;
   eyebrow: string;
+  // true: el antetítulo es decorativo (el número de story) y va con aria-hidden.
+  eyebrowHidden: boolean;
   heading: string;
   text: string;
   // null: la variante no pinta la cita.
@@ -62,6 +64,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     loading: 'eager',
     copy: 'text-left',
     eyebrow: eyebrowLine,
+    eyebrowHidden: false,
     heading:
       'mt-[.8rem] mb-[.9rem] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper',
     text: 'max-w-[30rem] text-pretty text-muted',
@@ -69,17 +72,22 @@ const compositions: Record<MediaBlockVariant, Composition> = {
       'mt-[.9rem] max-w-[30rem] font-serif text-[clamp(1.3rem,1.75vw,1.55rem)] leading-[1.25] font-normal text-pretty text-[#ead9d2] italic',
     actions: 'mt-[1.4rem] flex flex-wrap items-center gap-[1rem]',
   },
-  // .story-entry: imagen cuadrada y texto (.82fr/1fr). La lista de relatos la completa.
+  // .story-entry: imagen cuadrada y texto (.82fr/1fr). Desde 42rem, si el elemento que lo
+  // contiene (el <li> de la lista, con la clase group) es par, la rejilla pasa a 1fr/.82fr y el
+  // texto va primero solo a la vista (order): el HTML no cambia. El antetítulo es el número del
+  // relato (.story-number), decorativo. La lista pone las líneas, el relleno y el ancla.
   story: {
-    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-[1.2rem]',
+    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-[1.2rem]',
     visual: framedVisual,
     image: 'block aspect-square h-auto w-full object-cover',
     sizes: `${mobileSizes}, (width < 70rem) 42vw, 26rem`,
     loading: 'lazy',
-    copy: 'min-w-0',
-    eyebrow: eyebrowLine,
+    copy: 'min-w-0 mobile:group-even:order-first',
+    eyebrow:
+      "mb-[.8rem] flex items-center gap-[.65rem] font-serif text-[clamp(1.35rem,2vw,1.85rem)] leading-none font-normal text-rose tabular-nums lining-nums after:h-px after:w-[1.8rem] after:bg-current after:opacity-55 after:content-['']",
+    eyebrowHidden: true,
     heading:
-      'mt-[.8rem] mb-[.8rem] font-serif text-[clamp(2.45rem,4.35vw,4.15rem)] leading-[.98] font-normal tracking-[-.018em] text-balance text-paper',
+      'mt-0 mb-[.8rem] font-serif text-[clamp(2.45rem,4.35vw,4.15rem)] leading-[.98] font-normal tracking-[-.018em] text-balance text-paper',
     text: 'max-w-[28rem] text-pretty text-muted',
     quote: null,
     actions: 'mt-[1.2rem] flex flex-wrap items-center gap-[1rem]',
@@ -94,6 +102,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     loading: 'lazy',
     copy: 'self-center p-[clamp(1.5rem,4vw,3.5rem)]',
     eyebrow: eyebrowLine,
+    eyebrowHidden: false,
     heading:
       'mt-[.8rem] mb-[.9rem] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper',
     text: 'max-w-[30rem] text-pretty text-muted',
@@ -124,7 +133,7 @@ const hasActions = Astro.slots.has('default');
   </figure>
   <div class={composition.copy}>
     {eyebrow && (
-      <p class={composition.eyebrow}>
+      <p class={composition.eyebrow} aria-hidden={composition.eyebrowHidden ? 'true' : undefined}>
         <RichText text={eyebrow} />
       </p>
     )}

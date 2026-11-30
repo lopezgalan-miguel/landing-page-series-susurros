@@ -9,6 +9,7 @@ import RichText from '../components/RichText.astro';
 import BookSwitcher from '../components/BookSwitcher.astro';
 import MediaBlock from '../components/MediaBlock.astro';
 import { plainText } from '../lib/rich-text';
+import { getStoriesByBook } from '../lib/stories';
 
 export const getStaticPaths = (async () => {
   const books = await getCollection('books');
@@ -19,6 +20,8 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { book } = Astro.props as Props;
 const { title, summary, premise, seo } = book.data;
+// Ya ordenados por `order` (stories.ts).
+const stories = await getStoriesByBook(book.id);
 
 // title y descripción: los de seo si existe; si no, el título y el resumen sin marcas.
 const pageTitle = seo?.title ?? plainText(title);
@@ -50,6 +53,30 @@ const pageDescription = seo?.description ?? plainText(summary);
         text={premise.text}
         quote={premise.quote}
       />
+      {/*
+        Relatos (.story-list y .story-entry del mockup): lista de 62rem; cada <li> lleva el ancla
+        (id del relato, con scroll-margin-top de la cabecera fija), la línea de arriba (y la de
+        abajo en el último), el relleno vertical y la clase group con la que MediaBlock alterna el
+        lado en los pares. El número decorativo es `order` a dos cifras. role="list": Safari quita
+        la semántica de lista con list-style none.
+      */}
+      <ol class="mx-auto max-w-[62rem] list-none p-0" role="list">
+        {stories.map(({ id, data }) => (
+          <li
+            id={id}
+            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b"
+          >
+            <MediaBlock
+              variant="story"
+              image={data.image}
+              alt={data.alt}
+              eyebrow={String(data.order).padStart(2, '0')}
+              heading={data.title}
+              text={data.synopsis}
+            />
+          </li>
+        ))}
+      </ol>
     </div>
   </div>
 </Base>

@@ -15,6 +15,13 @@ import {
 } from './support/books';
 import { imageFileSize, imageSizeOf, parseSrcset, widthOf } from './support/images';
 import {
+  readStories,
+  storiesOfBook,
+  storyImageFileOf,
+  storyNumberOf,
+  type Story,
+} from './support/stories';
+import {
   attrOf,
   buildCopy,
   canonicalsOf,
@@ -2279,5 +2286,1270 @@ test.describe(`${mediaBlockComponent}: one component for every variant, without 
     expect(uiTexts.filter((text) => source.includes(text))).toEqual([]);
     expect(source).not.toMatch(/\.(webp|avif|png|jpe?g)\b/i);
     expect(source).not.toMatch(/assets\//);
+  });
+});
+
+// Relatos de la página de libro (docs/specs/003-libro.md, tarea 7 del plan; frontend.md, «Página
+// de libro» y «Variantes de MediaBlock»): justo después de la premisa, una lista ordenada (<ol>)
+// con un <li> por relato de getStoriesByBook, en el orden de `order`. Cada <li> lleva el id de la
+// entrada (el ancla: /susurros-de-terror/#la-foto) y scroll-margin-top de la altura de la cabecera
+// fija, y dentro un MediaBlock `story` (.story-entry del mockup): imagen cuadrada con borde y, al
+// lado, el número a dos cifras (decorativo, aria-hidden), el título en h2 y la sinopsis, que pasa
+// por rich-text.ts. Desde 42rem, filas .82fr/1fr que alternan el lado en los pares, con una línea
+// entre filas. El carrusel de menos de 42rem llega en la tarea 8: aquí la maqueta se mide a 700,
+// 820, 1024 y 1440 px en los cuatro proyectos, y el resto de pruebas corre con y sin JavaScript.
+
+const stories = readStories();
+
+// Medidas y colores del mockup (.story-list, .story-entry, .story-visual, .story-number y
+// .story-entry h4), en px con 1rem = 16 px y el ancho de la ventana como 100vw.
+const storyListMaxWidth = 62 * 16;
+// .story-shell: 69rem de contenido dentro de los márgenes de la página.
+const storyShellMaxWidth = 69 * 16;
+const storyGap = (width: number) => clamp(1.5 * 16, 0.046 * width, 4.5 * 16);
+const storyPadding = (width: number) => clamp(1.65 * 16, 0.0375 * width, 3.75 * 16);
+const storyHeadingSize = (width: number) => clamp(2.45 * 16, 0.0435 * width, 4.15 * 16);
+const storyNumberSize = (width: number) => clamp(1.35 * 16, 0.02 * width, 1.85 * 16);
+// La imagen ocupa .82fr y el texto 1fr: en las impares imagen | texto, en las pares texto | imagen.
+const storyImageShare = 0.82 / 1.82;
+const storyCopyShare = 1 / 1.82;
+const storyColors = {
+  // Borde de .story-visual: #d3948738
+  frame: [211, 148, 135, 0x38 / 255],
+  // Fondo de .story-visual: #1e1316
+  frameBackground: [0x1e, 0x13, 0x16, 1],
+} as const satisfies Record<string, Rgba>;
+
+// Altura de la cabecera fija (--spacing-header) en cada corte: 4.25rem, 4.5rem y 5.125rem.
+const headerHeightAt = (width: number) =>
+  (width < 42 * 16 ? 4.25 : width < 52 * 16 ? 4.5 : 5.125) * 16;
+
+const storySynopsisOf = (story: Story) => normalizeSpace(plainOf(story.data.synopsis));
+const storyTitleOf = (story: Story) => normalizeSpace(plainOf(story.data.title));
+// Fragmentos en cursiva que marca la sinopsis (*…*): los que tienen que salir dentro de <em>.
+const markedItalicsOf = (text: string) =>
+  [...text.matchAll(/\*([^*]+)\*/g)].map((match) => normalizeSpace(match[1] ?? ''));
+
+const storyItemOf = (page: Page, story: Story) => mainOf(page).locator(`li[id="${story.id}"]`);
+const storyHeadingOf = (page: Page, story: Story) =>
+  storyItemOf(page, story).getByRole('heading', {
+    level: 2,
+    name: storyTitleOf(story),
+    exact: true,
+  });
+const storyImageOf = (page: Page, story: Story) =>
+  storyItemOf(page, story).getByAltText(story.data.alt, { exact: true });
+const storySynopsisLocatorOf = (page: Page, story: Story) =>
+  storyItemOf(page, story).getByText(storySynopsisOf(story), { exact: true });
+
+// Abre la página y exige el primer relato con su id: sin él, las pruebas que miden esperarían
+// hasta agotar el tiempo en lugar de fallar enseguida.
+const openStories = async (page: Page, url: string, book: Book) => {
+  await openBook(page, url);
+  const [first] = storiesOfBook(book, stories);
+  if (!first) throw new Error(`${book.id} no tiene relatos`);
+  await expect(
+    storyItemOf(page, first),
+    `no hay un <li id="${first.id}"> con el primer relato`,
+  ).toHaveCount(1);
+};
+
+interface StoryItemStructure {
+  tag: string;
+  id: string | null;
+  hidden: boolean;
+  text: string;
+  headings: { tag: string; text: string }[];
+  number: { tag: string; decorative: boolean; insideHeading: boolean } | null;
+  synopsis: { tag: string; insideHeading: boolean; ems: string[]; rawText: string } | null;
+  order: string[];
+  images: { alt: string | null; parent: string }[];
+  pictures: number;
+  interactive: number;
+}
+
+interface StoriesStructure {
+  listTag: string;
+  listInsideMain: boolean;
+  listHidden: boolean;
+  childTags: string[];
+  childIds: (string | null)[];
+  items: StoryItemStructure[];
+  listAfterPremise: boolean;
+  between: { texts: string[]; elements: string[] };
+  duplicateIds: string[];
+  headingLevels: number[];
+}
+
+// Estructura de la lista de relatos: la lista es el padre del <li> del primer relato; cada hijo se
+// describe con su número, su titular, su sinopsis, su imagen y lo que tenga de más.
+const storiesStructureOf = (page: Page, book: Book): Promise<StoriesStructure | null> => {
+  const ofBook = storiesOfBook(book, stories);
+  return page.evaluate(
+    ({ ids, numbers, synopses, premiseAlt, premiseHeading }) => {
+      const main = document.querySelector('main');
+      const first = document.getElementById(ids[0] ?? '');
+      const list = first?.parentElement;
+      if (!main || !first || !list) return null;
+      const norm = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim();
+      const follows = (a: Node, b: Node) =>
+        !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !a.contains(b) &&
+        !b.contains(a);
+      const innermostWithText = (root: Element, wanted: string) => {
+        const matches = [root, ...root.querySelectorAll('*')].filter(
+          (element) => norm(element.textContent) === wanted,
+        );
+        return (
+          matches.find(
+            (element) => !matches.some((other) => other !== element && element.contains(other)),
+          ) ?? null
+        );
+      };
+      const isHidden = (element: Element) =>
+        element.hasAttribute('hidden') || getComputedStyle(element).display === 'none';
+      const items = [...list.children].map((item, index) => {
+        const headings = [...item.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+        const heading = headings[0] ?? null;
+        const numberElement = innermostWithText(item, numbers[index] ?? '');
+        const synopsisElement = innermostWithText(item, synopses[index] ?? '');
+        const decorativeAncestor = numberElement?.closest('[aria-hidden="true"]') ?? null;
+        // La imagen entra en el orden: el HTML de las filas pares es el mismo que el de las impares
+        // (la alternancia es solo de CSS, con nth-child(even)) y se lee imagen, número, titular y
+        // sinopsis, como en el mockup.
+        const named: [string, Element | null][] = [
+          ['image', item.querySelector('img')],
+          ['number', numberElement],
+          ['heading', heading],
+          ['synopsis', synopsisElement],
+        ];
+        return {
+          tag: item.tagName,
+          id: item.getAttribute('id'),
+          hidden: isHidden(item),
+          text: norm((item as HTMLElement).innerText),
+          headings: headings.map((element) => ({
+            tag: element.tagName,
+            text: norm(element.textContent),
+          })),
+          number: numberElement
+            ? {
+                tag: numberElement.tagName,
+                decorative:
+                  !!decorativeAncestor &&
+                  item.contains(decorativeAncestor) &&
+                  decorativeAncestor !== item &&
+                  !(heading && decorativeAncestor.contains(heading)),
+                insideHeading: !!numberElement.closest('h1, h2, h3, h4, h5, h6'),
+              }
+            : null,
+          synopsis: synopsisElement
+            ? {
+                tag: synopsisElement.tagName,
+                insideHeading: !!synopsisElement.closest('h1, h2, h3, h4, h5, h6'),
+                ems: [...synopsisElement.querySelectorAll('em')].map((em) => norm(em.textContent)),
+                rawText: synopsisElement.textContent ?? '',
+              }
+            : null,
+          order: named
+            .filter((entry): entry is [string, Element] => entry[1] !== null)
+            .sort(([, a], [, b]) => (a === b ? 0 : follows(a, b) ? -1 : 1))
+            .map(([name]) => name),
+          images: [...item.querySelectorAll('img')].map((img) => ({
+            alt: img.getAttribute('alt'),
+            parent: img.parentElement?.tagName ?? '',
+          })),
+          pictures: item.querySelectorAll('picture').length,
+          interactive: item.querySelectorAll('a, button, input, select, textarea').length,
+        };
+      });
+      // Bloque de la premisa: antecesor común más cercano de su imagen y de su titular.
+      const premiseImage = [...main.querySelectorAll('img')].find(
+        (img) => img.getAttribute('alt') === premiseAlt,
+      );
+      const premiseH2 = [...main.querySelectorAll('h2')].find(
+        (element) => norm(element.textContent) === premiseHeading,
+      );
+      let premise: Element | null = premiseImage?.parentElement ?? null;
+      while (premise && premiseH2 && !premise.contains(premiseH2)) premise = premise.parentElement;
+      const premiseBlock = premise && premiseH2 ? premise : null;
+      const between = (node: Node) =>
+        !!premiseBlock && follows(premiseBlock, node) && follows(node, list);
+      const texts: string[] = [];
+      const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode())
+        if (
+          /\S/.test(node.textContent ?? '') &&
+          !node.parentElement?.closest('script, style, template, noscript') &&
+          between(node)
+        )
+          texts.push(norm(node.textContent));
+      const pageIds = [...document.querySelectorAll('[id]')].map((element) => element.id);
+      return {
+        listTag: list.tagName,
+        listInsideMain: main.contains(list) && main !== list,
+        listHidden: isHidden(list),
+        childTags: [...list.children].map((child) => child.tagName),
+        childIds: [...list.children].map((child) => child.getAttribute('id')),
+        items,
+        listAfterPremise: !!premiseBlock && follows(premiseBlock, list),
+        between: {
+          texts,
+          elements: [
+            ...main.querySelectorAll(
+              'a, button, img, picture, svg, figure, ol, ul, dl, input, select, textarea',
+            ),
+          ]
+            .filter(between)
+            .map((element) => element.outerHTML.slice(0, 80)),
+        },
+        duplicateIds: [...new Set(pageIds.filter((id, index) => pageIds.indexOf(id) !== index))],
+        headingLevels: [...main.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((element) =>
+          Number(element.tagName.slice(1)),
+        ),
+      };
+    },
+    {
+      ids: ofBook.map(({ id }) => id),
+      numbers: ofBook.map(storyNumberOf),
+      synopses: ofBook.map(storySynopsisOf),
+      premiseAlt: book.data.premise.alt,
+      premiseHeading: normalizeSpace(plainOf(book.data.premise.heading)),
+    },
+  );
+};
+
+interface Line {
+  width: string;
+  style: string;
+  color: string;
+  y: number;
+}
+
+interface StoryRow {
+  id: string;
+  item: Box;
+  imageColumn: Box | null;
+  copyColumn: Box | null;
+  image: Box | null;
+  number: Box | null;
+  heading: Box | null;
+  synopsis: Box | null;
+  topLine: Line | null;
+  bottomLine: Line | null;
+  frame: { widths: string[]; color: string; background: string; shadow: string } | null;
+  // list-style-type del <li>: el número es el decorativo, sin el marcador «1.» del navegador.
+  listStyle: string;
+}
+
+// Cajas de cada fila: el bloque es el antecesor común más cercano (dentro del <li>, o el propio
+// <li>) de la imagen y del titular; sus columnas, los hijos del bloque que contienen cada uno. Las
+// líneas separadoras se buscan en el <li> y en los elementos entre él y el bloque.
+const storyRowsOf = (page: Page, book: Book): Promise<StoryRow[] | null> => {
+  const ofBook = storiesOfBook(book, stories);
+  return page.evaluate(
+    ({ ids, numbers, synopses }) => {
+      const norm = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim();
+      const boxOf = (element: Element | null) => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      const innermostWithText = (root: Element, wanted: string) => {
+        const matches = [...root.querySelectorAll('*')].filter(
+          (element) => norm(element.textContent) === wanted,
+        );
+        return (
+          matches.find(
+            (element) => !matches.some((other) => other !== element && element.contains(other)),
+          ) ?? null
+        );
+      };
+      const rows = [];
+      for (const [index, id] of ids.entries()) {
+        const item = document.getElementById(id);
+        const image = item?.querySelector('img');
+        const heading = item?.querySelector('h2');
+        if (!item || !image || !heading) return null;
+        let block: Element | null = image.parentElement;
+        while (block && !block.contains(heading)) block = block.parentElement;
+        if (!block || !item.contains(block)) return null;
+        const blockElement = block;
+        const childContaining = (target: Element) =>
+          [...blockElement.children].find((child) => child.contains(target)) ?? null;
+        const chain: Element[] = [];
+        for (let node: Element | null = blockElement; node; node = node.parentElement) {
+          chain.unshift(node);
+          if (node === item) break;
+        }
+        const lineOf = (side: 'Top' | 'Bottom') => {
+          for (const element of chain) {
+            const style = getComputedStyle(element);
+            const width = style.getPropertyValue(`border-${side.toLowerCase()}-width`);
+            const lineStyle = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
+            if (lineStyle !== 'none' && Number.parseFloat(width) > 0) {
+              const rect = element.getBoundingClientRect();
+              return {
+                width,
+                style: lineStyle,
+                color: style.getPropertyValue(`border-${side.toLowerCase()}-color`),
+                y: side === 'Top' ? rect.top : rect.bottom,
+              };
+            }
+          }
+          return null;
+        };
+        let frame = null;
+        for (
+          let node: Element | null = image.parentElement;
+          node && node !== blockElement;
+          node = node.parentElement
+        ) {
+          const style = getComputedStyle(node);
+          const sides = ['top', 'right', 'bottom', 'left'];
+          if (
+            sides.every(
+              (side) =>
+                style.getPropertyValue(`border-${side}-style`) === 'solid' &&
+                Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
+            )
+          ) {
+            frame = {
+              widths: sides.map((side) => style.getPropertyValue(`border-${side}-width`)),
+              color: style.borderTopColor,
+              background: style.backgroundColor,
+              shadow: style.boxShadow,
+            };
+            break;
+          }
+        }
+        rows.push({
+          id,
+          item: boxOf(item) as { x: number; y: number; width: number; height: number },
+          imageColumn: boxOf(childContaining(image)),
+          copyColumn: boxOf(childContaining(heading)),
+          image: boxOf(image),
+          number: boxOf(innermostWithText(item, numbers[index] ?? '')),
+          heading: boxOf(heading),
+          synopsis: boxOf(innermostWithText(item, synopses[index] ?? '')),
+          topLine: lineOf('Top'),
+          bottomLine: lineOf('Bottom'),
+          frame,
+          listStyle: getComputedStyle(item).listStyleType,
+        });
+      }
+      return rows;
+    },
+    {
+      ids: ofBook.map(({ id }) => id),
+      numbers: ofBook.map(storyNumberOf),
+      synopses: ofBook.map(storySynopsisOf),
+    },
+  );
+};
+
+// box-shadow calculado de .story-visual: «rgba(8, 5, 6, 0.41) 0px 17.6px 44.8px 0px», una sola
+// sombra hacia abajo (1.1rem) con 2.8rem de desenfoque en #08050669.
+// Las capas transparentes (las de ring de Tailwind) no se ven y se descartan.
+const expectStoryShadow = (shadow: string, label: string) => {
+  const layers = shadow
+    .split(/,(?![^(]*\))/)
+    .map((layer) => layer.trim())
+    .filter((layer) => !/^rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)/.test(layer));
+  expect(layers, `${label}: ${shadow}`).toHaveLength(1);
+  const match = (layers[0] ?? '').match(
+    /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+(-?[\d.]+)px)?$/,
+  );
+  expect(match, `${label}: ${shadow}`).not.toBeNull();
+  if (!match) return;
+  const [, r, g, b, a, x, y, blur, spread] = match;
+  expect([Number(r), Number(g), Number(b)], label).toEqual([8, 5, 6]);
+  expect(Math.abs(Number(a ?? 1) - 0x69 / 255), label).toBeLessThanOrEqual(0.01);
+  expect(Number(x), label).toBe(0);
+  expect(Math.abs(Number(y) - 1.1 * 16), label).toBeLessThanOrEqual(0.1);
+  expect(Math.abs(Number(blur) - 2.8 * 16), label).toBeLessThanOrEqual(0.1);
+  expect(Number(spread ?? 0), label).toBe(0);
+};
+
+// Maqueta de los relatos desde 42rem (.story-list y .story-entry del mockup): la lista de 62rem
+// centrada en el contenido de 69rem; cada fila, imagen cuadrada y texto en .82fr/1fr (texto e
+// imagen en 1fr/.82fr en las pares), centrados en vertical, con su relleno vertical y una línea
+// arriba; la última, también abajo.
+const expectStoryRows = async (page: Page, book: Book) => {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('Sin viewport');
+  expect(isMobileWidth(viewport.width), 'esta maqueta es la de 42rem en adelante').toBe(false);
+  const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  const rows = await storyRowsOf(page, book);
+  expect(rows, 'faltan relatos, sus imágenes o sus titulares').not.toBeNull();
+  if (!rows) return;
+  expect(rows).toHaveLength(storiesOfBook(book, stories).length);
+  const contentWidth = Math.min(storyShellMaxWidth, clientWidth - 2 * gutterOf(viewport.width));
+  const listWidth = Math.min(storyListMaxWidth, contentWidth);
+  const gap = storyGap(viewport.width);
+  const padding = storyPadding(viewport.width);
+  const columns = listWidth - gap;
+  for (const [index, row] of rows.entries()) {
+    const label = `${row.id} (fila ${index + 1}) a ${viewport.width} px`;
+    const { item, imageColumn, copyColumn, image } = row;
+    if (!imageColumn || !copyColumn || !image) throw new Error(`${label}: faltan sus columnas`);
+    expect(imageColumn, `${label}: imagen y texto van en la misma columna`).not.toEqual(copyColumn);
+    // La fila ocupa la lista: 62rem como máximo y centrada en la página.
+    expect(Math.abs(item.width - listWidth), `${label}: ancho de la fila`).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(item.x + item.width / 2 - clientWidth / 2),
+      `${label}: la fila no está centrada`,
+    ).toBeLessThanOrEqual(1);
+    // Columnas .82fr (imagen) y 1fr (texto) con el hueco del mockup.
+    expect(
+      Math.abs(imageColumn.width - columns * storyImageShare),
+      `${label}: ancho de la columna de la imagen`,
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(copyColumn.width - columns * storyCopyShare),
+      `${label}: ancho de la columna del texto`,
+    ).toBeLessThanOrEqual(1.5);
+    const rightOf = (box: Box) => box.x + box.width;
+    if (index % 2 === 0) {
+      // Impares (01, 03…): la imagen a la izquierda y el texto a su derecha.
+      expect(
+        Math.abs(imageColumn.x - item.x),
+        `${label}: imagen a la izquierda`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(copyColumn.x - rightOf(imageColumn) - gap),
+        `${label}: texto a la derecha de la imagen`,
+      ).toBeLessThanOrEqual(1.5);
+    } else {
+      // Pares (02, 04…): el texto a la izquierda y la imagen a la derecha.
+      expect(Math.abs(copyColumn.x - item.x), `${label}: texto a la izquierda`).toBeLessThanOrEqual(
+        1,
+      );
+      expect(
+        Math.abs(imageColumn.x - rightOf(copyColumn) - gap),
+        `${label}: imagen a la derecha del texto`,
+      ).toBeLessThanOrEqual(1.5);
+      expect(
+        Math.abs(rightOf(imageColumn) - rightOf(item)),
+        `${label}: la imagen llega al borde derecho`,
+      ).toBeLessThanOrEqual(1);
+    }
+    // Imagen y texto centrados en vertical.
+    const middle = (box: Box) => box.y + box.height / 2;
+    expect(
+      Math.abs(middle(imageColumn) - middle(copyColumn)),
+      `${label}: imagen y texto no están centrados en vertical`,
+    ).toBeLessThanOrEqual(1.5);
+    // Imagen cuadrada que llena su columna (salvo el borde de 1 px).
+    expect(
+      Math.abs(image.width - image.height),
+      `${label}: la imagen no es cuadrada`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(image.width - imageColumn.width),
+      `${label}: la imagen no llena su columna`,
+    ).toBeLessThanOrEqual(2.5);
+    expect(image.x).toBeGreaterThanOrEqual(0);
+    expect(rightOf(image)).toBeLessThanOrEqual(clientWidth);
+    // Marco de .story-visual: borde de 1 px en #d3948738 y fondo #1e1316.
+    expect(row.frame, `${label}: la imagen no tiene el borde de .story-visual`).not.toBeNull();
+    expect(row.frame?.widths).toEqual(['1px', '1px', '1px', '1px']);
+    expectColor(row.frame?.color ?? '', storyColors.frame, `${label}: borde de la imagen`);
+    expectColor(
+      row.frame?.background ?? '',
+      storyColors.frameBackground,
+      `${label}: fondo del marco`,
+    );
+    // Sombra de .story-visual: 0 1.1rem 2.8rem #08050669.
+    expectStoryShadow(row.frame?.shadow ?? 'none', `${label}: sombra del marco`);
+    // Sin el marcador del navegador («1.», «2.»…): el número es el de .story-number.
+    expect(row.listStyle, `${label}: el <li> muestra el marcador de la lista`).toBe('none');
+    // Línea separadora de 1 px arriba de cada fila; abajo, solo en la última.
+    const isLast = index === rows.length - 1;
+    expect(row.topLine, `${label}: sin línea arriba`).not.toBeNull();
+    expect(row.topLine?.width).toBe('1px');
+    expect(row.topLine?.style).toBe('solid');
+    expectColor(row.topLine?.color ?? '', colors.line, `${label}: línea de arriba`);
+    expect(Math.abs((row.topLine?.y ?? Number.NaN) - item.y)).toBeLessThanOrEqual(0.5);
+    if (isLast) {
+      expect(row.bottomLine, `${label}: la última fila no tiene línea abajo`).not.toBeNull();
+      expect(row.bottomLine?.width).toBe('1px');
+      expect(row.bottomLine?.style).toBe('solid');
+      expectColor(row.bottomLine?.color ?? '', colors.line, `${label}: línea de abajo`);
+      expect(
+        Math.abs((row.bottomLine?.y ?? Number.NaN) - (item.y + item.height)),
+      ).toBeLessThanOrEqual(0.5);
+    } else expect(row.bottomLine, `${label}: línea doble entre filas`).toBeNull();
+    // Relleno vertical (padding-block de .story-entry) por encima y por debajo de la columna más alta.
+    const top = Math.min(imageColumn.y, copyColumn.y) - (item.y + 1);
+    const bottom =
+      item.y +
+      item.height -
+      (isLast ? 1 : 0) -
+      Math.max(imageColumn.y + imageColumn.height, copyColumn.y + copyColumn.height);
+    expect(Math.abs(top - padding), `${label}: relleno de arriba ${top}`).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(bottom - padding), `${label}: relleno de abajo ${bottom}`).toBeLessThanOrEqual(
+      1.5,
+    );
+    // Las filas van seguidas, sin margen entre ellas.
+    const next = rows[index + 1];
+    if (next)
+      expect(
+        Math.abs(next.item.y - (item.y + item.height)),
+        `${label}: hueco hasta la fila siguiente`,
+      ).toBeLessThanOrEqual(1);
+  }
+  // Ninguna fila empuja la página hacia los lados.
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth, `desplazamiento horizontal a ${viewport.width} px`).toBeLessThanOrEqual(
+    clientWidth,
+  );
+};
+
+// Las imágenes de una fila impar y de una par (sus columnas miden lo mismo) se cargan del srcset
+// AVIF y el sizes resuelto en esta ventana queda entre el ancho pintado y 1.4 veces ese ancho.
+const loadsStoryImagesWithFittingSizes = async (page: Page, url: string, book: Book) => {
+  await openStories(page, url, book);
+  for (const story of storiesOfBook(book, stories).slice(0, 2)) {
+    const image = storyImageOf(page, story);
+    await image.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth,
+        ),
+      )
+      .toBeGreaterThan(0);
+    const loaded = await image.evaluate((img) => {
+      const element = img as HTMLImageElement;
+      return {
+        naturalWidth: element.naturalWidth,
+        currentSrc: element.currentSrc,
+        renderedWidth: element.getBoundingClientRect().width,
+        loading: element.getAttribute('loading'),
+      };
+    });
+    expect(loaded.naturalWidth).toBeLessThanOrEqual(imageFileSize(storyImageFileOf(story)).width);
+    const markup = await pictureMarkupOf(image);
+    const avif = markup.sources.find(({ type }) => type === 'image/avif');
+    expect(avif, `${story.id}: no hay fuente AVIF`).toBeDefined();
+    const avifUrls = parseSrcset(avif?.srcset ?? '').map(
+      ({ url: candidate }) => new URL(candidate, page.url()).href,
+    );
+    expect(avifUrls, story.id).toContain(loaded.currentSrc);
+    const resolved = await resolveSizes(page, avif?.sizes ?? '');
+    if (resolved === 'auto') expect(loaded.loading).toBe('lazy');
+    else {
+      expect(resolved, story.id).toBeGreaterThanOrEqual(loaded.renderedWidth - 1);
+      expect(resolved, story.id).toBeLessThanOrEqual(
+        Math.max(loaded.renderedWidth * 1.4, loaded.renderedWidth + 48),
+      );
+    }
+  }
+};
+
+test.describe('stories collection used by these tests', () => {
+  test('has 10 stories of Susurros from «La foto» and 7 of Lamentos up to «La mujer», with square originals', () => {
+    expect(stories).toHaveLength(17);
+    const [susurros, lamentos] = books;
+    if (!susurros || !lamentos) throw new Error('Faltan libros');
+    const ofSusurros = storiesOfBook(susurros, stories);
+    const ofLamentos = storiesOfBook(lamentos, stories);
+    expect(ofSusurros.map(({ id }) => id)).toEqual([
+      'la-foto',
+      'el-restaurante',
+      'el-amor',
+      'hasta-que-la-muerte-nos-reclame',
+      'el-cafe',
+      'la-hora-de-comer',
+      'la-habitacion-301',
+      'el-tren',
+      'el-viaje',
+      'la-companera-de-piso',
+    ]);
+    expect(ofLamentos.map(({ id }) => id)).toEqual([
+      'la-hermana',
+      'el-peso-de-la-culpa',
+      'la-ultima-pasajera',
+      'el-precio-del-exito',
+      'carne-para-el-diablo',
+      'el-manuscrito-perfecto',
+      'la-mujer',
+    ]);
+    expect(ofSusurros[0]?.data.title).toBe('La foto');
+    // El orden de `order` no es el alfabético de los archivos: una lista sin ordenar se nota.
+    expect(ofSusurros.map(({ id }) => id)).not.toEqual(ofSusurros.map(({ id }) => id).sort());
+    expect(ofSusurros.map(storyNumberOf)).toEqual([
+      '01',
+      '02',
+      '03',
+      '04',
+      '05',
+      '06',
+      '07',
+      '08',
+      '09',
+      '10',
+    ]);
+    expect(ofLamentos.map(storyNumberOf)).toEqual(['01', '02', '03', '04', '05', '06', '07']);
+    // Solo «La mujer» marca cursiva en la sinopsis.
+    expect(
+      stories.filter((story) => story.data.synopsis.includes('*')).map(({ id }) => id),
+    ).toEqual(['la-mujer']);
+    expect(markedItalicsOf(ofLamentos.at(-1)?.data.synopsis ?? '')).toEqual(['Susurros de terror']);
+    for (const story of stories) {
+      const size = imageFileSize(storyImageFileOf(story));
+      expect(size.width, story.id).toBe(size.height);
+    }
+    for (const story of ofLamentos) expect(imageFileSize(storyImageFileOf(story)).width).toBe(600);
+  });
+});
+
+for (const book of books) {
+  const url = bookPath(book);
+  const ofBook = storiesOfBook(book, stories);
+  const ids = ofBook.map(({ id }) => id);
+  const others = books.filter((other) => other.id !== book.id);
+  const otherStories = others.flatMap((other) => storiesOfBook(other, stories));
+  const [first] = ofBook;
+  const last = ofBook.at(-1);
+  if (!first || !last) throw new Error(`${book.id} no tiene relatos`);
+
+  test.describe(`stories on ${url}`, () => {
+    test(`lists its ${ofBook.length} stories in an <ol>, in the order of \`order\`, each <li> with the id of its entry`, async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      const structure = await storiesStructureOf(page, book);
+      expect(structure, 'no está la lista de relatos').not.toBeNull();
+      expect(structure?.listTag).toBe('OL');
+      expect(structure?.listInsideMain).toBe(true);
+      expect(structure?.listHidden).toBe(false);
+      // Un <li> por relato, ni uno más, con el id de su entrada y en el orden de `order`.
+      expect(structure?.childTags).toEqual(ofBook.map(() => 'LI'));
+      expect(structure?.childIds).toEqual(ids);
+      expect(structure?.items.map(({ hidden }) => hidden)).toEqual(ofBook.map(() => false));
+      // Lo es también para el árbol de accesibilidad: una lista con N elementos.
+      const list = mainOf(page)
+        .getByRole('list')
+        // `has` se busca dentro de cada lista: el <li> sin anclarlo a main.
+        .filter({ has: page.locator(`li[id="${first.id}"]`) });
+      await expect(list).toHaveCount(1);
+      await expect(list.getByRole('listitem')).toHaveCount(ofBook.length);
+      // Ningún relato de otro libro, ni por su id ni por su título.
+      for (const other of otherStories) {
+        await expect(page.locator(`[id="${other.id}"]`)).toHaveCount(0);
+        await expect(
+          mainOf(page).getByRole('heading', { name: storyTitleOf(other), exact: true }),
+        ).toHaveCount(0);
+      }
+    });
+
+    test('shows the two-digit number, the h2 title and the synopsis of each story, and nothing else', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      const structure = await storiesStructureOf(page, book);
+      expect(structure).not.toBeNull();
+      expect(structure?.items).toHaveLength(ofBook.length);
+      for (const [index, story] of ofBook.entries()) {
+        const item = structure?.items[index];
+        const label = `${story.id} (${storyNumberOf(story)})`;
+        // Exactamente el número, el título y la sinopsis de la colección, en ese orden.
+        expect(item?.text, label).toBe(
+          `${storyNumberOf(story)} ${storyTitleOf(story)} ${storySynopsisOf(story)}`,
+        );
+        // Mismo orden en todas las filas: la alternancia no invierte el HTML de las pares.
+        expect(item?.order, label).toEqual(['image', 'number', 'heading', 'synopsis']);
+        // Un solo titular, h2, con el título (frontend.md, «Titulares sin saltos»).
+        expect(item?.headings, label).toEqual([{ tag: 'H2', text: storyTitleOf(story) }]);
+        await expect(storyHeadingOf(page, story), label).toHaveCount(1);
+        // El número es decorativo: fuera del titular y oculto a los lectores de pantalla.
+        expect(item?.number, `${label}: sin número`).not.toBeNull();
+        expect(item?.number?.tag, label).not.toMatch(/^H[1-6]$/);
+        expect(item?.number?.insideHeading, label).toBe(false);
+        expect(item?.number?.decorative, `${label}: el número no lleva aria-hidden`).toBe(true);
+        // La sinopsis, en su párrafo, con la cursiva de sus asteriscos en <em> y sin asteriscos.
+        expect(item?.synopsis, `${label}: sin sinopsis`).not.toBeNull();
+        expect(item?.synopsis?.tag, label).toBe('P');
+        expect(item?.synopsis?.insideHeading, label).toBe(false);
+        expect(item?.synopsis?.ems, label).toEqual(markedItalicsOf(story.data.synopsis));
+        expect(item?.synopsis?.rawText, label).not.toContain('*');
+        // Una imagen, en un <picture>, con el alt de la colección; sin enlaces ni botones.
+        expect(item?.images, label).toEqual([{ alt: story.data.alt, parent: 'PICTURE' }]);
+        expect(item?.pictures, label).toBe(1);
+        expect(item?.interactive, label).toBe(0);
+      }
+      // Ningún asterisco sin convertir en toda la lista.
+      const html = await mainOf(page).innerHTML();
+      expect(textNodesOf(html).filter((text) => text.includes('*'))).toEqual([]);
+    });
+
+    test('comes right after the premise, with no links, images or texts outside ui.json in between', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      const structure = await storiesStructureOf(page, book);
+      expect(structure?.listAfterPremise, 'la lista no va detrás de la premisa').toBe(true);
+      expect(structure?.between.elements).toEqual([]);
+      // Si hay un titular de sección, su texto sale de ui.json (frontend.md, ADR-017).
+      const uiTexts = stringsOf(ui).map(normalizeSpace);
+      expect(structure?.between.texts.filter((text) => !uiTexts.includes(text))).toEqual([]);
+    });
+
+    test('keeps the heading levels without skips: one h1 and every story title as h2', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      const structure = await storiesStructureOf(page, book);
+      const levels = structure?.headingLevels ?? [];
+      expect(levels[0]).toBe(1);
+      expect(levels.filter((level) => level === 1)).toHaveLength(1);
+      const skips = levels
+        .map((level, index) => [levels[index - 1] ?? 0, level] as const)
+        .filter(([previous, level]) => level > previous + 1);
+      expect(skips).toEqual([]);
+      await expect(mainOf(page).locator('ol > li h2')).toHaveCount(ofBook.length);
+    });
+
+    test('gives every element a unique id and each story id to its <li> only', async ({ page }) => {
+      await openStories(page, url, book);
+      const structure = await storiesStructureOf(page, book);
+      expect(structure?.duplicateIds).toEqual([]);
+      for (const story of ofBook) {
+        await expect(page.locator(`[id="${story.id}"]`), story.id).toHaveCount(1);
+        await expect(storyItemOf(page, story), story.id).toHaveCount(1);
+      }
+    });
+
+    test('shows the image, the title and the synopsis of every story, fully opaque', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      for (const story of ofBook)
+        for (const target of [
+          storyImageOf(page, story),
+          storyHeadingOf(page, story),
+          storySynopsisLocatorOf(page, story),
+        ]) {
+          await target.scrollIntoViewIfNeeded();
+          await expect(target, story.id).toBeVisible();
+          await expect.poll(() => effectiveOpacity(target), { message: story.id }).toBe(1);
+        }
+    });
+
+    test('serves each image in a <picture> with AVIF and WebP in several widths and an <img> with alt, width and height', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      for (const story of ofBook) {
+        const original = imageFileSize(storyImageFileOf(story));
+        const label = `${story.id} (${original.width}×${original.height})`;
+        const image = storyImageOf(page, story);
+        await expect(image, `${label}: sin la imagen con su alt`).toHaveCount(1);
+        const markup = await pictureMarkupOf(image);
+        expect(markup.parent, label).toBe('PICTURE');
+        expect(
+          markup.sources.map(({ type }) => type),
+          label,
+        ).toEqual(['image/avif', 'image/webp']);
+        const widthSets: number[][] = [];
+        for (const source of markup.sources) {
+          expect(source.media, label).toBeNull();
+          expect(
+            (source.sizes ?? '').trim().length,
+            `${label}: ${source.type} sin sizes`,
+          ).toBeGreaterThan(0);
+          const candidates = parseSrcset(source.srcset ?? '');
+          const widths = candidates.map(({ descriptor }) => widthOf(descriptor));
+          expect(widths.every(Number.isInteger), `${label}: ${source.srcset}`).toBe(true);
+          expect(new Set(widths).size, label).toBe(widths.length);
+          // Varios anchos, también en las de 600 px de Lamentos, y ninguno mayor que el original.
+          expect(widths.length, label).toBeGreaterThanOrEqual(2);
+          expect(Math.max(...widths), label).toBeLessThanOrEqual(original.width);
+          for (const { url: candidate } of candidates)
+            expect(typeOfUrl(candidate), label).toBe(source.type);
+          widthSets.push([...widths].sort((a, b) => a - b));
+        }
+        expect(widthSets[0], label).toEqual(widthSets[1]);
+        expect(markup.img.alt, label).toBe(story.data.alt);
+        expect(markup.img.width, label).toMatch(/^\d+$/);
+        expect(markup.img.height, label).toMatch(/^\d+$/);
+        const width = Number(markup.img.width);
+        const height = Number(markup.img.height);
+        expect(width, label).toBeGreaterThan(0);
+        expect(width, label).toBeLessThanOrEqual(original.width);
+        expect(
+          Math.abs(height - (width * original.height) / original.width),
+          label,
+        ).toBeLessThanOrEqual(1);
+        expect(typeOfUrl(markup.img.src ?? ''), label).toMatch(/^image\/(avif|webp)$/);
+        for (const candidate of pictureUrlsOf(markup).urls)
+          expect(typeOfUrl(candidate), label).toMatch(/^image\/(avif|webp)$/);
+      }
+    });
+
+    test('every story image URL responds 200 with a real AVIF or WebP no wider than its original', async ({
+      page,
+      request,
+    }) => {
+      await openStories(page, url, book);
+      for (const story of ofBook) {
+        const original = imageFileSize(storyImageFileOf(story));
+        const markup = await pictureMarkupOf(storyImageOf(page, story));
+        const { candidates, urls } = pictureUrlsOf(markup);
+        expect(urls.length, story.id).toBeGreaterThanOrEqual(4);
+        const sizes = new Map<string, number>();
+        for (const candidate of urls) {
+          const response = await request.get(candidate);
+          expect(response.status(), candidate).toBe(200);
+          const type = (response.headers()['content-type'] ?? '').split(';')[0];
+          expect(type, candidate).toBe(typeOfUrl(candidate));
+          const size = imageSizeOf(await response.body());
+          expect(size, `${candidate} no es un AVIF ni un WebP`).not.toBeNull();
+          if (!size) continue;
+          expect(`image/${size.format}`, candidate).toBe(typeOfUrl(candidate));
+          expect(size.width, candidate).toBeLessThanOrEqual(original.width);
+          expect(
+            Math.abs(size.height - (size.width * original.height) / original.width),
+            candidate,
+          ).toBeLessThanOrEqual(1);
+          sizes.set(candidate, size.width);
+        }
+        for (const { url: candidate, descriptor } of candidates)
+          expect(sizes.get(candidate), `${candidate} ${descriptor}`).toBe(widthOf(descriptor));
+      }
+    });
+
+    test('at 1440 px lays out each story as a row of square image and text that alternate sides', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openStories(page, url, book);
+      await expectStoryRows(page, book);
+    });
+
+    // Desde 42rem, también en tableta, las filas alternan; por debajo llega el carrusel (tarea 8).
+    for (const width of [700, 820, 1024]) {
+      test(`keeps the alternating rows at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openStories(page, url, book);
+        await expectStoryRows(page, book);
+      });
+    }
+
+    // A 390 px la maqueta es la del carrusel (tarea 8), pero la página ya no se desplaza de lado.
+    test('does not scroll the page sideways at 390 px', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openStories(page, url, book);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+
+    for (const width of [1440, 820]) {
+      test(`styles number, title and synopsis like .story-copy of the mockup at ${width} px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openStories(page, url, book);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const rows = await storyRowsOf(page, book);
+        expect(rows).not.toBeNull();
+        for (const [index, story] of ofBook.slice(0, 2).entries()) {
+          const label = `${story.id} a ${width} px`;
+          // Número (.story-number): Instrument Serif 400 en rosa, clamp(1.35rem, 2vw, 1.85rem)/1,
+          // cifras de ancho fijo y una línea de 1.8rem × 1 px detrás, al 55 %.
+          const number = storyItemOf(page, story).getByText(storyNumberOf(story), { exact: true });
+          await expect(number, `${label}: sin número`).toHaveCount(1);
+          const numberStyle = await stylesOf(number, [
+            'color',
+            'font-family',
+            'font-weight',
+            'font-size',
+            'line-height',
+            'font-variant-numeric',
+            'display',
+          ]);
+          expectColor(numberStyle.color ?? '', colors.rose, `${label}: número`);
+          expect(numberStyle['font-family'], label).toMatch(/^"?Instrument Serif"?/);
+          expect(numberStyle['font-weight'], label).toBe('400');
+          expectPx(
+            numberStyle['font-size'] ?? '',
+            storyNumberSize(width),
+            `${label}: tamaño del número`,
+            0.1,
+          );
+          expectPx(
+            numberStyle['line-height'] ?? '',
+            storyNumberSize(width),
+            `${label}: interlineado del número`,
+            0.5,
+          );
+          expect(numberStyle['font-variant-numeric'], label).toContain('tabular-nums');
+          expect(numberStyle['font-variant-numeric'], label).toContain('lining-nums');
+          expect(numberStyle.display, label).toBe('flex');
+          const after = await stylesOf(
+            number,
+            ['content', 'display', 'width', 'height', 'background-color', 'opacity'],
+            '::after',
+          );
+          expect(after.content, `${label}: el número no tiene la línea ::after`).not.toMatch(
+            /^(none|normal)$/,
+          );
+          expect(after.display, label).not.toBe('none');
+          expectPx(after.width ?? '', 1.8 * 16, `${label}: ancho de la línea del número`, 0.1);
+          expectPx(after.height ?? '', 1, `${label}: alto de la línea del número`);
+          expectColor(after['background-color'] ?? '', colors.rose, `${label}: línea del número`);
+          expect(Math.abs(Number(after.opacity) - 0.55), label).toBeLessThanOrEqual(0.005);
+
+          // Titular (.story-entry h4): Instrument Serif 400, paper, clamp(2.45rem, 4.35vw, 4.15rem)/.98
+          // y tracking -.018em.
+          const headingStyle = await stylesOf(storyHeadingOf(page, story), [
+            'font-family',
+            'font-weight',
+            'font-style',
+            'font-size',
+            'line-height',
+            'letter-spacing',
+            'color',
+          ]);
+          const size = storyHeadingSize(width);
+          expect(headingStyle['font-family'], label).toMatch(/^"?Instrument Serif"?/);
+          expect(headingStyle['font-weight'], label).toBe('400');
+          expect(headingStyle['font-style'], label).toBe('normal');
+          expectPx(headingStyle['font-size'] ?? '', size, `${label}: tamaño del titular`, 0.1);
+          expectPx(
+            headingStyle['line-height'] ?? '',
+            size * 0.98,
+            `${label}: interlineado del titular`,
+            0.5,
+          );
+          expectPx(
+            headingStyle['letter-spacing'] ?? '',
+            -0.018 * size,
+            `${label}: tracking del titular`,
+            0.1,
+          );
+          expectColor(headingStyle.color ?? '', colors.paper, `${label}: titular`);
+
+          // Sinopsis: DM Sans en muted, sin cursiva, de 28rem como máximo.
+          const synopsis = storySynopsisLocatorOf(page, story);
+          const synopsisStyle = await stylesOf(synopsis, ['color', 'font-style', 'font-family']);
+          expectColor(synopsisStyle.color ?? '', colors.muted, `${label}: sinopsis`);
+          expect(synopsisStyle['font-style'], label).toBe('normal');
+          expect(synopsisStyle['font-family'], label).toMatch(/^"?DM Sans"?/);
+
+          // Separaciones: .8rem bajo el número y bajo el titular; la sinopsis, 28rem como máximo.
+          const row = rows?.[index];
+          if (!row?.number || !row.heading || !row.synopsis)
+            throw new Error(`${label}: faltan cajas`);
+          expect(
+            Math.abs(row.heading.y - (row.number.y + row.number.height) - 0.8 * 16),
+            `${label}: separación entre número y titular`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(row.synopsis.y - (row.heading.y + row.heading.height) - 0.8 * 16),
+            `${label}: separación entre titular y sinopsis`,
+          ).toBeLessThanOrEqual(1);
+          expect(row.synopsis.width, label).toBeLessThanOrEqual(28 * 16 + 0.5);
+          // El número, el titular y la sinopsis empiezan en el borde izquierdo de su columna.
+          for (const box of [row.number, row.heading, row.synopsis])
+            expect(Math.abs(box.x - (row.copyColumn?.x ?? Number.NaN)), label).toBeLessThanOrEqual(
+              1,
+            );
+        }
+      });
+    }
+
+    // También en tableta: un sizes fijo (26rem) cuadra a 1440 px pero pide el doble a 700 px.
+    for (const width of [1440, 1024, 700])
+      test(`loads the images from the AVIF source with sizes that fit their rendered width at ${width} px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await loadsStoryImagesWithFittingSizes(page, url, book);
+      });
+  });
+
+  test.describe(`story anchors on ${url}`, () => {
+    // El primero, uno del medio y el último del libro: el último no siempre puede subir hasta la
+    // cabecera, porque la página se acaba; entonces la página baja hasta el final.
+    const middle = ofBook[Math.floor(ofBook.length / 2)];
+    const targets = [...new Set([first, middle, last])].filter((story): story is Story => !!story);
+    for (const story of targets) {
+      test(`opening ${url}#${story.id} scrolls that story just below the fixed header`, async ({
+        page,
+      }) => {
+        const response = await page.goto(`${url}#${story.id}`);
+        expect(response?.status()).toBe(200);
+        await expect(storyItemOf(page, story)).toHaveCount(1);
+        const header = page.getByRole('banner');
+        await expect(header).toHaveCount(1);
+        const measure = () =>
+          page.evaluate((id) => {
+            const item = document.getElementById(id);
+            const header = document.querySelector('header');
+            if (!item || !header) return null;
+            const top = item.getBoundingClientRect().top;
+            const headerHeight = header.getBoundingClientRect().height;
+            const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+            // Donde tiene que quedar: el relato justo bajo la cabecera, o el final de la página.
+            const wanted = Math.min(Math.max(top + window.scrollY - headerHeight, 0), maxScroll);
+            return {
+              scrollY: window.scrollY,
+              offBy: Math.round(Math.abs(window.scrollY - wanted)),
+              belowHeader: top >= headerHeight - 1,
+              inViewport: top < window.innerHeight - 40,
+            };
+          }, story.id);
+        await expect
+          .poll(async () => (await measure())?.offBy, {
+            message: `${story.id}: la página no baja hasta el relato, justo bajo la cabecera`,
+          })
+          .toBeLessThanOrEqual(2);
+        const result = await measure();
+        expect(result?.scrollY, `${story.id}: la página no se ha movido`).toBeGreaterThan(0);
+        expect(result?.belowHeader, `${story.id}: la cabecera tapa el relato`).toBe(true);
+        expect(result?.inViewport, `${story.id}: el relato queda fuera de la pantalla`).toBe(true);
+        // Su titular se ve y no queda bajo la cabecera.
+        const heading = await storyHeadingOf(page, story).boundingBox();
+        const headerBox = await header.boundingBox();
+        if (!heading || !headerBox) throw new Error('Faltan el titular o la cabecera');
+        expect(heading.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
+        expect(heading.y).toBeLessThan((page.viewportSize()?.height ?? 0) - 20);
+      });
+    }
+
+    // Un relato del otro libro no es un ancla de esta página: la página se abre arriba del todo.
+    const foreign = otherStories[0];
+    if (foreign)
+      test(`opening ${url}#${foreign.id} (a story of the other book) stays at the top`, async ({
+        page,
+      }) => {
+        const response = await page.goto(`${url}#${foreign.id}`);
+        expect(response?.status()).toBe(200);
+        await expect(
+          storyItemOf(page, first),
+          `no hay un <li id="${first.id}"> con el primer relato`,
+        ).toHaveCount(1);
+        await expect(page.locator(`[id="${foreign.id}"]`)).toHaveCount(0);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      });
+
+    test('gives every story a scroll-margin-top equal to the height of the fixed header at 390, 700 and 1440 px', async ({
+      page,
+    }) => {
+      await openStories(page, url, book);
+      for (const width of [390, 700, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const measured = await page.evaluate((storyIds) => {
+          const header = document.querySelector('header');
+          return {
+            header: header?.getBoundingClientRect().height ?? Number.NaN,
+            margins: storyIds.map((id) => {
+              const item = document.getElementById(id);
+              return item ? getComputedStyle(item).scrollMarginTop : null;
+            }),
+          };
+        }, ids);
+        expect(
+          Math.abs(measured.header - headerHeightAt(width)),
+          `cabecera a ${width} px`,
+        ).toBeLessThanOrEqual(0.5);
+        for (const [index, margin] of measured.margins.entries())
+          expectPx(
+            margin ?? '',
+            headerHeightAt(width),
+            `scroll-margin-top de ${ids[index]} a ${width} px`,
+            0.5,
+          );
+      }
+    });
+  });
+
+  test.describe(`served HTML of the stories on ${url} (no JavaScript involved)`, () => {
+    test(`already contains the ${ofBook.length} stories in one <ol> after the premise, each with id, number, h2, synopsis and picture`, async ({
+      request,
+    }) => {
+      const response = await request.get(url);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const main = (html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<(template|noscript)\b[\s\S]*?<\/\1>/gi, '');
+      const lists = [
+        ...main.matchAll(/<ol\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/ol>/gi),
+      ].filter((match) => ids.some((id) => new RegExp(`\\sid="${id}"`).test(match[2] ?? '')));
+      expect(lists, 'los relatos no están en un único <ol>').toHaveLength(1);
+      const [list] = lists;
+      const inner = list?.[2] ?? '';
+      expect(attrOf(`<ol${list?.[1] ?? ''}>`, 'hidden')).toBeUndefined();
+      // Detrás de la premisa: el primer <picture> de main es el suyo y va antes de la lista.
+      const firstPicture = main.search(/<picture\b/i);
+      expect(firstPicture).toBeGreaterThanOrEqual(0);
+      expect(list?.index ?? -1).toBeGreaterThan(firstPicture);
+      expect(decodeEntities(inner)).not.toContain(book.data.premise.alt);
+      // Un <li> por relato, en orden, con su id y sin hidden.
+      const itemTags = tagsOf(inner, 'li');
+      expect(itemTags.map((tag) => attrOf(tag, 'id'))).toEqual(ids);
+      expect(itemTags.filter((tag) => attrOf(tag, 'hidden') !== undefined)).toEqual([]);
+      const chunks = inner.split(/(?=<li\b)/i).filter((chunk) => /^<li\b/i.test(chunk));
+      expect(chunks).toHaveLength(ofBook.length);
+      for (const [index, story] of ofBook.entries()) {
+        const chunk = chunks[index] ?? '';
+        const label = story.id;
+        // El mismo HTML en todas las filas: la imagen va antes del titular también en las pares.
+        expect(chunk.search(/<picture\b/i), `${label}: <picture> antes del h2`).toBeLessThan(
+          chunk.search(/<h2\b/i),
+        );
+        expect(chunk.search(/<picture\b/i), label).toBeGreaterThanOrEqual(0);
+        // Titular h2 con el título.
+        const h2s = [...chunk.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)];
+        expect(h2s, label).toHaveLength(1);
+        expect(
+          normalizeSpace(decodeEntities((h2s[0]?.[1] ?? '').replace(/<[^>]+>/g, ''))),
+          label,
+        ).toBe(storyTitleOf(story));
+        expect(chunk, label).not.toMatch(/<h[13-6]\b/i);
+        // Número a dos cifras dentro de un elemento con aria-hidden="true".
+        expect(chunk, `${label}: sin número decorativo`).toMatch(
+          new RegExp(`aria-hidden="true"[^>]*>(?:\\s*<[^>]+>)*\\s*${storyNumberOf(story)}\\s*<`),
+        );
+        // Sinopsis en un <p>, sin asteriscos y con su cursiva en <em>.
+        const paragraphs = [...chunk.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map(
+          (match) => match[1] ?? '',
+        );
+        const synopsis = paragraphs.find(
+          (paragraph) =>
+            normalizeSpace(decodeEntities(paragraph.replace(/<[^>]+>/g, ''))) ===
+            storySynopsisOf(story),
+        );
+        expect(synopsis, `${label}: sin el <p> de la sinopsis`).toBeDefined();
+        expect(synopsis ?? '', label).not.toContain('*');
+        expect(
+          [...(synopsis ?? '').matchAll(/<em\b[^>]*>([\s\S]*?)<\/em>/gi)].map((match) =>
+            normalizeSpace(decodeEntities(match[1] ?? '')),
+          ),
+          label,
+        ).toEqual(markedItalicsOf(story.data.synopsis));
+        // La imagen: un <picture> con AVIF y WebP en varios anchos y el <img> con alt, width y height.
+        const picture = chunk.match(/<picture\b[^>]*>([\s\S]*?)<\/picture>/i);
+        expect(picture, `${label}: sin <picture>`).not.toBeNull();
+        const sources = tagsOf(picture?.[1] ?? '', 'source');
+        expect(
+          sources.map((tag) => attrOf(tag, 'type')),
+          label,
+        ).toEqual(['image/avif', 'image/webp']);
+        const original = imageFileSize(storyImageFileOf(story));
+        for (const tag of sources) {
+          const widths = parseSrcset(decodeEntities(attrOf(tag, 'srcset') ?? '')).map(
+            ({ descriptor }) => widthOf(descriptor),
+          );
+          expect(widths.length, label).toBeGreaterThanOrEqual(2);
+          expect(Math.max(...widths), label).toBeLessThanOrEqual(original.width);
+        }
+        const imgs = tagsOf(picture?.[1] ?? '', 'img');
+        expect(imgs, label).toHaveLength(1);
+        expect(decodeEntities(attrOf(imgs[0] ?? '', 'alt') ?? ''), label).toBe(story.data.alt);
+        expect(attrOf(imgs[0] ?? '', 'width'), label).toMatch(/^\d+$/);
+        expect(attrOf(imgs[0] ?? '', 'height'), label).toMatch(/^\d+$/);
+        expect(tagsOf(chunk, 'img'), label).toHaveLength(1);
+      }
+    });
+
+    test('has unique ids and none of the stories of the other book', async ({ request }) => {
+      const html = await (await request.get(url)).text();
+      const allIds = [...html.matchAll(/<[a-z][^>]*?\sid="([^"]*)"/gi)].map((match) => match[1]);
+      expect(allIds.filter((id, index) => allIds.indexOf(id) !== index)).toEqual([]);
+      for (const id of ids)
+        expect(
+          allIds.filter((value) => value === id),
+          id,
+        ).toHaveLength(1);
+      for (const other of otherStories) {
+        expect(allIds, other.id).not.toContain(other.id);
+        expect(decodeEntities(html), other.id).not.toContain(other.data.alt);
+      }
+    });
+  });
+}
+
+// «La mujer» (Lamentos, 07) es el único relato con cursiva en la sinopsis: *Susurros de terror*
+// sale en <em>, sin los asteriscos, y en cursiva de verdad.
+test.describe('the synopsis of «La mujer» on /lamentos-de-terror/', () => {
+  const lamentos = books.find(({ id }) => id === 'lamentos-de-terror');
+  const laMujer = stories.find(({ id }) => id === 'la-mujer');
+
+  test('shows Susurros de terror inside <em>, in italics and without asterisks', async ({
+    page,
+  }) => {
+    if (!lamentos || !laMujer) throw new Error('Faltan Lamentos o «La mujer»');
+    await openStories(page, bookPath(lamentos), lamentos);
+    const synopsis = storySynopsisLocatorOf(page, laMujer);
+    await expect(synopsis, 'no está la sinopsis de «La mujer» sin asteriscos').toHaveCount(1);
+    await expect(synopsis).toHaveText(storySynopsisOf(laMujer));
+    expect(await synopsis.evaluate((element) => element.tagName)).toBe('P');
+    const em = synopsis.locator('em');
+    await expect(em).toHaveCount(1);
+    await expect(em).toHaveText('Susurros de terror');
+    expect((await stylesOf(em, ['font-style']))['font-style']).toBe('italic');
+    expect(await synopsis.textContent()).not.toContain('*');
+    // Y el titular de «La mujer» no se contagia de la cursiva.
+    await expect(storyHeadingOf(page, laMujer).locator('em')).toHaveCount(0);
+  });
+
+  test('is already in the served HTML with <em>Susurros de terror</em>', async ({ request }) => {
+    if (!lamentos) throw new Error('Faltan Lamentos');
+    const html = await (await request.get(bookPath(lamentos))).text();
+    const item = html.match(/<li\b[^>]*\sid="la-mujer"[^>]*>([\s\S]*?)<\/li>/i)?.[1];
+    expect(item, 'no hay <li id="la-mujer">').toBeDefined();
+    expect(item ?? '').toMatch(/<em\b[^>]*>Susurros de terror<\/em>/);
+    expect(textNodesOf(item ?? '').filter((text) => text.includes('*'))).toEqual([]);
+  });
+});
+
+test.describe(`${template}: stories from getStoriesByBook in MediaBlock story`, () => {
+  test('gets the stories with getStoriesByBook and paints them as <MediaBlock variant="story"> in an <ol> after the premise', () => {
+    const source = readTemplate();
+    expect(source).toMatch(
+      /import\s*\{[^}]*\bgetStoriesByBook\b[^}]*\}\s*from\s*['"][./]*lib\/stories(\.ts)?['"]/,
+    );
+    expect(source).toMatch(/getStoriesByBook\(\s*[\w.]*\bid\s*\)/);
+    // El orden ya lo da getStoriesByBook: la plantilla no vuelve a leer ni a ordenar los relatos.
+    expect(source).not.toMatch(/getCollection\(\s*['"]stories['"]/);
+    expect(source).not.toMatch(/\.sort\(/);
+    const markup = source.replace(/^---[\s\S]*?\n---/, '');
+    const premiseUsage = markup.search(
+      /<MediaBlock\b[^>]*?\bvariant=(?:"premise"|\{\s*['"]premise['"]\s*\})/,
+    );
+    const storyUsage = markup.search(
+      /<MediaBlock\b[^>]*?\bvariant=(?:"story"|\{\s*['"]story['"]\s*\})/,
+    );
+    expect(storyUsage, 'no hay <MediaBlock variant="story">').toBeGreaterThan(premiseUsage);
+    const list = markup.search(/<ol\b/);
+    expect(list, 'no hay <ol>').toBeGreaterThan(premiseUsage);
+    expect(storyUsage).toBeGreaterThan(list);
+  });
+
+  test('names no story: no id, title, synopsis, alt or image path of the stories in the template or in MediaBlock', () => {
+    for (const file of [template, mediaBlockComponent]) {
+      const source = readFileSync(path.join(root, file), 'utf8');
+      const storyTexts = stories.flatMap(({ id, data }) => [
+        id,
+        data.title,
+        data.synopsis,
+        data.alt,
+      ]);
+      expect(
+        storyTexts.filter((text) => source.includes(text)),
+        file,
+      ).toEqual([]);
+    }
   });
 });
