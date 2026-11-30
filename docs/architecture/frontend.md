@@ -58,7 +58,7 @@ En el PR-01 la portada es provisional: solo sirve para probar el layout.
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación, con la página actual marcada con `aria-current` |
 | `Footer` | Nada | `Brand` y enlaces legales |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`h2` o `h3`) y texto; las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`h2` o `h3`), texto y `quote` (opcional); las acciones van en un slot | Imagen (`Picture` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro y formato | Enlace a la edición, en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts`. Hasta el PR-07 no lleva etiqueta de Attribution ni datos de analítica; entonces recibirá también la posición |
 | `Faq` | Lista de pregunta y respuesta | Cada pregunta como titular, con su respuesta; con la lista vacía no pinta nada |
@@ -85,6 +85,8 @@ En el PR-03 el tipo de `variant` admite `premise`, `story` y `closing`; una vari
 | `premise` | Inicio de cada libro | Imagen apaisada del A+ junto al texto |
 | `story` | Lista de relatos | Imagen cuadrada y texto, alternando el lado en escritorio |
 | `closing` | Final de cada libro | Tarjeta con imagen, texto y acciones |
+
+**Cita de la premisa.** `premise.quote` (obligatorio en `books`) llega a `MediaBlock` en la prop opcional `quote`, que es la única que no usan todas las variantes: solo `premise` la pinta, como un `<p>` en cursiva con la tipografía `serif`, justo debajo del texto (`.preface-voice` del mockup, color `#ead9d2`, `clamp(1.3rem, 1.75vw, 1.55rem)`). Las demás variantes ignoran `quote`. No va en el slot, que se reserva para las acciones, ni se mezcla con `text`, para que la cita conserve su propio párrafo y su estilo. Pasa por `rich-text.ts` como el resto de textos.
 
 ### Página de libro
 
