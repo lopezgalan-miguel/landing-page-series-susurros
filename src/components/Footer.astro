@@ -1,6 +1,5 @@
 ---
-// Pie: marca y textos legales de ui.json. Los textos legales son <a> sin href (sin destino ni
-// foco) hasta el PR-05, que crea sus páginas. Medidas de .footer y .footer-inner del mockup.
+// Pie: marca y enlaces legales de ui.json (cada uno con su href a su página). Medidas de .footer y .footer-inner del mockup.
 import Brand from './Brand.astro';
 import { ui } from '../lib/ui';
 ---
@@ -9,8 +8,11 @@ import { ui } from '../lib/ui';
   <div class="mx-auto flex max-w-container flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <Brand />
     <div class="flex flex-wrap gap-x-4">
-      {ui.footer.legalLinks.map(({ label }) => (
-        <a class="py-[.55rem] text-[.875rem] text-muted max-mobile:inline-flex max-mobile:min-h-11 max-mobile:items-center">
+      {ui.footer.legalLinks.map(({ label, href }) => (
+        <a
+          href={href}
+          class="py-[.55rem] text-[.875rem] text-muted max-mobile:inline-flex max-mobile:min-h-11 max-mobile:items-center"
+        >
           {label}
         </a>
       ))}

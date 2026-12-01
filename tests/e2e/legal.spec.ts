@@ -263,3 +263,75 @@ test.describe('privacy', () => {
     );
   });
 });
+
+// Rutas y títulos escritos aquí, no leídos de ui.json: si el pie apunta a otra parte, falla.
+const footerLinks = [
+  { label: 'Aviso legal', path: notice.path, h1: notice.title },
+  { label: 'Privacidad', path: privacy.path, h1: privacy.title },
+];
+
+test.describe('footer', () => {
+  test('links to both legal pages from every kind of page @no-js', async ({ page }) => {
+    // «Cualquier página»: portada, los dos libros, el autor, las propias legales y la 404.
+    const pages = [
+      '/',
+      ...books.map((book) => `/${book.slug}/`),
+      '/mic-llorente/',
+      notice.path,
+      privacy.path,
+      '/no-existe/',
+    ];
+    for (const path of pages) {
+      await page.goto(path);
+      const footer = page.getByRole('contentinfo');
+      // Son enlaces de verdad (rol link, que exige href), visibles, en orden y con el destino
+      // exacto: con barra final y sin dominio.
+      const links = footer.getByRole('link', { name: /^(Aviso legal|Privacidad)$/ });
+      await expect(links, `pie de ${path}`).toHaveText(footerLinks.map((link) => link.label));
+      for (const link of footerLinks) {
+        const anchor = footer.getByRole('link', { name: link.label, exact: true });
+        await expect(anchor, `pie de ${path}`).toHaveAttribute('href', link.path);
+        await expect(anchor, `pie de ${path}`).toBeVisible();
+      }
+      // Ningún <a> del pie queda sin destino.
+      await expect(footer.locator('a:not([href])'), `pie de ${path}`).toHaveCount(0);
+    }
+  });
+
+  test('each footer link opens its own page, not the 404 @no-js', async ({ page }) => {
+    for (const link of footerLinks) {
+      await page.goto('/');
+      await page
+        .getByRole('contentinfo')
+        .getByRole('link', { name: link.label, exact: true })
+        .click();
+      // En la misma pestaña y en la ruta exacta, con su h1 y su title, no los de la 404.
+      await expect(page).toHaveURL(link.path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(link.h1);
+      await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(ui.notFound.heading);
+      await expect(page).toHaveTitle(link.h1);
+    }
+  });
+
+  test('keeps the tap target and a visible keyboard focus', async ({ page }, testInfo) => {
+    await page.goto('/');
+    const footer = page.getByRole('contentinfo');
+    // Con el teclado, desde la marca del pie, el tabulador recorre los dos enlaces en orden: un
+    // tabindex="-1" o un orden distinto fallan aquí.
+    await footer.getByRole('link', { name: ui.brand.label }).focus();
+    for (const link of footerLinks) {
+      await page.keyboard.press('Tab');
+      const anchor = footer.getByRole('link', { name: link.label, exact: true });
+      await expect(anchor).toBeFocused();
+      // El foco se ve: contorno distinto de «none» y de 0 px.
+      const outline = await anchor.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return `${style.outlineStyle}|${style.outlineWidth}`;
+      });
+      expect(outline, `foco de «${link.label}»`).not.toMatch(/^(none|hidden)\||\|0px$/);
+      // A 390 px el área táctil mide al menos 44 px de alto.
+      if (testInfo.project.name === 'mobile')
+        expect((await anchor.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+});

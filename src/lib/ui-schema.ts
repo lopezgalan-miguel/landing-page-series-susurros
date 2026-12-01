@@ -23,8 +23,8 @@ export const uiSchema = z.strictObject({
     items: z.array(z.strictObject({ label: text, href: internalPath })).min(1),
   }),
   footer: z.strictObject({
-    // Sin destino hasta el PR-05: `href` no es una clave admitida.
-    legalLinks: z.array(z.strictObject({ label: text })).min(1),
+    // Enlaces legales del pie (PR-05): cada uno con etiqueta y ruta interna de su página.
+    legalLinks: z.array(z.strictObject({ label: text, href: internalPath })).min(1),
   }),
   // Interfaz de la portada (PR-04): titular de la sección de libros, botón del hero hacia ella,
   // aviso de desplazamiento y enlace de cada tarjeta a la página de su libro, con el número de
