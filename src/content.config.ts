@@ -1,6 +1,7 @@
 import { defineCollection, reference } from 'astro:content';
 import { file, glob } from 'astro/loaders';
 import { bookSchema } from './lib/book-schema';
+import { legalSchema } from './lib/legal-schema';
 import { seriesSchema } from './lib/series-schema';
 import { storySchema } from './lib/story-schema';
 import { uiSchema } from './lib/ui-schema';
@@ -34,4 +35,10 @@ const series = defineCollection({
   schema: seriesSchema,
 });
 
-export const collections = { ui, books, series, stories };
+// Páginas legales: un archivo Markdown por página; el id es el nombre del archivo y la URL.
+const legal = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/legal' }),
+  schema: legalSchema,
+});
+
+export const collections = { ui, books, series, stories, legal };

@@ -53,6 +53,19 @@ export const series = {
       'Mic Llorente es el autor de Susurros de terror y Lamentos de terror, dos libros de relatos de terror.',
     profiles: [{ name: 'Web del autor', url: 'https://micllorente.com/' }],
   },
+  // owner: los datos del titular del aviso legal, marcadores provisionales hasta la fase 0.
+  owner: {
+    name: 'Pendiente: nombre y apellidos o razón social del titular',
+    taxId: 'Pendiente: NIF del titular',
+    address: 'Pendiente: domicilio del titular',
+    email: 'Pendiente: correo electrónico de contacto',
+  },
+};
+
+// Páginas legales (src/content/legal/): ruta, título (que es también el h1) y `updated`.
+export const legal = {
+  notice: { path: '/aviso-legal/', title: 'Aviso legal', updated: '2026-12-01' },
+  privacy: { path: '/privacidad/', title: 'Privacidad' },
 };
 
 // Lo que toda página tiene que cumplir: un solo h1, cabecera y pie, metadatos, sin

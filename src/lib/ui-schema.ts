@@ -72,6 +72,13 @@ export const uiSchema = z.strictObject({
   }),
   // Preguntas del libro (PR-03): titular de la sección.
   faq: z.strictObject({ heading: text }),
+  // Páginas legales (PR-05): titular del bloque del titular, etiqueta de cada dato de
+  // series.owner y etiqueta de la fecha de actualización.
+  legal: z.strictObject({
+    ownerHeading: text,
+    ownerLabels: z.strictObject({ name: text, taxId: text, address: text, email: text }),
+    updated: text,
+  }),
 });
 
 export type Ui = z.infer<typeof uiSchema>;
