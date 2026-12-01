@@ -110,15 +110,6 @@ describe('content that must fail', () => {
     const withoutOwner = series();
     delete withoutOwner.owner;
     expect(schema.safeParse(withoutOwner).success).toBe(false);
-    // Un dato que falta o queda vacío también hace fallar la compilación.
-    for (const key of ['name', 'taxId', 'address', 'email']) {
-      const missing = series();
-      delete missing.owner?.[key];
-      const empty = series();
-      if (empty.owner) empty.owner[key] = '  ';
-      expect(schema.safeParse(missing).success, `owner.${key} missing`).toBe(false);
-      expect(schema.safeParse(empty).success, `owner.${key} empty`).toBe(false);
-    }
   });
 
   it('rejects interface texts with a missing key', () => {

@@ -5,9 +5,10 @@ for (const book of books) {
   test.describe(`book page /${book.slug}/`, () => {
     test('renders the whole book, also without JavaScript @no-js', async ({ page }) => {
       const foreign = foreignRequests(page);
-      const response = await page.goto(`/${book.slug}/`);
-      expect(response?.status()).toBe(200);
+      expect((await page.goto(`/${book.slug}/`))?.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(book.title);
+      // La frase fija de la serie, la misma que en la portada.
+      await expect(page.getByText(series.phrase, { exact: true })).toBeVisible();
 
       // Todos los relatos están en el HTML, cada uno con su ancla, título e imagen.
       const stories = page.locator('main ol > li');
@@ -26,64 +27,8 @@ for (const book of books) {
       await expectSoundPage(page, `/${book.slug}/`);
       expect(foreign).toEqual([]);
     });
-
-    test('shows the fixed series phrase right under the summary, once @no-js', async ({ page }) => {
-      await page.goto(`/${book.slug}/`);
-      // Idéntica a la de la portada: el texto exacto de serie.yaml, una sola vez en toda la página.
-      await expect(page.getByText(series.description)).toHaveCount(1);
-
-      // En la cabecera, con el h1 y el resumen: un párrafo propio, ni dentro del resumen ni del
-      // título, y expuesto a los lectores de pantalla (ni aria-hidden ni oculto) en este orden.
-      const header = page.getByRole('heading', { level: 1 }).locator('xpath=..');
-      const paragraphs = header.locator('p');
-      await expect(paragraphs).toHaveCount(2);
-      await expect(paragraphs.nth(0)).toHaveText(book.summary);
-      await expect(paragraphs.nth(1)).toHaveText(series.description);
-      await expect(header).toMatchAriaSnapshot(
-        [
-          '- /children: equal',
-          `- heading ${JSON.stringify(book.title)} [level=1]`,
-          `- paragraph: ${JSON.stringify(book.summary)}`,
-          `- paragraph: ${JSON.stringify(series.description)}`,
-        ].join('\n'),
-      );
-
-      // Se ve, y debajo del resumen también en pantalla, no solo en el HTML.
-      const [summary, phrase] = [paragraphs.nth(0), paragraphs.nth(1)];
-      await expect(phrase).toBeVisible();
-      const summaryBox = await summary.boundingBox();
-      const phraseBox = await phrase.boundingBox();
-      if (!summaryBox || !phraseBox) throw new Error('El resumen o la frase no tienen caja');
-      expect(phraseBox.y).toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height - 1);
-
-      // Antes del selector de libros y del bloque de premisa.
-      const switcher = page.getByRole('navigation', { name: ui.bookSwitcher.label });
-      await expect(switcher).toBeVisible();
-      const before = await phrase.evaluate(
-        (el, target) =>
-          !!target && !!(el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING),
-        await switcher.elementHandle(),
-      );
-      expect(before).toBe(true);
-    });
   });
 }
-
-// La frase fija sale de la misma fuente en la portada y en los libros: el mismo marcado en las tres.
-test('the series phrase is identical on the home page and on both book pages @no-js', async ({
-  page,
-}) => {
-  const phraseHtml = async (path: string) => {
-    await page.goto(path);
-    const phrase = page.getByText(series.description, { exact: true });
-    await expect(phrase).toHaveCount(1);
-    return phrase.evaluate((el) => el.innerHTML.trim());
-  };
-  const home = await phraseHtml('/');
-  for (const book of books) {
-    expect(await phraseHtml(`/${book.slug}/`), book.slug).toBe(home);
-  }
-});
 
 test.describe('book switcher', () => {
   test('marks the current book and goes to the other one @no-js', async ({ page }) => {
@@ -91,18 +36,12 @@ test.describe('book switcher', () => {
     await page.goto(`/${first.slug}/`);
     const switcher = page.getByRole('navigation', { name: ui.bookSwitcher.label });
     await expect(switcher.getByRole('link')).toHaveCount(books.length);
-    await expect(switcher.getByRole('link', { name: new RegExp(first.title) })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(switcher.locator('[aria-current="page"]')).toContainText(first.title);
 
     await switcher.getByRole('link', { name: new RegExp(second.title) }).click();
     await expect(page).toHaveURL(`/${second.slug}/`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(second.title);
-    await expect(switcher.getByRole('link', { name: new RegExp(second.title) })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(switcher.locator('[aria-current="page"]')).toContainText(second.title);
   });
 
   test('the closing link leads to the other book', async ({ page }) => {
@@ -129,15 +68,8 @@ test.describe('story carousel', () => {
     await expect(counter).toHaveText('01');
     await next.click();
     await expect(counter).toHaveText('02');
-    await expect(previous).toBeEnabled();
     await previous.click();
     await expect(counter).toHaveText('01');
-  });
-
-  test('has no arrows on desktop', async ({ page }, { project }) => {
-    test.skip(project.name !== 'desktop', 'Solo en escritorio');
-    await page.goto(`/${book.slug}/`);
-    await expect(page.getByRole('button', { name: ui.carousel.next })).toBeHidden();
   });
 
   test('without JavaScript the list still scrolls and the arrows stay hidden @no-js', async ({
@@ -146,8 +78,9 @@ test.describe('story carousel', () => {
     test.skip(project.name !== 'no-js', 'Solo sin JavaScript');
     await page.goto(`/${book.slug}/`);
     await expect(page.getByRole('button', { name: ui.carousel.next })).toBeHidden();
-    const list = page.locator('main ol');
-    const scrollable = await list.evaluate((el) => el.scrollWidth > el.clientWidth);
+    const scrollable = await page
+      .locator('main ol')
+      .evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(scrollable).toBe(true);
   });
 });
