@@ -1,0 +1,57 @@
+---
+// Página legal (frontend.md, «Páginas legales»): Base con el título y la descripción de la
+// entrada de `legal`, h1 con el título, fecha de actualización en un <time>, el slot (el aviso
+// legal pone ahí el bloque del titular) y el cuerpo Markdown renderizado. Sin textos propios: todo
+// sale de la entrada y de ui.json (legal.updated).
+import { getEntry, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { ui } from '../lib/ui';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const entry = await getEntry('legal', id);
+if (!entry) throw new Error(`Falta la entrada «${id}» de la colección legal.`);
+const { title, description, updated } = entry.data;
+const { Content } = await render(entry);
+
+// La fecha de YAML (2026-12-01) llega como medianoche en UTC: se formatea en UTC, como la de
+// publicación de BookDetails, para que no salga el día anterior en una zona al oeste.
+const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' });
+// En la plantilla, la etiqueta y la fecha van separadas por un espacio en el HTML ({' '}), como en
+// Brand: sin él, el texto se lee pegado («actualización1 de…») en lectores de pantalla, buscadores
+// y al copiar.
+
+// No está en el mockup: márgenes, cabecera fija, columna de 62rem y titulares en serif como la
+// página del autor (mic-llorente.astro). El cuerpo Markdown no lleva clases: se le dan desde el
+// contenedor, con titulares serif, párrafos y listas en el color muted y enlaces subrayados.
+// Los enlaces del cuerpo van dentro de un párrafo: tienen la altura de su línea, sin los 44 px de
+// los enlaces sueltos, porque los enlaces en línea con el texto están exentos (WCAG 2.5.8).
+const body = [
+  '[&_h2]:mt-[clamp(2.25rem,5vw,4.5rem)] [&_h2]:mb-[clamp(1rem,2.2vw,1.6rem)] max-mobile:[&_h2]:mt-[2rem]',
+  '[&_h2]:font-serif [&_h2]:text-[clamp(2.1rem,3.35vw,3.1rem)] [&_h2]:leading-[1.02] [&_h2]:font-normal [&_h2]:tracking-[-.018em] [&_h2]:text-balance [&_h2]:text-paper',
+  '[&_p]:mt-[.65rem] [&_p]:mb-0 [&_p]:max-w-prose [&_p]:text-[clamp(1rem,1.4vw,1.1rem)] [&_p]:text-pretty [&_p]:text-muted',
+  '[&_ul]:mt-[.65rem] [&_ul]:mb-0 [&_ul]:max-w-prose [&_ul]:list-disc [&_ul]:pl-[1.25rem] [&_ul]:text-[clamp(1rem,1.4vw,1.1rem)] [&_ul]:text-muted',
+  '[&_a]:text-paper [&_a]:underline [&_a]:decoration-[#d7a9a285] [&_a]:underline-offset-[.28em] [&_a:hover]:text-[#fff3ed] [&_a:hover]:decoration-current',
+].join(' ');
+---
+
+<Base title={title} description={description}>
+  <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] pb-[clamp(3.75rem,8vw,7rem)]">
+    <div class="mx-auto max-w-[62rem]">
+      <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-balance text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
+        {title}
+      </h1>
+      <p class="mt-[.65rem] mb-0 text-[.875rem] text-muted">
+        <span class="font-semibold tracking-[.04em] text-rose">{ui.legal.updated}</span>{' '}
+        <time datetime={updated.toISOString().slice(0, 10)}>{dateFormat.format(updated)}</time>
+      </p>
+      <slot />
+      <div class={body}>
+        <Content />
+      </div>
+    </div>
+  </div>
+</Base>

@@ -99,6 +99,19 @@ describe('content that must fail', () => {
     expect(fields).toContain('order');
   });
 
+  it('rejects a series entry without the owner data', () => {
+    const series = () =>
+      parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
+        owner?: Record<string, unknown>;
+      };
+    const schema = seriesSchema({ image: imageFrom(contentDir('series')) });
+    // La serie real tiene que traer los cuatro datos del titular: si no, esta prueba no prueba nada.
+    expect(Object.keys(series().owner ?? {}).sort()).toEqual(['address', 'email', 'name', 'taxId']);
+    const withoutOwner = series();
+    delete withoutOwner.owner;
+    expect(schema.safeParse(withoutOwner).success).toBe(false);
+  });
+
   it('rejects interface texts with a missing key', () => {
     const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
     delete ui.notFound.homeLink;

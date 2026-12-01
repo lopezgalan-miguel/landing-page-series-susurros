@@ -14,7 +14,9 @@ Implementa el PR-05 de `docs/plan.md`.
 
 ## Pendiente de la fase 0
 
-Datos del titular. El texto de privacidad se cierra en el PR-07, cuando esté decidida la analítica.
+Datos del titular. Entran como marcadores «Pendiente: …» en `series.owner` (nombre o razón social, NIF, domicilio y correo), sin inventar ningún dato, hasta que la fase 0 dé los reales.
+
+El texto de privacidad es provisional: dice que hoy no se mide nada, sin herramienta de analítica, sin datos de navegación conservados y sin cookies. Se cierra en el PR-07, cuando esté decidida la analítica (ADR-009).
 
 ## Pruebas
 

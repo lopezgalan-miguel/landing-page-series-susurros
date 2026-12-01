@@ -1,6 +1,8 @@
 # Serie. Textos e imágenes del mockup. La frase fija (description, author.phrase) y seo son datos
 # provisionales tomados del mockup, pendientes de la fase 0; nombre y biografía llegan en la fase 0
 # y, hasta entonces, se omiten.
+# owner (datos del titular del aviso legal) son marcadores «Pendiente: …» provisionales, pendientes
+# de la fase 0: hay que sustituirlos por los datos reales antes de publicar.
 description: Del miedo que se esconde en lo cotidiano al horror psicológico y sobrenatural.
 hero:
   image: ../../assets/series/hero.webp
@@ -22,3 +24,8 @@ faq: []
 seo:
   title: El miedo tiene voz · Mic Llorente
   description: Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.
+owner:
+  name: 'Pendiente: nombre y apellidos o razón social del titular'
+  taxId: 'Pendiente: NIF del titular'
+  address: 'Pendiente: domicilio del titular'
+  email: 'Pendiente: correo electrónico de contacto'

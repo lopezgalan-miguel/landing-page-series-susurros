@@ -15,7 +15,10 @@
     ]
   },
   "footer": {
-    "legalLinks": [{ "label": "Aviso legal" }, { "label": "Privacidad" }]
+    "legalLinks": [
+      { "label": "Aviso legal", "href": "/aviso-legal/" },
+      { "label": "Privacidad", "href": "/privacidad/" }
+    ]
   },
   "home": {
     "booksHeading": "Los libros",
@@ -64,5 +67,15 @@
   },
   "faq": {
     "heading": "Preguntas frecuentes"
+  },
+  "legal": {
+    "ownerHeading": "Titular",
+    "ownerLabels": {
+      "name": "Nombre o razón social",
+      "taxId": "NIF",
+      "address": "Domicilio",
+      "email": "Correo electrónico"
+    },
+    "updated": "Última actualización"
   }
 }

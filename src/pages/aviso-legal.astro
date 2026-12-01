@@ -1,0 +1,45 @@
+---
+// Aviso legal (frontend.md, «Páginas legales»): la entrada `aviso-legal` de `legal` y, antes del
+// cuerpo, el bloque del titular con los datos de series.owner, su única fuente, y las etiquetas de
+// ui.json (legal).
+import { getCollection } from 'astro:content';
+import LegalPage from '../components/LegalPage.astro';
+import { ui } from '../lib/ui';
+
+const [seriesEntry] = await getCollection('series');
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series.');
+const { owner } = seriesEntry.data;
+const { ownerHeading, ownerLabels } = ui.legal;
+
+const rows = (['name', 'taxId', 'address', 'email'] as const).map((field) => ({
+  label: ownerLabels[field],
+  value: owner[field],
+}));
+
+// Como la ficha del libro (BookDetails): titular en serif, etiquetas en el rosa y filas separadas
+// por la línea del tema. Los marcadores son largos: el dato parte línea en su columna.
+---
+
+<LegalPage id="aviso-legal">
+  <section
+    class="mt-[clamp(2.25rem,5vw,4.5rem)] max-mobile:mt-[2rem]"
+    aria-labelledby="legal-owner"
+  >
+    <h2
+      id="legal-owner"
+      class="mb-[clamp(1rem,2.2vw,1.6rem)] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper"
+    >
+      {ownerHeading}
+    </h2>
+    <dl class="m-0 border-t border-line">
+      {rows.map(({ label, value }) => (
+        <div class="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)] items-baseline gap-x-[clamp(1rem,3vw,2.5rem)] border-b border-line py-[.85rem] max-mobile:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)]">
+          <dt class="text-[.8125rem] leading-[1.4] font-semibold tracking-[.04em] text-rose">
+            {label}
+          </dt>
+          <dd class="m-0 min-w-0 text-pretty wrap-break-word text-paper">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+</LegalPage>

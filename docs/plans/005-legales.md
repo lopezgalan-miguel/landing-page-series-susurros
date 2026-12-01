@@ -1,0 +1,12 @@
+# Plan 005 · Páginas legales
+
+1. Documentación primero: `content-model.md` fija los campos de `series.owner` (`name`, `taxId`, `address` y `email`, los cuatro textos obligatorios; `owner` deja de ser opcional), la colección nueva `legal` (dos entradas Markdown, `aviso-legal` y `privacidad`, con `title`, `description` y `updated`), la ruta de los enlaces del pie (`footer.legalLinks[].href`) y la clave `legal` de `ui.json` (titular y etiquetas del bloque del titular y texto de la fecha de actualización). `frontend.md` describe las dos páginas, el componente que comparten y el pie con enlaces reales. `web.md` anota que, hasta el PR-07, la web no mide nada y la privacidad lo dice así.
+2. Datos del titular: `owner` obligatorio en el esquema de `series`, con sus cuatro campos, y `serie.yaml` con valores provisionales marcados como «Pendiente: …» (no se inventa ni un NIF ni una dirección). Prueba unitaria: una serie sin `owner` no cumple el esquema, así que la compilación falla.
+3. Aviso legal: colección `legal`, componente `LegalPage` y `aviso-legal.astro`. `h1`, fecha de actualización, bloque del titular con los datos de `series.owner` (etiquetas de `ui.json`) y el texto de la entrada. Primeras pruebas de `tests/e2e/legal.spec.ts`, con `expectSoundPage`.
+4. Privacidad: `privacidad.astro` con la entrada `privacidad`. Texto para un sitio sin analítica ni cookies todavía: qué se mide (nada), con qué herramienta (ninguna), durante cuánto tiempo (no se conserva ningún dato de navegación) y que no hay cookies de terceros. Se cierra en el PR-07.
+5. Pie: los enlaces «Aviso legal» y «Privacidad» pasan a tener ruta en `ui.json` y `href` en `Footer`; desde cualquier página se llega a las dos.
+6. Cierre: verificación completa (lint, tipos, unidad, build y e2e), lectura sin JavaScript, 390 y 1440 px, y el Estado del `README`.
+
+Pruebas mínimas (ADR-018): como mucho dos o tres por tarea, solo de comportamiento visible y reglas críticas; ninguna compara CSS con el mockup ni compila el proyecto.
+
+Datos de la fase 0 que siguen pendientes y quedan anotados en el PR: los cuatro datos del titular son marcadores «Pendiente: …» y hay que sustituirlos antes de publicar (PR-09); el texto de privacidad es provisional y se cierra en el PR-07, cuando esté decidida la analítica (ADR-009); los textos legales los ha redactado un agente y los tiene que revisar Miguel. El diseño de las páginas legales no está en el mockup: se componen con los tokens y las medidas de la página del autor.
