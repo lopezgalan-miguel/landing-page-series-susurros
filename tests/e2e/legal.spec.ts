@@ -1,9 +1,45 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { books, expectSoundPage, foreignRequests, legal, series, ui } from './support';
 
 const { notice, privacy } = legal;
 const { owner } = series;
 const ownerFields = ['name', 'taxId', 'address', 'email'] as const;
+
+// La etiqueta `legal.updated` y la fecha no van pegadas. En el texto del HTML compilado (lo que
+// leen axe, los lectores de pantalla y los buscadores) las separa un espacio, como en `Brand`: un
+// margen o un gap de CSS no basta, porque el texto seguiría siendo «Última actualización1 de…».
+// Y en pantalla, medido sobre los glifos (no sobre las cajas, que incluyen el relleno), hay un hueco
+// visible si están en la misma línea; si la fecha parte línea, va debajo.
+async function expectUpdateLine(time: Locator, longDate: string) {
+  const line = await time.evaluate((el) => el.parentElement?.textContent ?? '');
+  expect(line.replace(/\s+/g, ' ').trim()).toBe(`${ui.legal.updated} ${longDate}`);
+  const [label, date] = await time.evaluate((el, text) => {
+    const walker = document.createTreeWalker(el.parentElement ?? el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(text) ?? -1;
+      if (at < 0) continue;
+      range.setStart(node, at);
+      range.setEnd(node, at + text.length);
+      break;
+    }
+    const dateRange = document.createRange();
+    dateRange.selectNodeContents(el);
+    return [range.getClientRects(), dateRange.getClientRects()].map((rects) =>
+      [...rects].filter((rect) => rect.width > 0).map((rect) => rect.toJSON() as DOMRect),
+    );
+  }, ui.legal.updated);
+  const end = label?.at(-1);
+  const start = date?.[0];
+  expect(end && start, 'no se pintan la etiqueta y la fecha').toBeTruthy();
+  if (!end || !start) return;
+  if (Math.abs(end.top - start.top) < (end.bottom - end.top) / 2)
+    expect(
+      start.left - end.right,
+      'la etiqueta y la fecha se pintan pegadas',
+    ).toBeGreaterThanOrEqual(3);
+  else expect(start.top).toBeGreaterThanOrEqual(end.bottom - 1);
+}
 
 test.describe('legal notice', () => {
   test('identifies the owner with the series data, above the Markdown body @no-js', async ({
@@ -51,13 +87,7 @@ test.describe('legal notice', () => {
       timeZone: 'UTC',
     });
     await expect(time).toHaveText(longDate);
-    const dateLine = (await time.evaluate((el) => el.parentElement?.textContent ?? ''))
-      .replace(/\s+/g, ' ')
-      .trim();
-    expect(dateLine.startsWith(ui.legal.updated), `«${dateLine}» no empieza por la etiqueta`).toBe(
-      true,
-    );
-    expect(dateLine.endsWith(longDate)).toBe(true);
+    await expectUpdateLine(time, longDate);
 
     // Bloque del titular: h2 de ui.json y una <dl> con las cuatro etiquetas y los cuatro datos
     // de series.owner, en orden.
@@ -163,12 +193,7 @@ test.describe('privacy', () => {
       timeZone: 'UTC',
     });
     await expect(time).toHaveText(longDate);
-    const dateLine = (await time.evaluate((el) => el.parentElement?.textContent ?? ''))
-      .replace(/\s+/g, ' ')
-      .trim();
-    expect(dateLine.startsWith(ui.legal.updated), `«${dateLine}» no empieza por la etiqueta`).toBe(
-      true,
-    );
+    await expectUpdateLine(time, longDate);
 
     // Sin slot: ni bloque del titular ni lista de definición con sus datos.
     await expect(main.locator('dl')).toHaveCount(0);

@@ -20,6 +20,9 @@ const { Content } = await render(entry);
 // La fecha de YAML (2026-12-01) llega como medianoche en UTC: se formatea en UTC, como la de
 // publicación de BookDetails, para que no salga el día anterior en una zona al oeste.
 const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' });
+// En la plantilla, la etiqueta y la fecha van separadas por un espacio en el HTML ({' '}), como en
+// Brand: sin él, el texto se lee pegado («actualización1 de…») en lectores de pantalla, buscadores
+// y al copiar.
 
 // No está en el mockup: márgenes, cabecera fija, columna de 62rem y titulares en serif como la
 // página del autor (mic-llorente.astro). El cuerpo Markdown no lleva clases: se le dan desde el
@@ -40,7 +43,7 @@ const body = [
         {title}
       </h1>
       <p class="mt-[.65rem] mb-0 text-[.875rem] text-muted">
-        <span class="font-semibold tracking-[.04em] text-rose">{ui.legal.updated}</span>
+        <span class="font-semibold tracking-[.04em] text-rose">{ui.legal.updated}</span>{' '}
         <time datetime={updated.toISOString().slice(0, 10)}>{dateFormat.format(updated)}</time>
       </p>
       <slot />
