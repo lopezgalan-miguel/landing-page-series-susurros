@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { books, expectSoundPage, foreignRequests, legal, series, ui } from './support';
 
-const { notice } = legal;
+const { notice, privacy } = legal;
 const { owner } = series;
 const ownerFields = ['name', 'taxId', 'address', 'email'] as const;
 
@@ -130,5 +130,111 @@ test.describe('legal notice', () => {
 
     await expectSoundPage(page, notice.path);
     expect(foreign).toEqual([]);
+  });
+});
+
+test.describe('privacy', () => {
+  test('says nothing is measured, no tool, no stored data and no cookies @no-js', async ({
+    page,
+  }) => {
+    const foreign = foreignRequests(page);
+    const response = await page.goto(privacy.path);
+    expect(response?.status()).toBe(200);
+
+    // Título y h1 propios, distintos del aviso legal.
+    expect(privacy.title).not.toBe(notice.title);
+    await expect(page).toHaveTitle(privacy.title);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(privacy.title);
+    const description =
+      (await page.locator('meta[name="description"]').getAttribute('content')) ?? '';
+    expect(description.length).toBeGreaterThan(0);
+    expect(description.length).toBeLessThanOrEqual(155);
+    expect(description).not.toBe(series.seo.description);
+
+    // Fecha de actualización visible: la `updated` de la entrada, con su etiqueta de ui.json.
+    const time = main.locator('time[datetime]');
+    await expect(time).toHaveCount(1);
+    await expect(time).toBeVisible();
+    const datetime = (await time.getAttribute('datetime')) ?? '';
+    expect(datetime.slice(0, 10)).toBe(privacy.updated);
+    const longDate = new Date(datetime).toLocaleDateString('es-ES', {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    });
+    await expect(time).toHaveText(longDate);
+    const dateLine = (await time.evaluate((el) => el.parentElement?.textContent ?? ''))
+      .replace(/\s+/g, ' ')
+      .trim();
+    expect(dateLine.startsWith(ui.legal.updated), `«${dateLine}» no empieza por la etiqueta`).toBe(
+      true,
+    );
+
+    // Sin slot: ni bloque del titular ni lista de definición con sus datos.
+    await expect(main.locator('dl')).toHaveCount(0);
+    await expect(main.getByText(/Pendiente:/)).toHaveCount(0);
+
+    // Apartados desde h2, sin saltos de nivel; uno de ellos trata de las cookies.
+    const levels = await main
+      .getByRole('heading')
+      .evaluateAll((els) => els.map((el) => Number(el.tagName.slice(1))));
+    expect(levels[0]).toBe(1);
+    expect(levels.slice(1).every((level, i) => level >= 2 && level - (levels[i] ?? 1) <= 1)).toBe(
+      true,
+    );
+    expect(levels.filter((level) => level === 2).length).toBeGreaterThanOrEqual(4);
+    await expect(main.getByRole('heading', { level: 2, name: /cookies/i })).not.toHaveCount(0);
+
+    // Texto visible, compilado (sin marcas Markdown sueltas) y por frases, para comprobar que
+    // cada respuesta va en negativo y no solo que aparezca la palabra.
+    const raw = await main.innerText();
+    const text = raw.replace(/\s+/g, ' ');
+    expect(text).not.toMatch(/(^|\s)#{2,}\s|\*\*|\]\(/);
+    const sentences = raw.split(/(?<=[.:;])\s+|\n+/);
+    const denies = (topic: RegExp) =>
+      sentences.some(
+        (s) =>
+          topic.test(s) &&
+          /(^|[^\p{L}])(no|ni|sin|tampoco|nunca|nada|ning[uú]n[ao]?)([^\p{L}]|$)/iu.test(s),
+      );
+
+    // Qué se mide (nada), con qué herramienta (ninguna), cuánto tiempo (no se conserva nada) y
+    // cookies (ni propias ni de terceros).
+    expect(text).toMatch(/no se (mide|recoge)/i);
+    expect(text).toMatch(/ninguna herramienta de analítica/i);
+    expect(text).toMatch(/no se (conserva|guarda)/i);
+    expect(denies(/cookies de terceros/i), 'ninguna frase niega las cookies de terceros').toBe(
+      true,
+    );
+    expect(
+      denies(/cookies.*propias|propias.*cookies/i),
+      'ninguna frase niega las cookies propias',
+    ).toBe(true);
+    // Amazon y la web del autor son sitios ajenos; el alojamiento puede guardar registros
+    // técnicos; la página se actualizará antes de medir nada.
+    expect(text).toContain('Amazon');
+    expect(text).toMatch(/alojamiento/i);
+    expect(text).toMatch(/se actualizará/i);
+    expect(text).toMatch(/este sitio web/i);
+    // No promete lo que no hay: ninguna herramienta concreta ni el dominio.
+    expect(text).not.toMatch(/umami|google analytics|matomo|plausible/i);
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(text).not.toContain(new URL(canonical ?? '').host);
+
+    // Remite al aviso legal con un enlace interno, sin repetir los datos del titular.
+    await expect(main.locator(`a[href="${notice.path}"]`)).not.toHaveCount(0);
+    for (const field of ownerFields) expect(text).not.toContain(owner[field]);
+    // Enlace a la web del autor, sitio ajeno.
+    await expect(main.locator(`a[href="${series.author.profiles[0]?.url}"]`)).not.toHaveCount(0);
+
+    await expectSoundPage(page, privacy.path);
+    expect(foreign).toEqual([]);
+
+    // La descripción es suya: no la copia del aviso legal.
+    await page.goto(notice.path);
+    await expect(page.locator('meta[name="description"]')).not.toHaveAttribute(
+      'content',
+      description,
+    );
   });
 });

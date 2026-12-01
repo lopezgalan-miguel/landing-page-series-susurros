@@ -65,7 +65,7 @@ export const series = {
 // Páginas legales (src/content/legal/): ruta, título (que es también el h1) y `updated`.
 export const legal = {
   notice: { path: '/aviso-legal/', title: 'Aviso legal', updated: '2026-12-01' },
-  privacy: { path: '/privacidad/', title: 'Privacidad' },
+  privacy: { path: '/privacidad/', title: 'Privacidad', updated: '2026-12-01' },
 };
 
 // Lo que toda página tiene que cumplir: un solo h1, cabecera y pie, metadatos, sin
