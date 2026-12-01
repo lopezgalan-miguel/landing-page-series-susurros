@@ -102,7 +102,7 @@ Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjet
 - Fecha de actualización visible: un `<time datetime>` con la etiqueta `legal.updated` de `ui.json`.
 - **Bloque del titular**, solo en el aviso legal: va en el slot, antes del cuerpo, y es una lista de definición con los cuatro datos de `series.owner` (`name`, `taxId`, `address`, `email`) bajo un `h2` (`legal.ownerHeading`) y con las etiquetas de `legal.ownerLabels`. Mientras la fase 0 no dé los datos, se leen los marcadores «Pendiente: …».
 - Cuerpo: el Markdown de la entrada, renderizado en el HTML de la compilación; sus titulares empiezan en `h2`, sin saltos.
-- Diseño fuera del mockup: se compone con las medidas de la página del autor (márgenes `gutter`, cabecera fija, columna de `62rem` como máximo, titulares en `serif`, enlaces con 44 px de área táctil a 390 px) y los tokens del tema. Sin JavaScript.
+- Diseño fuera del mockup: se compone con las medidas de la página del autor (márgenes `gutter`, cabecera fija, columna de `62rem` como máximo, titulares en `serif`) y los tokens del tema. Los enlaces sueltos (cabecera, pie) conservan 44 px de área táctil a 390 px; los que van dentro de un párrafo del cuerpo Markdown son de color `paper` y subrayados, con la altura de su línea de texto: como enlaces en línea con el texto, quedan exentos del tamaño de área táctil (WCAG 2.5.8). Sin JavaScript.
 
 ### Navegación y pie
 

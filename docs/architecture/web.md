@@ -93,7 +93,7 @@ Hasta el PR-07 la web no mide nada: no hay herramienta de analítica, no se cons
 | JavaScript propio | 10 KB comprimidos como máximo |
 | Peso de la portada en la primera carga | 500 KB como máximo |
 
-Accesibilidad: WCAG 2.2 nivel AA. Contraste suficiente sobre el fondo oscuro, foco visible, navegación completa con teclado, áreas táctiles de 44 px, texto alternativo en todas las imágenes y respeto de la preferencia de movimiento reducido.
+Accesibilidad: WCAG 2.2 nivel AA. Contraste suficiente sobre el fondo oscuro, foco visible, navegación completa con teclado, áreas táctiles de 44 px (salvo los enlaces dentro de un párrafo, exentos como en WCAG 2.5.8), texto alternativo en todas las imágenes y respeto de la preferencia de movimiento reducido.
 
 ## Despliegue
 

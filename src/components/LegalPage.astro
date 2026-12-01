@@ -27,6 +27,8 @@ const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 
 // No está en el mockup: márgenes, cabecera fija, columna de 62rem y titulares en serif como la
 // página del autor (mic-llorente.astro). El cuerpo Markdown no lleva clases: se le dan desde el
 // contenedor, con titulares serif, párrafos y listas en el color muted y enlaces subrayados.
+// Los enlaces del cuerpo van dentro de un párrafo: tienen la altura de su línea, sin los 44 px de
+// los enlaces sueltos, porque los enlaces en línea con el texto están exentos (WCAG 2.5.8).
 const body = [
   '[&_h2]:mt-[clamp(2.25rem,5vw,4.5rem)] [&_h2]:mb-[clamp(1rem,2.2vw,1.6rem)] max-mobile:[&_h2]:mt-[2rem]',
   '[&_h2]:font-serif [&_h2]:text-[clamp(2.1rem,3.35vw,3.1rem)] [&_h2]:leading-[1.02] [&_h2]:font-normal [&_h2]:tracking-[-.018em] [&_h2]:text-balance [&_h2]:text-paper',
