@@ -7,7 +7,6 @@ import MediaBlock from '../components/MediaBlock.astro';
 import RichText from '../components/RichText.astro';
 import AmazonButton from '../components/AmazonButton.astro';
 import Faq from '../components/Faq.astro';
-import { plainText } from '../lib/rich-text';
 import { ui } from '../lib/ui';
 
 // La colección tiene una sola entrada (serie.yaml).
@@ -18,10 +17,8 @@ const { hero, description, booksBackground, seo, author, faq } = entry.data;
 // Las dos tarjetas, por su número en la serie.
 const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
 
-// title y descripción (frontend.md, «Título y descripción»): los de seo; sin seo, el lema y la
-// frase fija de la serie o, si falta, el texto del hero, siempre sin marcas.
-const pageTitle = seo?.title ?? plainText(hero.tagline);
-const pageDescription = seo?.description ?? plainText(description ?? hero.text);
+// title y descripción (frontend.md, «Título y descripción»): los de seo, obligatorio.
+const { title: pageTitle, description: pageDescription } = seo;
 
 // Ancla de la sección de libros: destino del botón y del aviso del hero.
 const booksId = 'libros';

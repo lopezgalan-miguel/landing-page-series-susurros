@@ -13,7 +13,6 @@ import BookSwitcher from '../components/BookSwitcher.astro';
 import MediaBlock from '../components/MediaBlock.astro';
 import StoryCarousel from '../components/StoryCarousel.astro';
 import { otherBookOf } from '../lib/books';
-import { plainText } from '../lib/rich-text';
 import { getStoriesByBook } from '../lib/stories';
 import { ui } from '../lib/ui';
 
@@ -45,9 +44,8 @@ const textLink =
 const excerptLink = `${textLink} text-[#eac5be]`;
 const otherBookLink = `${textLink} text-rose`;
 
-// title y descripción: los de seo si existe; si no, el título y el resumen sin marcas.
-const pageTitle = seo?.title ?? plainText(title);
-const pageDescription = seo?.description ?? plainText(summary);
+// title y descripción: los de seo, obligatorio.
+const { title: pageTitle, description: pageDescription } = seo;
 ---
 
 <Base title={pageTitle} description={pageDescription}>

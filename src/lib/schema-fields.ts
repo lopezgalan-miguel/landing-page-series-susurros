@@ -24,6 +24,24 @@ const seoTexts = { title: text.max(60), description: text.max(155) };
 // seo de un relato: solo título y descripción.
 export const seoWithoutImage = z.strictObject(seoTexts);
 
-// seo de books y series: además, imagen de Open Graph opcional, resuelta con image().
+// Medidas exactas de la imagen de Open Graph (content-model.md, «Imágenes»).
+const ogSize = { width: 1200, height: 630 };
+
+// seo de books y series: además, imagen de Open Graph obligatoria, resuelta con image() y de
+// 1200 × 630 exactos. Las medidas se comprueban cuando image() da los metadatos; con el loader
+// glob de Astro 7, image() devuelve solo la referencia al archivo (una cadena), sin medidas, y
+// la regla se cumple en la compilación sobre el HTML de dist/ (content-model.md, «Validaciones»).
 export const seoWithImage = (image: SchemaContext['image']) =>
-  z.strictObject({ ...seoTexts, image: image().optional() });
+  z.strictObject({
+    ...seoTexts,
+    image: image().refine(
+      (metadata: unknown) =>
+        typeof metadata !== 'object' ||
+        metadata === null ||
+        ('width' in metadata &&
+          'height' in metadata &&
+          metadata.width === ogSize.width &&
+          metadata.height === ogSize.height),
+      { message: `La imagen de Open Graph tiene que medir ${ogSize.width} × ${ogSize.height}.` },
+    ),
+  });

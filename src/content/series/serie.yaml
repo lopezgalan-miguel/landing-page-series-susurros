@@ -3,6 +3,8 @@
 # y, hasta entonces, se omiten.
 # owner (datos del titular del aviso legal) son marcadores «Pendiente: …» provisionales, pendientes
 # de la fase 0: hay que sustituirlos por los datos reales antes de publicar.
+# La imagen de Open Graph (seo.image, 1200 × 630) es un recorte provisional de hero.webp hecho por
+# un agente en el PR-06: la tiene que revisar Miguel.
 description: Del miedo que se esconde en lo cotidiano al horror psicológico y sobrenatural.
 hero:
   image: ../../assets/series/hero.webp
@@ -20,10 +22,13 @@ author:
   profiles:
     - name: Web del autor
       url: https://micllorente.com/
+  updated: 2026-12-02
 faq: []
 seo:
   title: El miedo tiene voz · Mic Llorente
   description: Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.
+  image: ../../assets/og/series.jpg
+updated: 2026-12-02
 owner:
   name: 'Pendiente: nombre y apellidos o razón social del titular'
   taxId: 'Pendiente: NIF del titular'

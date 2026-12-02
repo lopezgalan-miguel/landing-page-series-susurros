@@ -25,14 +25,14 @@ Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en in
 | Cubierta de libro | `src/assets/books/<id>-cover.webp` |
 | Cabecera (`premise`) | `src/assets/books/<id>-premise.webp` |
 | Cierre (`closing`) | `src/assets/books/<id>-closing.webp` |
-| Imagen de Open Graph (`seo.image`) | `src/assets/og/<id>.jpg`, de 1200 × 630 exactos |
+| Imagen de Open Graph (`seo.image`) | `src/assets/og/<id>.jpg` (la de la serie, `src/assets/og/series.jpg`), JPEG de 1200 × 630 exactos |
 | Portada de la serie | `src/assets/series/hero.webp` |
 | Portada de la serie en móvil (`hero.mobileImage`, 900 × 507) | `src/assets/series/corridor-mobile.webp` |
 | Fondo decorativo de «Los libros» (`booksBackground`, 1740 × 980) | `src/assets/series/gallery.webp` |
 
 `corridor-mobile.webp` y `gallery.webp` son del mockup, copiadas byte a byte, y entran con el PR-04.
 
-Las imágenes de Open Graph se derivan de las del proyecto (recorte y reescalado a 1200 × 630) y se guardan en `src/assets/og/<id>.jpg`, donde `<id>` es el de la entrada (`serie`, `susurros-de-terror`, `lamentos-de-terror`). Se componen aparte porque *Lamentos de terror* no tiene ninguna imagen de 1200 px de ancho y el servicio de imágenes no amplía. El autor, las legales y la 404 usan la de la serie.
+Las imágenes de Open Graph se derivan de las del proyecto (recorte y reescalado a 1200 × 630) y se guardan en `src/assets/og/`: `series.jpg` (recorte de `hero.webp`), `susurros-de-terror.jpg` y `lamentos-de-terror.jpg` (recortes de la premisa de cada libro; la de *Lamentos de terror*, ampliada desde 970 × 600). Cada página con imagen propia tiene su archivo, distinto de los demás. Son provisionales, compuestas por un agente en el PR-06, y las revisa Miguel. Se componen aparte porque *Lamentos de terror* no tiene ninguna imagen de 1200 px de ancho y el servicio de imágenes no amplía. El autor, las legales y la 404 usan la de la serie.
 
 ## Cursiva y salto de línea
 
@@ -69,7 +69,7 @@ Subcampos, en inglés:
 | `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
 | `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
-| `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida) |
+| `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida; ver «Validaciones»). Título y descripción en texto plano, sin marcas; la descripción sale del `summary`. Valores provisionales del PR-06, preparados por un agente y pendientes de revisión de Miguel |
 | `updated` | Fecha de la última actualización de la página del libro | Obligatoria; una fecha. Es la que se pinta con `UpdatedDate` y la que lleva `dateModified` en el JSON-LD |
 
 ## `stories` · 17 entradas
@@ -103,7 +103,7 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
 | `owner` | Datos del titular de la web para el aviso legal | Obligatorio desde el PR-05: si falta, la compilación falla. Objeto estricto con `name` (nombre y apellidos o razón social), `taxId` (NIF), `address` (domicilio) y `email` (correo de contacto), los cuatro textos obligatorios y no vacíos. `email` es texto y no formato de correo, para admitir los marcadores provisionales. Valores de la fase 0: «Pendiente: nombre y apellidos o razón social del titular», «Pendiente: NIF del titular», «Pendiente: domicilio del titular» y «Pendiente: correo electrónico de contacto»; no se inventa ningún dato real |
 | `updated` | Fecha de la última actualización de la portada | Obligatoria; una fecha |
-| `seo` | Título, descripción e imagen de Open Graph de la portada | Obligatorio, con los mismos límites y la misma imagen de 1200 × 630 que en `books`. El PR-04 lo rellena con el título del mockup, «El miedo tiene voz · Mic Llorente», y la descripción de su `<meta>`: «Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.» |
+| `seo` | Título, descripción e imagen de Open Graph de la portada | Obligatorio, con los mismos límites y la misma regla de imagen de 1200 × 630 que en `books`. El PR-04 lo rellena con el título del mockup, «El miedo tiene voz · Mic Llorente», y la descripción de su `<meta>`: «Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.» |
 
 Subcampos de `series`, en inglés:
 
@@ -160,6 +160,7 @@ Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etique
 ## Validaciones
 
 - **De una entrada:** en el esquema Zod de `src/lib/`, importado por `content.config.ts` y sin datos. Astro dice la entrada y el campo al fallar.
+- **Medidas de la imagen de Open Graph:** `seoWithImage` (`schema-fields.ts`) rechaza una imagen que no mida 1200 × 630 cuando `image()` le da sus metadatos, como en las pruebas unitarias. Con el loader `glob`, `image()` de Astro 7 solo devuelve la referencia al archivo, sin medidas, así que en `astro build` la regla la comprueba la prueba e2e de Open Graph sobre `dist/` (`web.md`).
 - **Entre entradas:** funciones puras en `src/lib/` que se ejecutan en la compilación aunque ninguna página use la colección, de modo que `astro build` falla. Comprueban: `order` sin repetir y consecutivo desde 1 en cada libro, `number` sin repetir, libro referenciado existente (`reference()` de Astro 7 solo registra un error si la entrada no existe y la compilación sigue) y que cada libro tenga los relatos que dice su `details.stories` (10 y 7). Cada error dice la entrada y el campo, y salen todos a la vez.
 - **Dónde se ejecutan:** en `content.config.ts`, los loaders `glob` de `books` y `stories` van envueltos (`src/lib/validated-loaders.ts`). Astro carga las colecciones en paralelo; el último de los dos en terminar valida el almacén entero de ambas, también las entradas que `glob` no vuelve a analizar porque no han cambiado desde la compilación anterior.
 - La función de `lib/` que devuelve los relatos de un libro los entrega ya ordenados por `order`.
