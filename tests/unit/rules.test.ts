@@ -155,3 +155,101 @@ describe('performance budgets', () => {
     }
   });
 });
+
+// Pasos de cada job de un workflow, leídos por su sangría (no hay parser de YAML en el proyecto):
+// los jobs a dos espacios y los pasos a seis. `commands` son las líneas de `run`, de una línea o de
+// bloque (`run: |`).
+interface Step {
+  text: string;
+  commands: string[];
+}
+interface Job {
+  name: string;
+  header: string;
+  steps: Step[];
+}
+
+const commandsOf = (step: string): string[] => {
+  const run = /^[ \t]*run:[ \t]*(.*)$/m.exec(step);
+  if (!run) return [];
+  const inline = (run[1] ?? '').trim();
+  if (!/^[|>][-+]?$/.test(inline)) return [inline.replace(/^(['"])(.*)\1$/, '$2')];
+  const lines: string[] = [];
+  for (const line of step
+    .slice(run.index + run[0].length)
+    .split('\n')
+    .slice(1)) {
+    if (line.trim() === '') continue;
+    if (/^ {0,9}\S/.test(line)) break;
+    lines.push(line.trim());
+  }
+  return lines;
+};
+
+const workflowJobs = (file: string): Job[] => {
+  const yaml = readFileSync(path.join(root, file), 'utf8').replace(/^\s*#.*$/gm, '');
+  const jobs = yaml.split(/^jobs:[ \t]*$/m)[1] ?? '';
+  return jobs
+    .split(/^ {2}(?=[\w-]+:[ \t]*$)/m)
+    .slice(1)
+    .map((chunk) => {
+      const [header = '', ...steps] = chunk.split(/^ {6}- /m);
+      return {
+        name: header.split(':')[0] ?? '',
+        header,
+        steps: steps.map((text) => ({ text, commands: commandsOf(text) })),
+      };
+    });
+};
+
+const runsCommand = (step: Step, command: string) => step.commands.includes(command);
+
+describe('CI budgets', () => {
+  it('ci.yml runs pnpm lighthouse on every PR, after the build in the same job, and lets it fail the job', () => {
+    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    // Corre en cada PR, no solo al hacer push a develop.
+    expect(ci).toMatch(/^on:[\s\S]*?^ {2}pull_request:/m);
+
+    const job = workflowJobs('.github/workflows/ci.yml').find((candidate) =>
+      candidate.steps.some((step) => runsCommand(step, 'pnpm lighthouse')),
+    );
+    expect(job, 'a job with a step that runs exactly "pnpm lighthouse"').toBeDefined();
+    if (!job) return;
+    const build = job.steps.findIndex((step) => runsCommand(step, 'pnpm build'));
+    const lighthouse = job.steps.findIndex((step) => runsCommand(step, 'pnpm lighthouse'));
+    expect(build, 'the same job builds dist/ first').toBeGreaterThan(-1);
+    expect(lighthouse).toBeGreaterThan(build);
+
+    // Un presupuesto roto hace fallar el job: el paso no se salta en los PR ni se traga el error.
+    const step = job.steps[lighthouse]?.text ?? '';
+    expect(job.header).not.toMatch(/^\s*(?:if|continue-on-error):/m);
+    expect(step).not.toMatch(/^\s*continue-on-error:/m);
+    const condition = /^\s*if:\s*(.+)$/m.exec(step)?.[1]?.trim();
+    if (condition) expect(condition).toMatch(/^(?:\$\{\{\s*)?(?:success|always)\(\)(?:\s*\}\})?$/);
+    expect(job.steps[lighthouse]?.commands.join('\n')).not.toMatch(/\|\||\bexit 0\b|set \+e/);
+  });
+
+  it('ci.yml uploads the .lighthouseci/ report when the job fails, with no secrets or tokens', () => {
+    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    const job = workflowJobs('.github/workflows/ci.yml').find((candidate) =>
+      candidate.steps.some((step) => runsCommand(step, 'pnpm lighthouse')),
+    );
+    const steps = job?.steps ?? [];
+    const lighthouse = steps.findIndex((step) => runsCommand(step, 'pnpm lighthouse'));
+    const upload = steps.findIndex(
+      (step) =>
+        /uses:\s*actions\/upload-artifact@/.test(step.text) && /\.lighthouseci/.test(step.text),
+    );
+    expect(
+      upload,
+      'an upload-artifact step for .lighthouseci/ in the Lighthouse job',
+    ).toBeGreaterThan(-1);
+    expect(upload, 'the upload comes after "pnpm lighthouse"').toBeGreaterThan(lighthouse);
+    const text = steps[upload]?.text ?? '';
+    expect(text).toMatch(/^\s*if:\s*(?:\$\{\{\s*)?(?:failure|always)\(\)/m);
+    expect(text).toMatch(/^\s*path:\s*\.lighthouseci\/?\s*$/m);
+    // El informe de Playwright se sigue subiendo, y Lighthouse CI no sube nada fuera ni usa tokens.
+    expect(ci).toMatch(/path:\s*playwright-report\//);
+    expect(ci).not.toMatch(/secrets\.|LHCI_[A-Z_]*TOKEN/);
+  });
+});
