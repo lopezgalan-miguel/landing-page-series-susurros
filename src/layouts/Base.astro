@@ -1,6 +1,6 @@
 ---
 // Layout de todas las páginas: documento en castellano, metadatos (Seo), enlace de salto al
-// contenido, cabecera y pie.
+// contenido, cabecera, pie y analítica.
 // Sin textos propios: título, descripción, imagen y JSON-LD llegan por props y el resto sale de
 // ui.json.
 import type { ComponentProps } from 'astro/types';
@@ -8,6 +8,7 @@ import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import Seo from '../components/Seo.astro';
+import Analytics from '../components/Analytics.astro';
 import { ui } from '../lib/ui';
 import dmSans from '../assets/fonts/dm-sans.woff2?url';
 import instrumentRegular from '../assets/fonts/instrument-regular.woff2?url';
@@ -48,5 +49,6 @@ const mainId = 'contenido';
       <slot />
     </main>
     <Footer />
+    <Analytics />
   </body>
 </html>

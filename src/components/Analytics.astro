@@ -1,0 +1,50 @@
+---
+// Analítica sin cookies (frontend.md, «Comportamiento · Analítica»; ADR-009). No pinta marcado:
+// solo el script, empaquetado por Astro, que envía la visita al cargar. Solo actúa si hay punto de
+// envío e identificador del sitio y la página se sirve desde el host de `site`; en dev, preview u
+// otro host no envía nada. No usa cookies ni almacenamiento y no carga nada de otro dominio.
+---
+
+<script>
+  import { PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID } from 'astro:env/client';
+  import {
+    analyticsConfig,
+    isProductionHost,
+    visitBody,
+    type AnalyticsConfig,
+    type PageInfo,
+    type UmamiBody,
+  } from '../lib/analytics';
+
+  const config = analyticsConfig(PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID);
+
+  // Lo mismo que lee el script de Umami: la URL lleva la consulta (los utm_*) y el referrer, la
+  // procedencia.
+  const pageInfo = (): PageInfo => ({
+    hostname: location.hostname,
+    language: navigator.language,
+    referrer: document.referrer,
+    screen: `${screen.width}x${screen.height}`,
+    title: document.title,
+    url: `${location.pathname}${location.search}`,
+  });
+
+  // Sin esperar la respuesta: un envío fallido o bloqueado no cambia nada en la página.
+  function send({ endpoint }: AnalyticsConfig, body: UmamiBody) {
+    try {
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        keepalive: true,
+        credentials: 'omit',
+      }).catch(() => {});
+    } catch {
+      // Sin analítica, la página sigue igual.
+    }
+  }
+
+  if (config && isProductionHost(location.host, import.meta.env.SITE)) {
+    send(config, visitBody(config, pageInfo()));
+  }
+</script>
