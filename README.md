@@ -16,6 +16,7 @@ pnpm format           # formatea con Prettier
 pnpm typecheck        # astro check
 pnpm test             # pruebas unitarias (Vitest)
 pnpm test:e2e         # pruebas e2e (Playwright; antes, pnpm exec playwright install chromium)
+pnpm lighthouse       # presupuestos de rendimiento con Lighthouse CI (antes, pnpm build)
 ```
 
 La CI (`.github/workflows/ci.yml`) ejecuta lint, tipos, unidad, build y e2e en cada PR y en cada push a `develop`.

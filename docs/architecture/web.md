@@ -91,13 +91,17 @@ Desde el PR-07 la web mide con Umami autoalojado (ADR-009, aplicado su defecto).
 | Métrica | Presupuesto |
 | --- | --- |
 | LCP | 2,5 s o menos en móvil |
-| INP | 200 ms o menos |
+| INP | 200 ms o menos (no se afirma en las pruebas: es una métrica de campo) |
 | CLS | 0,1 o menos |
 | Lighthouse en móvil | Rendimiento 95 o más, SEO 100, accesibilidad 95 o más |
 | JavaScript propio | 10 KB comprimidos como máximo |
 | Peso de la portada en la primera carga | 500 KB como máximo |
 
 Accesibilidad: WCAG 2.2 nivel AA. Contraste suficiente sobre el fondo oscuro, foco visible, navegación completa con teclado, áreas táctiles de 44 px (salvo los enlaces dentro de un párrafo, exentos como en WCAG 2.5.8), texto alternativo en todas las imágenes y respeto de la preferencia de movimiento reducido.
+
+Movimiento reducido (`prefers-reduced-motion: reduce`) significa ninguna animación ni transición y ningún desplazamiento suave, ni en CSS (`scroll-behavior`) ni en los scripts (`scrollBy` y similares con `behavior: 'auto'`).
+
+Cómo se comprueba cada presupuesto: Lighthouse CI (`pnpm lighthouse`) mide en móvil la portada, `/susurros-de-terror/` y `/mic-llorente/` sobre `dist/`, con los umbrales en `lighthouserc.json`: LCP, CLS, las tres puntuaciones, el peso de la portada en la primera carga y el JavaScript propio. El INP no se afirma: es una métrica de campo y un laboratorio no la mide. La accesibilidad se prueba además con axe en todas las páginas con `Base` (también la 404), a 390 y 1440 px, y con las pruebas de teclado.
 
 ## Despliegue
 
@@ -116,9 +120,10 @@ Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tare
 | --- | --- | --- |
 | Unidad | El contenido real cumple los esquemas y las validaciones entre entradas; fallan un enlace a Amazon fuera de amazon.es, una imagen que no existe, un relato sin libro o con `order` repetido y un texto de interfaz que falta. Las funciones de `lib/` con lógica: URL absolutas, enlaces a Amazon, cursiva, el otro libro. Reglas del repositorio: dominio solo en `astro.config`, `mockups/` fuera de git | `tests/unit/` con Vitest, sin compilar el proyecto |
 | e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; `seo.spec.ts`: Open Graph, tarjeta de X, JSON-LD (`WebSite`, `BreadcrumbList` salvo en la portada y en la 404, que solo lleva `WebSite`), sitemap, robots y `noindex` de la 404, y una auditoría de todas las páginas del sitemap (titulares sin saltos de nivel, imágenes como archivo con `alt`, `width` y `height`, enlaces internos y anclas sin romper); selector de libro, carrusel en móvil, navegación con `aria-current`, páginas legales enlazadas desde el pie, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
-| Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios (fuera de producción: la analítica solo envía desde el host de `site`) y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
-| Analítica | Sirviendo el sitio bajo el host de `site` con las peticiones interceptadas: la visita se envía sin cookies; `amazon_click` lleva libro, formato y posición y `excerpt_click`, el libro; con el punto de envío bloqueado los botones siguen abriendo su destino; en `localhost` no sale ninguna petición; el JavaScript propio pesa menos de 10 KB comprimidos | `tests/e2e/analytics.spec.ts` |
-| Rendimiento | Presupuestos de esta página | Lighthouse CI (PR-08) |
+| Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios (fuera de producción: la analítica solo envía desde el host de `site`) y axe sin violaciones serias (también en la 404, a 390 y 1440 px) | `expectSoundPage` de `tests/e2e/support.ts` |
+| Analítica | Sirviendo el sitio bajo el host de `site` con las peticiones interceptadas: la visita se envía sin cookies; `amazon_click` lleva libro, formato y posición y `excerpt_click`, el libro; con el punto de envío bloqueado los botones siguen abriendo su destino; en `localhost` no sale ninguna petición; el JavaScript propio pesa 10 KB comprimidos como máximo | `tests/e2e/analytics.spec.ts` |
+| Teclado y movimiento | Enlace de salto, orden de tabulación y foco visible; en móvil, el carrusel se desplaza con el teclado, las flechas responden a Intro y Espacio y el contador se anuncia al cambiar de relato; con movimiento reducido no hay desplazamiento suave | `tests/e2e/keyboard.spec.ts` |
+| Rendimiento | Presupuestos de esta página | `pnpm lighthouse` (Lighthouse CI) con los umbrales de `lighthouserc.json` |
 
 Qué no se prueba: valores CSS uno a uno contra el mockup (se revisa en QA, a 390 y 1440 px), cada caso de cada campo de un esquema, compilaciones reales dentro de las pruebas unitarias y los propios helpers de prueba.
 
