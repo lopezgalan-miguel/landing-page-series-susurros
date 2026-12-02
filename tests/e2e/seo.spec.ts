@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { books, expectSoundPage, series, ui } from './support';
 
@@ -90,16 +91,8 @@ test.describe('seo metadata', () => {
       expect((await page.goto(path))?.status(), path).toBe(200);
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       await expect(page.locator('h1'), path).toHaveCount(1);
-
-      // Titulares sin saltos de nivel: empiezan por el h1 y cada uno baja como mucho un nivel.
-      const levels = await page
-        .locator('h1, h2, h3, h4, h5, h6')
-        .evaluateAll((headings) => headings.map((heading) => Number(heading.tagName[1])));
-      expect(levels[0], path).toBe(1);
-      levels.forEach((level, i) => {
-        if (i > 0)
-          expect(level, `${path}: ${levels.join(',')}`).toBeLessThanOrEqual(levels[i - 1] + 1);
-      });
+      // Los saltos de nivel de los titulares los revisa la auditoría del sitio, en todas las
+      // páginas de dist/ (también la 404).
 
       // Un solo title, una sola descripción y un solo canonical: Base no repite lo que pinta Seo.
       await expect(page.locator('head title'), path).toHaveCount(1);
@@ -758,5 +751,324 @@ test.describe('last update date', () => {
       `${ui.updated} ${updatedFormat.format(new Date(`${updated}T00:00:00Z`))}`,
     );
     await expectSoundPage(page, authorPath);
+  });
+});
+
+// Auditoría del sitio compilado: recorre las páginas del sitemap (las mismas que Google leerá) y la
+// 404, que también es una página de dist/, y comprueba titulares, imágenes y enlaces internos.
+// Bucles dentro de pocas pruebas (ADR-018).
+
+const notFoundPath = '/no-existe/';
+
+// Rutas de las páginas del sitemap; el origen del sitemap es el de `site`, no el del servidor local.
+async function sitemapPaths(page: Page) {
+  const response = await page.request.get('/sitemap.xml');
+  expect(response.status()).toBe(200);
+  const paths = [...(await response.text()).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(
+    (match) => new URL(match[1]).pathname,
+  );
+  expect(paths).toEqual(expect.arrayContaining(indexablePaths));
+  return paths;
+}
+
+// Páginas HTML de dist/ como rutas servidas (`x/index.html` -> `/x/`); 404.html se pide por una ruta
+// que no existe. Así la auditoría no depende de que el sitemap esté completo: una página que se
+// compile y falte en él también se revisa.
+const distDir = new URL('../../dist/', import.meta.url);
+const distPagePaths = () =>
+  (readdirSync(distDir, { recursive: true }) as string[])
+    .map((file) => file.split(sep).join('/'))
+    .filter((file) => file.endsWith('.html') && !file.startsWith('_astro/'))
+    .map((file) =>
+      file === '404.html' ? notFoundPath : `/${file.replace(/(^|\/)index\.html$/, '$1')}`,
+    );
+
+// Páginas que se auditan, con el estado con que se tienen que servir: las del sitemap (200), las
+// demás de dist/ (200) y la 404 (404).
+async function auditedPages(page: Page) {
+  const fromSitemap = await sitemapPaths(page);
+  const fromDist = distPagePaths();
+  expect(fromDist, 'dist/ tiene una página por cada URL del sitemap').toEqual(
+    expect.arrayContaining(fromSitemap),
+  );
+  expect(fromDist).toContain(notFoundPath);
+  return [...new Set([...fromSitemap, ...fromDist])].map((path) => ({
+    path,
+    status: path === notFoundPath ? 404 : 200,
+  }));
+}
+
+// Niveles de titular en orden de documento; devuelve los saltos (h1 primero, ninguno más de un nivel
+// por debajo del anterior). Una página sin titulares no empieza en h1.
+const headingProblems = (levels: number[]) => {
+  if (levels.length === 0) return ['sin titulares'];
+  const problems: string[] = [];
+  let previous = 0;
+  levels.forEach((level, index) => {
+    if (index === 0 && level !== 1) problems.push(`empieza en h${level}`);
+    else if (level > previous + 1) problems.push(`h${previous} -> h${level}`);
+    previous = level;
+  });
+  return problems;
+};
+
+const headingLevels = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => Number(h.tagName[1])),
+  );
+
+// Problemas de imágenes en el documento actual y URL absolutas de todos sus archivos (src y cada
+// candidato de srcset, de <img> y de <source>), para comprobar después que existen.
+const inspectImages = (page: Page) =>
+  page.evaluate(() => {
+    const problems: string[] = [];
+    const files: string[] = [];
+    const sized: { src: string; width: number; height: number; name: string }[] = [];
+    // Candidatos de un srcset: la URL va hasta el primer espacio (una data: lleva comas dentro).
+    const candidates = (srcset: string) => {
+      const urls: string[] = [];
+      let rest = srcset;
+      while ((rest = rest.replace(/^[\s,]+/, ''))) {
+        const url = (/^\S+/.exec(rest) ?? [rest])[0];
+        rest = rest.slice(url.length);
+        if (url.endsWith(',')) {
+          urls.push(url.replace(/,+$/, ''));
+          continue;
+        }
+        urls.push(url);
+        const comma = rest.indexOf(',');
+        rest = comma === -1 ? '' : rest.slice(comma + 1);
+      }
+      return urls;
+    };
+    const check = (urls: string[], what: string, name: string) => {
+      if (urls.length === 0) problems.push(`${what} sin archivo: ${name}`);
+      for (const url of urls) {
+        if (url.trim() === '' || /^\s*(data|blob):/i.test(url))
+          problems.push(`${what} sin archivo: ${name}`);
+        else files.push(new URL(url, document.baseURI).href);
+      }
+    };
+    for (const img of document.querySelectorAll('img')) {
+      const name = img.outerHTML.slice(0, 80);
+      check([img.getAttribute('src') ?? ''].filter(Boolean), 'img', name);
+      const src = img.getAttribute('src');
+      if (src && !/^\s*(data|blob):/i.test(src))
+        sized.push({
+          src: new URL(src, document.baseURI).href,
+          width: Number(img.getAttribute('width')),
+          height: Number(img.getAttribute('height')),
+          name,
+        });
+      if (img.hasAttribute('srcset'))
+        check(candidates(img.getAttribute('srcset') ?? ''), 'img srcset', name);
+      if (!img.hasAttribute('alt')) problems.push(`img sin alt: ${name}`);
+      for (const attribute of ['width', 'height']) {
+        const value = img.getAttribute(attribute);
+        if (!value || !(Number(value) > 0)) problems.push(`img sin ${attribute}: ${name}`);
+      }
+    }
+    for (const source of document.querySelectorAll('source')) {
+      const name = source.outerHTML.slice(0, 80);
+      const srcset = source.getAttribute('srcset');
+      check(
+        srcset !== null ? candidates(srcset) : [source.getAttribute('src') ?? ''].filter(Boolean),
+        'source',
+        name,
+      );
+    }
+    return { problems, files, sized };
+  });
+
+// width y height de cada <img> guardan la proporción de su archivo (con un 2 % de margen por el
+// redondeo de los anchos generados): unas medidas cualesquiera no reservan el hueco de la imagen.
+// Las medidas reales se cachean por URL.
+async function aspectRatioProblems(
+  page: Page,
+  origins: Set<string>,
+  images: { src: string; width: number; height: number; name: string }[],
+  cache: Map<string, { width: number; height: number } | undefined>,
+) {
+  const problems: string[] = [];
+  for (const image of images) {
+    const url = new URL(image.src);
+    if (!origins.has(url.origin) || !(image.width > 0) || !(image.height > 0)) continue;
+    const target = `${url.pathname}${url.search}`;
+    if (!cache.has(target))
+      cache.set(target, await naturalSize(page, target).catch(() => undefined));
+    const natural = cache.get(target);
+    if (!natural) continue; // el archivo roto ya lo señala imageFileProblems
+    const declared = image.width / image.height;
+    const real = natural.width / natural.height;
+    if (Math.abs(declared - real) / real > 0.02)
+      problems.push(
+        `img ${image.width}×${image.height} y su archivo ${natural.width}×${natural.height}: ${image.name}`,
+      );
+  }
+  return problems;
+}
+
+// Orígenes que son este sitio: el servidor local de las pruebas y el de `site`.
+const ownOrigins = (page: Page, baseURL: string | undefined) =>
+  new Set([new URL(baseURL ?? page.url()).origin, siteOrigin]);
+
+// Cada archivo de imagen del sitio responde 200, sin redirección, con un tipo image/*. Las respuestas
+// se guardan en `cache` para no pedir dos veces el mismo archivo.
+async function imageFileProblems(
+  page: Page,
+  origins: Set<string>,
+  urls: string[],
+  cache: Map<string, string | undefined>,
+) {
+  const problems: string[] = [];
+  for (const href of urls) {
+    const url = new URL(href);
+    if (!origins.has(url.origin)) continue;
+    const target = `${url.pathname}${url.search}`;
+    if (!cache.has(target)) {
+      const response = await page.request.get(target, { maxRedirects: 0 });
+      const type = response.headers()['content-type'] ?? '';
+      cache.set(
+        target,
+        response.status() !== 200
+          ? `${response.status()}`
+          : /^image\//.test(type)
+            ? undefined
+            : `tipo ${type}`,
+      );
+    }
+    const problem = cache.get(target);
+    if (problem) problems.push(`${target}: ${problem}`);
+  }
+  return problems;
+}
+
+type LinkTarget = { status: number; ids: Set<string> };
+
+// Enlaces internos rotos de una página: cada href se resuelve contra la URL de la página (rutas
+// absolutas, relativas, anclas y URL con el origen local o el de `site`); el destino tiene que
+// responder 200 sin redirección y, si lleva #ancla, tener un elemento con ese id (o un <a name>).
+// Los ids se leen del DOM del destino, no del texto: un `name` de <meta> no es un ancla. La página
+// abierta tiene que ser `pageUrl`.
+async function linkProblems(
+  page: Page,
+  origins: Set<string>,
+  pageUrl: string,
+  hrefs: string[],
+  cache: Map<string, LinkTarget>,
+) {
+  const problems: string[] = [];
+  let internal = 0;
+  let anchors = 0;
+  for (const href of hrefs) {
+    let url: URL;
+    try {
+      url = new URL(href, pageUrl);
+    } catch {
+      problems.push(`${href}: URL no válida`);
+      continue;
+    }
+    if (!/^https?:$/.test(url.protocol) || !origins.has(url.origin)) continue;
+    internal += 1;
+    const anchor = decodeURIComponent(url.hash.slice(1));
+    // Ancla a la propia página (también en la 404, que se sirve con estado 404): basta con su DOM.
+    const current = new URL(pageUrl);
+    if (anchor && url.pathname === current.pathname && url.search === current.search) {
+      anchors += 1;
+      const exists = await page.evaluate(
+        (id) =>
+          !!document.getElementById(id) || !!document.querySelector(`a[name="${CSS.escape(id)}"]`),
+        anchor,
+      );
+      if (!exists) problems.push(`${href}: el id «${anchor}» no existe`);
+      continue;
+    }
+    const target = `${url.pathname}${url.search}`;
+    let result = cache.get(target);
+    if (!result) {
+      const response = await page.request.get(target, { maxRedirects: 0 });
+      const html = await response.text();
+      const ids = await page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, 'text/html');
+        return [
+          ...[...doc.querySelectorAll('[id]')].map((element) => element.id),
+          ...[...doc.querySelectorAll('a[name]')].map((a) => a.getAttribute('name') ?? ''),
+        ];
+      }, html);
+      result = { status: response.status(), ids: new Set(ids) };
+      cache.set(target, result);
+    }
+    if (result.status !== 200) {
+      problems.push(`${href}: ${result.status}`);
+      continue;
+    }
+    if (!anchor) continue;
+    anchors += 1;
+    if (!result.ids.has(anchor)) problems.push(`${href}: el id «${anchor}» no existe`);
+  }
+  return { problems, internal, anchors };
+}
+
+// Enlaces de la página y recursos que enlaza su <head> (canonical, icono, fuentes precargadas, hoja
+// de estilos): un favicon o una fuente que no existen también son enlaces rotos.
+const pageHrefs = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'a[href], area[href], link[href]:not([rel~="preconnect"]):not([rel~="dns-prefetch"])',
+      ),
+    ].map((a) => a.getAttribute('href') ?? ''),
+  );
+
+test.describe('site audit', () => {
+  test('every page has no heading jumps and only existing image files with alt, width and height @no-js', async ({
+    page,
+    baseURL,
+  }) => {
+    const origins = ownOrigins(page, baseURL);
+    const cache = new Map<string, string | undefined>();
+    const sizes = new Map<string, { width: number; height: number } | undefined>();
+    const found: Record<string, string[]> = {};
+    let images = 0;
+    let sources = 0;
+    for (const { path, status } of await auditedPages(page)) {
+      expect((await page.goto(path))?.status(), path).toBe(status);
+      const { problems: imageDefects, files, sized } = await inspectImages(page);
+      const problems = [
+        ...headingProblems(await headingLevels(page)),
+        ...imageDefects,
+        ...(await imageFileProblems(page, origins, files, cache)),
+        ...(await aspectRatioProblems(page, origins, sized, sizes)),
+      ];
+      images += await page.locator('img').count();
+      sources += await page.locator('source').count();
+      if (problems.length) found[path] = problems;
+    }
+    // Hay imágenes y <source> que revisar: una auditoría sin ninguna no comprobaría nada.
+    expect(images).toBeGreaterThan(0);
+    expect(sources).toBeGreaterThan(0);
+    expect(found).toEqual({});
+  });
+
+  test('no internal link of any page is broken and every anchor exists @no-js', async ({
+    page,
+    baseURL,
+  }) => {
+    const origins = ownOrigins(page, baseURL);
+    const cache = new Map<string, LinkTarget>();
+    const broken: Record<string, string[]> = {};
+    let internal = 0;
+    let anchors = 0;
+    for (const { path, status } of await auditedPages(page)) {
+      expect((await page.goto(path))?.status(), path).toBe(status);
+      const result = await linkProblems(page, origins, page.url(), await pageHrefs(page), cache);
+      internal += result.internal;
+      anchors += result.anchors;
+      if (result.problems.length) broken[path] = result.problems;
+    }
+    // Se han comprobado enlaces internos y anclas: si no, la auditoría no comprobaría nada.
+    expect(internal).toBeGreaterThan(0);
+    expect(anchors).toBeGreaterThan(0);
+    expect(broken).toEqual({});
   });
 });
