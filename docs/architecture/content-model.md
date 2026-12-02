@@ -70,7 +70,7 @@ Subcampos, en inglés:
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
 | `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
 | `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida; ver «Validaciones»). Título y descripción en texto plano, sin marcas; la descripción sale del `summary`. Valores provisionales del PR-06, preparados por un agente y pendientes de revisión de Miguel |
-| `updated` | Fecha de la última actualización de la página del libro | Obligatoria; una fecha. Es la que se pinta con `UpdatedDate` y la que lleva `dateModified` en el JSON-LD |
+| `updated` | Fecha de la última actualización de la página del libro | Obligatoria; una fecha. Es la que se pinta con `UpdatedDate`; no va al JSON-LD (sin `dateModified`, ADR-013) |
 
 ## `stories` · 17 entradas
 
