@@ -32,7 +32,7 @@ Este sitio web no usa cookies propias. Tampoco usa cookies de terceros.
 
 ## Enlaces a Amazon
 
-Los enlaces a Amazon llevan una etiqueta de Amazon Attribution que identifica el libro y la posición del botón, no al visitante.
+Los enlaces a Amazon pueden llevar una etiqueta de Amazon Attribution. Esa etiqueta identifica el libro y la posición del botón, no al visitante.
 
 ## Sitios de terceros
 

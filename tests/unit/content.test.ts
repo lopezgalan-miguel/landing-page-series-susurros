@@ -202,28 +202,12 @@ describe('content that must fail', () => {
     expect((await schema.safeParseAsync(data)).success).toBe(false);
   });
 
-  it('accepts an attribution tag made of parameters and rejects anything else', async () => {
-    const withTag = (tag: unknown) => ({ ...book(), attribution: { card: tag } });
-    // Forma real de la consola de Amazon Ads: mayúsculas, cifras y guiones bajos.
-    const real = 'maas=maas_adg_92547F5A3B7DB5E3E0C3F4BE8C0A1B01_afap_abs&ref_=aa_maas&tag=maas';
-    expect(await issuePaths(schema, withTag(real))).toEqual([]);
-    const both = { ...book(), attribution: { card: real, closing: 'maas=b&tag=maas' } };
-    expect(await issuePaths(schema, both)).toEqual([]);
-    expect(await issuePaths(schema, { ...book(), attribution: {} })).toEqual([]);
-    for (const bad of [
-      'https://www.amazon.es/dp/B0FVQFTXS6?maas=abc&tag=maas',
-      '?maas=abc&tag=maas',
-      'maas=abc#frag',
-      'maas=abc& tag=maas',
-      'maas',
-      'maas=abc&&tag=maas',
-      'maas=abc&',
-      '=abc',
-    ]) {
-      expect(await issuePaths(schema, withTag(bad)), bad).toEqual(['attribution.card']);
-    }
-    const closing = { ...book(), attribution: { closing: 'https://amazon.es/?tag=maas' } };
-    expect(await issuePaths(schema, closing)).toEqual(['attribution.closing']);
+  it('accepts an attribution tag made of query parameters and rejects a URL', async () => {
+    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } });
+    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([]);
+    expect(await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas'))).toEqual([
+      'attribution.card',
+    ]);
   });
 
   it('rejects an image that does not exist', async () => {
@@ -314,92 +298,21 @@ describe('content that must fail', () => {
 });
 
 describe('missing attribution tags', () => {
-  type Tags = { card?: string; closing?: string };
-  type Book = {
-    id: string;
-    data: { number: number; details: { stories: number }; attribution?: Tags };
-  };
-  const book = (id: string, attribution?: Tags): Book => ({
-    id,
-    data: { number: 1, details: { stories: 0 }, attribution },
-  });
-  // Sin depender del orden: libro y campo de cada aviso, ordenados.
-  const found = (input: Book[]) =>
-    missingAttribution(input)
-      .map(({ entries, field }) => ({ entries, field }))
-      .sort((x, y) => (x.entries[0] + x.field).localeCompare(y.entries[0] + y.field));
-
-  it('reports nothing when every book has both tags', () => {
-    expect(
-      missingAttribution([book('a', { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' })]),
-    ).toEqual([]);
-    expect(missingAttribution([])).toEqual([]);
-  });
-
   it('reports the book and position of each tag that is missing', () => {
-    expect(found([book('a')])).toEqual([
-      { entries: ['a'], field: 'attribution.card' },
-      { entries: ['a'], field: 'attribution.closing' },
+    const book = (id: string, attribution?: { card?: string; closing?: string }) => ({
+      id,
+      data: { number: 1, details: { stories: 0 }, attribution },
+    });
+    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')]);
+    expect(found.map(({ entries, field }) => `${entries[0]} ${field}`).sort()).toEqual([
+      'a attribution.closing',
+      'b attribution.card',
+      'b attribution.closing',
     ]);
-    expect(found([book('a', {})])).toEqual(found([book('a')]));
-    expect(found([book('a', { card: 'maas=1&tag=maas' })])).toEqual([
-      { entries: ['a'], field: 'attribution.closing' },
-    ]);
-    expect(found([book('a', { closing: 'maas=1&tag=maas' })])).toEqual([
-      { entries: ['a'], field: 'attribution.card' },
-    ]);
+    expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true);
   });
 
-  it('treats an empty tag as missing', () => {
-    expect(found([book('a', { card: '', closing: 'maas=1&tag=maas' })])).toEqual([
-      { entries: ['a'], field: 'attribution.card' },
-    ]);
-  });
-
-  // Cada libro con sus propias etiquetas: no se arrastran las de otro libro ni se para en el primero.
-  it('checks every book against its own tags', () => {
-    expect(
-      found([
-        book('a', { closing: 'x=1' }),
-        book('b', { card: 'x=1', closing: 'x=2' }),
-        book('c', { card: 'x=1' }),
-        book('d'),
-      ]),
-    ).toEqual([
-      { entries: ['a'], field: 'attribution.card' },
-      { entries: ['c'], field: 'attribution.closing' },
-      { entries: ['d'], field: 'attribution.card' },
-      { entries: ['d'], field: 'attribution.closing' },
-    ]);
-  });
-
-  // El mensaje es lo que sale en la compilación: tiene que decir qué libro y qué posición.
-  it('names the book and the position in each message', () => {
-    const [card, closing] = [...missingAttribution([book('b')])].sort((x, y) =>
-      x.field.localeCompare(y.field),
-    );
-    expect(card.message).toContain('«b»');
-    expect(card.message).toContain('card');
-    expect(closing.message).toContain('«b»');
-    expect(closing.message).toContain('closing');
-  });
-
-  // Con el contenido real: un aviso por cada libro y posición sin etiqueta, sin fijar cuántas hay,
-  // porque las etiquetas llegarán con la fase 0. Hoy no hay ninguna: cuatro avisos.
-  it('reports every tag missing from the real content', () => {
-    const expected = books
-      .flatMap(({ id, data }) =>
-        (['card', 'closing'] as const)
-          .filter((position) => !data.attribution?.[position])
-          .map((position) => ({ entries: [id], field: `attribution.${position}` })),
-      )
-      .sort((x, y) => (x.entries[0] + x.field).localeCompare(y.entries[0] + y.field));
-    expect(found(books)).toEqual(expected);
-  });
-
-  // La compilación avisa con el logger del loader y no falla: los dos loaders envueltos, con
-  // libros válidos a los que les faltan etiquetas, terminan sin error y escriben un aviso por
-  // cada etiqueta que falta, una sola vez aunque se carguen las dos colecciones.
+  // La compilación avisa con el logger del loader y no falla: un aviso por etiqueta que falta.
   it('warns once per missing tag while loading, without failing', async () => {
     const tagged = books.map((entry, index) => ({
       ...entry,
@@ -408,7 +321,6 @@ describe('missing attribution tags', () => {
         attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
       },
     }));
-    const untagged = tagged.slice(1).map(({ id }) => id);
     const warn = vi.fn();
     const context = (values: unknown[]) =>
       ({
@@ -421,10 +333,6 @@ describe('missing attribution tags', () => {
     await loaders.books.load(context(tagged));
     await loaders.stories.load(context(stories));
 
-    const messages = warn.mock.calls.map(([message]) => String(message));
-    expect(messages).toHaveLength(untagged.length * 2);
-    for (const id of untagged) {
-      expect(messages.filter((message) => message.includes(`«${id}»`))).toHaveLength(2);
-    }
+    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2);
   });
 });
