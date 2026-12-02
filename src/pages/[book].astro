@@ -44,11 +44,11 @@ const textLink =
 const excerptLink = `${textLink} text-[#eac5be]`;
 const otherBookLink = `${textLink} text-rose`;
 
-// title y descripción: los de seo, obligatorio.
-const { title: pageTitle, description: pageDescription } = seo;
+// title, descripción e imagen de Open Graph: los de seo, obligatorio.
+const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
 ---
 
-<Base title={pageTitle} description={pageDescription}>
+<Base title={pageTitle} description={pageDescription} image={pageImage}>
   {/*
     Medidas de .story-explorer (márgenes laterales y arriba, con la altura de la cabecera fija) y
     de .story-shell (69rem de contenido) del mockup.

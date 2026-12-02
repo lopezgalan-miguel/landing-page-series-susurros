@@ -17,8 +17,9 @@ const { hero, description, booksBackground, seo, author, faq } = entry.data;
 // Las dos tarjetas, por su número en la serie.
 const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
 
-// title y descripción (frontend.md, «Título y descripción»): los de seo, obligatorio.
-const { title: pageTitle, description: pageDescription } = seo;
+// title, descripción e imagen de Open Graph (frontend.md, «Título y descripción»): los de seo,
+// obligatorio.
+const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
 
 // Ancla de la sección de libros: destino del botón y del aviso del hero.
 const booksId = 'libros';
@@ -37,7 +38,7 @@ const excerptLink = `${textLink} text-[#eac5be]`;
 const storiesLink = `${textLink} text-rose`;
 ---
 
-<Base title={pageTitle} description={pageDescription}>
+<Base title={pageTitle} description={pageDescription} image={pageImage}>
   <MediaBlock
     variant="hero"
     image={hero.image}
