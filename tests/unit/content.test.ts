@@ -4,14 +4,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { imageMetadata } from 'astro/assets/utils';
 import { z } from 'astro/zod';
-import { describe, expect, it } from 'vitest';
+import type { Loader, LoaderContext } from 'astro/loaders';
+import { describe, expect, it, vi } from 'vitest';
 import { bookSchema } from '../../src/lib/book-schema';
-import { validateContent } from '../../src/lib/content-validation';
+import { missingAttribution, validateContent } from '../../src/lib/content-validation';
 import { legalSchema } from '../../src/lib/legal-schema';
 import { plainText } from '../../src/lib/rich-text';
 import { seriesSchema } from '../../src/lib/series-schema';
 import { storySchema } from '../../src/lib/story-schema';
 import { uiSchema } from '../../src/lib/ui-schema';
+import { withContentValidation } from '../../src/lib/validated-loaders';
 import { root } from './support/project';
 import { parseMarkdown, parseYaml } from './support/yaml';
 
@@ -308,5 +310,121 @@ describe('content that must fail', () => {
     const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
     delete ui.notFound.homeLink;
     expect(uiSchema.safeParse(ui).success).toBe(false);
+  });
+});
+
+describe('missing attribution tags', () => {
+  type Tags = { card?: string; closing?: string };
+  type Book = {
+    id: string;
+    data: { number: number; details: { stories: number }; attribution?: Tags };
+  };
+  const book = (id: string, attribution?: Tags): Book => ({
+    id,
+    data: { number: 1, details: { stories: 0 }, attribution },
+  });
+  // Sin depender del orden: libro y campo de cada aviso, ordenados.
+  const found = (input: Book[]) =>
+    missingAttribution(input)
+      .map(({ entries, field }) => ({ entries, field }))
+      .sort((x, y) => (x.entries[0] + x.field).localeCompare(y.entries[0] + y.field));
+
+  it('reports nothing when every book has both tags', () => {
+    expect(
+      missingAttribution([book('a', { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' })]),
+    ).toEqual([]);
+    expect(missingAttribution([])).toEqual([]);
+  });
+
+  it('reports the book and position of each tag that is missing', () => {
+    expect(found([book('a')])).toEqual([
+      { entries: ['a'], field: 'attribution.card' },
+      { entries: ['a'], field: 'attribution.closing' },
+    ]);
+    expect(found([book('a', {})])).toEqual(found([book('a')]));
+    expect(found([book('a', { card: 'maas=1&tag=maas' })])).toEqual([
+      { entries: ['a'], field: 'attribution.closing' },
+    ]);
+    expect(found([book('a', { closing: 'maas=1&tag=maas' })])).toEqual([
+      { entries: ['a'], field: 'attribution.card' },
+    ]);
+  });
+
+  it('treats an empty tag as missing', () => {
+    expect(found([book('a', { card: '', closing: 'maas=1&tag=maas' })])).toEqual([
+      { entries: ['a'], field: 'attribution.card' },
+    ]);
+  });
+
+  // Cada libro con sus propias etiquetas: no se arrastran las de otro libro ni se para en el primero.
+  it('checks every book against its own tags', () => {
+    expect(
+      found([
+        book('a', { closing: 'x=1' }),
+        book('b', { card: 'x=1', closing: 'x=2' }),
+        book('c', { card: 'x=1' }),
+        book('d'),
+      ]),
+    ).toEqual([
+      { entries: ['a'], field: 'attribution.card' },
+      { entries: ['c'], field: 'attribution.closing' },
+      { entries: ['d'], field: 'attribution.card' },
+      { entries: ['d'], field: 'attribution.closing' },
+    ]);
+  });
+
+  // El mensaje es lo que sale en la compilación: tiene que decir qué libro y qué posición.
+  it('names the book and the position in each message', () => {
+    const [card, closing] = [...missingAttribution([book('b')])].sort((x, y) =>
+      x.field.localeCompare(y.field),
+    );
+    expect(card.message).toContain('«b»');
+    expect(card.message).toContain('card');
+    expect(closing.message).toContain('«b»');
+    expect(closing.message).toContain('closing');
+  });
+
+  // Con el contenido real: un aviso por cada libro y posición sin etiqueta, sin fijar cuántas hay,
+  // porque las etiquetas llegarán con la fase 0. Hoy no hay ninguna: cuatro avisos.
+  it('reports every tag missing from the real content', () => {
+    const expected = books
+      .flatMap(({ id, data }) =>
+        (['card', 'closing'] as const)
+          .filter((position) => !data.attribution?.[position])
+          .map((position) => ({ entries: [id], field: `attribution.${position}` })),
+      )
+      .sort((x, y) => (x.entries[0] + x.field).localeCompare(y.entries[0] + y.field));
+    expect(found(books)).toEqual(expected);
+  });
+
+  // La compilación avisa con el logger del loader y no falla: los dos loaders envueltos, con
+  // libros válidos a los que les faltan etiquetas, terminan sin error y escriben un aviso por
+  // cada etiqueta que falta, una sola vez aunque se carguen las dos colecciones.
+  it('warns once per missing tag while loading, without failing', async () => {
+    const tagged = books.map((entry, index) => ({
+      ...entry,
+      data: {
+        ...entry.data,
+        attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
+      },
+    }));
+    const untagged = tagged.slice(1).map(({ id }) => id);
+    const warn = vi.fn();
+    const context = (values: unknown[]) =>
+      ({
+        store: { values: () => values },
+        logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      }) as unknown as LoaderContext;
+    const noop: Loader = { name: 'noop', load: async () => {} };
+    const loaders = withContentValidation({ books: noop, stories: noop });
+
+    await loaders.books.load(context(tagged));
+    await loaders.stories.load(context(stories));
+
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages).toHaveLength(untagged.length * 2);
+    for (const id of untagged) {
+      expect(messages.filter((message) => message.includes(`«${id}»`))).toHaveLength(2);
+    }
   });
 });
