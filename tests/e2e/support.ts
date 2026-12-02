@@ -144,7 +144,12 @@ export async function serveSite(
           failOnStatusCode: false,
         });
       const response = await fetchLocal().catch(fetchLocal).catch(fetchLocal);
-      return route.fulfill({ response });
+      // Al acabar la prueba, el contexto descarta las respuestas ya pedidas antes de cerrar la
+      // página: lo que aún se esté cargando (una imagen diferida) se queda sin cuerpo. El cuerpo se
+      // lee antes de contestar y, si ya no está, la petición se aborta sin dar la prueba por rota.
+      const body = await response.body().catch(() => null);
+      if (body === null) return route.abort().catch(() => {});
+      return route.fulfill({ status: response.status(), headers: response.headers(), body });
     }
 
     traffic.foreign.push(request.url());
