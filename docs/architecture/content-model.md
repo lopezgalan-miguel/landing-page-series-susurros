@@ -49,7 +49,7 @@ Subcampos, en inglés:
 - `closing`: `image`, `alt`, `heading`, `text`.
 - `details`: `genre`, `stories` (número de relatos), `pages`, `language`, `publicationDate`.
 - `editions`: lista de `format`, `asin`, `isbn`, `url`.
-- `attribution`: `card` (tarjeta de la portada) y `closing` (cierre del libro), cada una opcional.
+- `attribution`: `card` (tarjeta de la portada) y `closing` (cierre del libro), cada una opcional. Cada una es la cadena de parámetros de consulta que da la consola de Amazon Attribution, sin `?` (`maas=…&ref_=aa_maas&tag=maas`), no una URL.
 - `faq`: lista de `question` y `answer`.
 - `links`: lista de `name` y `url`.
 - `seo`: `title`, `description`, `image`.
@@ -66,7 +66,7 @@ Subcampos, en inglés:
 | `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor, `null`). Relatos y páginas, enteros positivos; la fecha, una fecha |
 | `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite o se deja sin valor) |
 | `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
-| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
+| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; cada etiqueta, parámetros `clave=valor` unidos por `&`, sin `?`. `amazonLink` los añade a la URL de la edición, sin cambiar su destino. Sin etiqueta el botón enlaza a la ficha tal cual y la compilación avisa de cada libro y posición sin ella, sin fallar |
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
 | `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
 | `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida; ver «Validaciones»). Título y descripción en texto plano, sin marcas; la descripción sale del `summary`. Valores provisionales del PR-06, preparados por un agente y pendientes de revisión de Miguel |
@@ -155,7 +155,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | `bookDetails` | Titular de la ficha (`heading`: «Ficha del libro»), etiqueta de cada fila con el nombre del campo de `details` (`labels`: `genre`, `stories`, `pages`, `language` y `publicationDate`; las de páginas y fecha son obligatorias aunque hoy falte el dato) y nombres visibles de los idiomas por código (`languages`: `{ "es": "Español" }`, un mapa con claves ISO 639 en minúsculas y solo los idiomas que usa algún libro). Es la única clave con nombres de idioma: no son textos por idioma de la web, sino el nombre del idioma en que está escrito cada libro | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |
 
-Los PR siguientes añaden aquí los textos de interfaz que necesiten. Las etiquetas de Attribution y los eventos de analítica quedan para el PR-07.
+Los PR siguientes añaden aquí los textos de interfaz que necesiten.
 
 ## Validaciones
 
@@ -192,6 +192,6 @@ Salen del mockup:
 
 - Textos, imágenes y textos alternativos: los del mockup, sin cambios.
 - ISBN, ASIN por formato, páginas y fechas: los reúne Miguel en la fase 0.
-- Datos del titular (`series.owner`): los aporta Miguel en la fase 0; hasta entonces, marcadores «Pendiente: …» (ver `series`). Los textos de `legal` los escribe el proyecto; la privacidad es provisional hasta el PR-07.
+- Datos del titular (`series.owner`): los aporta Miguel en la fase 0; hasta entonces, marcadores «Pendiente: …» (ver `series`). Los textos de `legal` los escribe el proyecto; la privacidad describe la analítica desde el PR-07 y la revisa Miguel (herramienta, datos y plazo de 25 meses). Las etiquetas de Attribution (una por libro y posición) las crea Miguel en la consola de Amazon Ads; hasta entonces faltan y la compilación avisa.
 - Frase fija de la serie y frase fija del autor: las escribe Miguel en la fase 0; hasta entonces, valores provisionales del mockup (ver `series`), anotados como pendientes en el PR-04.
 - «El viaje» lleva una imagen provisional y las siete de *Lamentos de terror* están a 600 × 600. Se sustituyen cuando aparezcan los originales, sin tocar código.
