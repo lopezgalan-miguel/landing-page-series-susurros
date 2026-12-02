@@ -154,3 +154,90 @@ test.describe('keyboard navigation', () => {
     }
   });
 });
+
+test.describe('story carousel with the keyboard', () => {
+  const [book] = books;
+  const total = String(book.stories).padStart(2, '0');
+
+  test.beforeEach(async ({ page }, { project }) => {
+    test.skip(project.name !== 'mobile', 'El carrusel solo existe por debajo de 42rem');
+    await page.goto(`/${book.slug}/`);
+  });
+
+  test('Enter and Space on the arrows move the list one story at a time', async ({ page }) => {
+    const next = page.getByRole('button', { name: ui.carousel.next });
+    const previous = page.getByRole('button', { name: ui.carousel.previous });
+    const counter = page.getByRole('status');
+    const list = page.locator('main ol').first();
+    // Índice de la tarjeta que cabe entera, a lo ancho, dentro de la lista; -1 si ninguna.
+    const shownCard = () =>
+      list.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return [...el.children].findIndex((card) => {
+          const rect = card.getBoundingClientRect();
+          return rect.left >= box.left - 1 && rect.right <= box.right + 1;
+        });
+      });
+    await expect(counter).toHaveText(`01 / ${total}`);
+
+    await next.focus();
+    await page.keyboard.press('Enter');
+    await expect(counter).toHaveText(`02 / ${total}`);
+    // La lista se mueve de verdad: la segunda tarjeta queda a la vista, no solo cambia el número.
+    await expect.poll(shownCard).toBe(1);
+    await page.keyboard.press('Space');
+    await expect(counter).toHaveText(`03 / ${total}`);
+    await expect.poll(shownCard).toBe(2);
+    // El foco se queda en la flecha: se puede seguir pulsando.
+    await expect(next).toBeFocused();
+
+    await previous.focus();
+    await page.keyboard.press('Enter');
+    await expect(counter).toHaveText(`02 / ${total}`);
+    await page.keyboard.press('Space');
+    await expect(counter).toHaveText(`01 / ${total}`);
+    await expect.poll(shownCard).toBe(0);
+  });
+
+  test('the counter is one polite status region, announced once per story', async ({ page }) => {
+    const counters = page.getByRole('status');
+    await expect(counters).toHaveCount(1);
+    const counter = counters.first();
+    // Solo el contador, entero («01 / 10»): ni las flechas dentro ni un aviso que interrumpa.
+    await expect(counter).toHaveText(`01 / ${total}`);
+    await expect(counter.getByRole('button')).toHaveCount(0);
+    const live = await counter.evaluate((el) => ({
+      assertive: el.closest('[aria-live="assertive"]') !== null,
+      atomic: el.getAttribute('aria-atomic') !== 'false',
+    }));
+    expect(live).toEqual({ assertive: false, atomic: true });
+
+    // Cada cambio dentro de la región viva se anuncia: cuenta los que hay en un paso de relato,
+    // desplazamiento suave incluido, hasta que la lista se queda quieta.
+    await counter.evaluate((el) => {
+      const w = window as unknown as { __writes: number };
+      w.__writes = 0;
+      new MutationObserver((records) => {
+        w.__writes += records.length;
+      }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+
+    await page.getByRole('button', { name: ui.carousel.next }).focus();
+    await page.keyboard.press('Enter');
+    await expect(counter).toHaveText(`02 / ${total}`);
+    await page
+      .locator('main ol')
+      .first()
+      .evaluate(async (list) => {
+        let last = list.scrollLeft;
+        let still = 0;
+        const start = performance.now();
+        while (still < 15 && performance.now() - start < 3000) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          still = list.scrollLeft === last ? still + 1 : 0;
+          last = list.scrollLeft;
+        }
+      });
+    expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(1);
+  });
+});

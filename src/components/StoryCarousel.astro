@@ -39,7 +39,10 @@ const buttonClass =
       <path d={arrows[0].icon} fill="none" stroke="currentColor" stroke-width="1.5"></path>
     </svg>
   </button>
-  <p class="min-w-[4.75rem] text-center font-serif text-[1.4rem] leading-none font-normal text-muted tabular-nums lining-nums">
+  <p
+    role="status"
+    class="min-w-[4.75rem] text-center font-serif text-[1.4rem] leading-none font-normal text-muted tabular-nums lining-nums"
+  >
     <span class="text-rose" data-current>
       {twoDigits(1)}
     </span>{' '}
@@ -90,7 +93,9 @@ const buttonClass =
     const sync = () => {
       scheduled = false;
       const index = indexOf(stepOf());
-      current.textContent = String(index + 1).padStart(2, '0');
+      // Solo se escribe cuando cambia: el contador es una región viva y cada escritura se anuncia.
+      const label = String(index + 1).padStart(2, '0');
+      if (current.textContent !== label) current.textContent = label;
       previous.disabled = index === 0;
       next.disabled = index >= total - 1;
     };
