@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { books, ui } from './support';
 
@@ -147,5 +147,128 @@ test.describe('open graph and x card', () => {
     const seriesImage = await content(page, 'property', 'og:image');
     expect((await page.goto('/no-existe/'))?.status()).toBe(404);
     expect(await expectShareCard(page, '/no-existe/')).toBe(seriesImage);
+  });
+});
+
+// Bots de la tabla de web.md («Visibilidad en buscadores de IA»): primera columna, por comas.
+const webMd = readFileSync(new URL('../../docs/architecture/web.md', import.meta.url), 'utf8');
+const bots = (webMd.split('| Bot |')[1]?.split(/\n\s*\n/)[0] ?? '')
+  .split('\n')
+  .slice(2)
+  .flatMap((row) => (row.split('|')[1] ?? '').split(','))
+  .map((bot) => bot.trim())
+  .filter(Boolean);
+
+// Origen publicado: el del canonical de la portada (el dominio no se escribe en las pruebas).
+async function publishedOrigin(page: Page) {
+  await page.goto('/');
+  return new URL((await page.locator('link[rel="canonical"]').getAttribute('href')) ?? '').origin;
+}
+
+// Páginas indexables según el contenido: una por archivo de libros y de legales, más la portada y
+// el autor. Si se añade un libro o una legal, el sitemap tiene que crecer con él (no vale una lista
+// escrita a mano en site-pages.ts).
+const idsIn = (dir: string, extension: string) =>
+  readdirSync(new URL(`../../src/content/${dir}/`, import.meta.url))
+    .filter((file) => file.endsWith(extension))
+    .map((file) => file.slice(0, -extension.length));
+const indexablePaths = [
+  '/',
+  ...idsIn('books', '.yaml').map((id) => `/${id}/`),
+  authorPath,
+  ...idsIn('legal', '.md').map((id) => `/${id}/`),
+];
+
+test.describe('indexing', () => {
+  test('sitemap.xml lists exactly the six indexable pages with the canonical origin', async ({
+    page,
+    request,
+  }) => {
+    expect([...indexablePaths].sort()).toEqual([...pages].sort());
+    const origin = await publishedOrigin(page);
+    const response = await request.get('/sitemap.xml');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toMatch(/xml/);
+
+    // XML bien formado: un <urlset> del protocolo con un <url> por página y un solo <loc> en cada uno.
+    const xml = await response.text();
+    expect(xml).not.toMatch(/<sitemapindex/);
+    const parsed = await page.evaluate((source) => {
+      const doc = new DOMParser().parseFromString(source, 'application/xml');
+      const rootElement = doc.documentElement;
+      return {
+        error: doc.getElementsByTagName('parsererror').length > 0,
+        root: rootElement.localName,
+        namespace: rootElement.namespaceURI,
+        children: [...rootElement.children].map((child) => child.localName),
+        locs: [...rootElement.children].map((url) =>
+          [...url.children]
+            .filter((child) => child.localName === 'loc')
+            .map((loc) => loc.textContent?.trim() ?? ''),
+        ),
+      };
+    }, xml);
+    expect(parsed.error, xml).toBe(false);
+    expect(parsed.root).toBe('urlset');
+    expect(parsed.namespace).toBe('http://www.sitemaps.org/schemas/sitemap/0.9');
+    expect(new Set(parsed.children), parsed.children.join(' ')).toEqual(new Set(['url']));
+    for (const urlLocs of parsed.locs) expect(urlLocs).toHaveLength(1);
+
+    const locs = parsed.locs.flat();
+    expect([...locs].sort()).toEqual(indexablePaths.map((path) => `${origin}${path}`).sort());
+    expect(locs.join(' ')).not.toMatch(/404|no-existe/);
+
+    // Cada URL del sitemap existe en el sitio compilado.
+    for (const loc of locs)
+      expect((await request.get(new URL(loc).pathname)).status(), loc).toBe(200);
+  });
+
+  test('robots.txt allows every web.md bot and points to the sitemap of the canonical origin', async ({
+    page,
+    request,
+  }) => {
+    expect(bots).toHaveLength(11);
+    const origin = await publishedOrigin(page);
+    const response = await request.get('/robots.txt');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toMatch(/^text\/plain/);
+
+    const text = await response.text();
+    const lines = text.split('\n').map((line) => line.trim());
+    expect(lines.filter((line) => /^disallow:\s*\S/i.test(line))).toEqual([]);
+
+    // Cada bot (y `*`) tiene un grupo que lo nombra y le da `Allow: /`.
+    const groups = text
+      .trim()
+      .split(/\n\s*\n/)
+      .map((group) => group.split('\n').map((line) => line.trim()));
+    for (const bot of [...bots, '*']) {
+      const group = groups.find((g) =>
+        g.some((line) => new RegExp(`^user-agent:\\s*${bot.replace('*', '\\*')}$`, 'i').test(line)),
+      );
+      expect(group, bot).toBeDefined();
+      expect(group, bot).toContain('Allow: /');
+    }
+
+    const sitemaps = lines.filter((line) => /^sitemap:/i.test(line));
+    expect(sitemaps).toEqual([`Sitemap: ${origin}/sitemap.xml`]);
+  });
+
+  test('only the 404 page carries noindex @no-js', async ({ page }) => {
+    // En el <head>; `none` equivale a noindex, nofollow.
+    const robots = page.locator('head meta[name="robots"]');
+    const blocksIndexing = async () =>
+      (
+        await robots.evaluateAll((metas) => metas.map((meta) => meta.getAttribute('content') ?? ''))
+      ).some((content) => /\b(noindex|none)\b/i.test(content));
+
+    expect((await page.goto('/no-existe/'))?.status()).toBe(404);
+    await expect(robots).toHaveCount(1);
+    await expect(robots).toHaveAttribute('content', /\bnoindex\b/);
+
+    for (const path of pages) {
+      expect((await page.goto(path))?.status(), path).toBe(200);
+      expect(await blocksIndexing(), path).toBe(false);
+    }
   });
 });
