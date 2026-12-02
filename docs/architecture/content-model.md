@@ -25,11 +25,14 @@ Las imágenes originales viven en `src/assets/`, en carpetas y con nombres en in
 | Cubierta de libro | `src/assets/books/<id>-cover.webp` |
 | Cabecera (`premise`) | `src/assets/books/<id>-premise.webp` |
 | Cierre (`closing`) | `src/assets/books/<id>-closing.webp` |
+| Imagen de Open Graph (`seo.image`) | `src/assets/og/<id>.jpg`, de 1200 × 630 exactos |
 | Portada de la serie | `src/assets/series/hero.webp` |
 | Portada de la serie en móvil (`hero.mobileImage`, 900 × 507) | `src/assets/series/corridor-mobile.webp` |
 | Fondo decorativo de «Los libros» (`booksBackground`, 1740 × 980) | `src/assets/series/gallery.webp` |
 
 `corridor-mobile.webp` y `gallery.webp` son del mockup, copiadas byte a byte, y entran con el PR-04.
+
+Las imágenes de Open Graph se derivan de las del proyecto (recorte y reescalado a 1200 × 630) y se guardan en `src/assets/og/<id>.jpg`, donde `<id>` es el de la entrada (`serie`, `susurros-de-terror`, `lamentos-de-terror`). Se componen aparte porque *Lamentos de terror* no tiene ninguna imagen de 1200 px de ancho y el servicio de imágenes no amplía. El autor, las legales y la 404 usan la de la serie.
 
 ## Cursiva y salto de línea
 
@@ -50,6 +53,7 @@ Subcampos, en inglés:
 - `faq`: lista de `question` y `answer`.
 - `links`: lista de `name` y `url`.
 - `seo`: `title`, `description`, `image`.
+- `updated`: fecha de la última actualización.
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
@@ -65,7 +69,8 @@ Subcampos, en inglés:
 | `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; sin etiqueta el botón enlaza sin ella |
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
 | `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
-| `seo` | Título, descripción e imagen de Open Graph | Opcional hasta el PR-06 (se omite si falta); si está, título (1 a 60 caracteres) y descripción (1 a 155) obligatorios e imagen opcional, resuelta con `image()` |
+| `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida) |
+| `updated` | Fecha de la última actualización de la página del libro | Obligatoria; una fecha. Es la que se pinta con `UpdatedDate` y la que lleva `dateModified` en el JSON-LD |
 
 ## `stories` · 17 entradas
 
@@ -80,7 +85,7 @@ El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurant
 | `image` y `alt` | Imagen cuadrada y su texto alternativo | Obligatorios |
 | `short` | Identificador del vídeo de YouTube | Opcional; se usa en la v1 |
 | Cuerpo | Fragmento de apertura | Opcional; se usa en la v1 |
-| `seo` | Título y descripción | Opcional (se omite si falta; se usa en la v1); si está, mismos límites que en `books`: título de 1 a 60 caracteres y descripción de 1 a 155 |
+| `seo` | Título y descripción | Opcional (se omite si falta; se usa en la v1); si está, título de 1 a 60 caracteres y descripción de 1 a 155. Los relatos son la v1 y no tienen aún imagen de Open Graph |
 
 Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 de *Lamentos de terror*, con órdenes consecutivos desde 1.
 
@@ -94,20 +99,22 @@ Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 d
 | `description` | Frase fija que define la serie | Opcional (se omite si falta); si está, no vacía, y se usa sin variaciones en la portada y en las dos páginas de libro. Valor provisional del PR-04, tomado del párrafo de `.library-intro` del mockup y pendiente de la fase 0: «Del miedo que se esconde en lo cotidiano al horror psicológico y sobrenatural.» |
 | `hero` | Imagen, imagen de móvil, texto alternativo, antetítulo, lema y texto de la portada | Obligatorio; `mobileImage` es obligatoria y se resuelve con `image()`. `alt` es obligatorio como clave pero admite la cadena vacía: la imagen del mockup es decorativa (`alt=""`) y se carga tal cual, sin inventar texto; el resto de textos de `hero` no pueden ir vacíos |
 | `booksBackground` | Imagen decorativa de fondo de la sección «Los libros» | Obligatoria, resuelta con `image()`; sin texto alternativo, porque es decorativa. La usan el fondo de la sección y el `.book-display` de las tarjetas de libro, como en el mockup (una sola URL, ver frontend.md) |
-| `author` | Nombre, frase fija, biografía y lista de perfiles oficiales con nombre y URL | Obligatorio, con nombre y perfiles; `bio` opcional hasta la fase 0 (se omite y no se pinta). `phrase` es opcional, y el PR-04 la rellena con un valor provisional compuesto solo con datos del hero del mockup: «Mic Llorente es el autor de *Susurros de terror* y *Lamentos de terror*, dos libros de relatos de terror.» (pendiente de la fase 0) |
+| `author` | Nombre, frase fija, biografía, lista de perfiles oficiales con nombre y URL, y fecha de actualización | Obligatorio, con nombre, perfiles y `updated` (fecha obligatoria de la página del autor); `bio` opcional hasta la fase 0 (se omite y no se pinta). `phrase` es opcional, y el PR-04 la rellena con un valor provisional compuesto solo con datos del hero del mockup: «Mic Llorente es el autor de *Susurros de terror* y *Lamentos de terror*, dos libros de relatos de terror.» (pendiente de la fase 0) |
 | `faq` | Lista de pregunta y respuesta sobre la serie | Puede estar vacía |
 | `owner` | Datos del titular de la web para el aviso legal | Obligatorio desde el PR-05: si falta, la compilación falla. Objeto estricto con `name` (nombre y apellidos o razón social), `taxId` (NIF), `address` (domicilio) y `email` (correo de contacto), los cuatro textos obligatorios y no vacíos. `email` es texto y no formato de correo, para admitir los marcadores provisionales. Valores de la fase 0: «Pendiente: nombre y apellidos o razón social del titular», «Pendiente: NIF del titular», «Pendiente: domicilio del titular» y «Pendiente: correo electrónico de contacto»; no se inventa ningún dato real |
-| `seo` | Título, descripción e imagen de Open Graph de la portada | Opcional hasta el PR-06; si está, mismos límites que en `books`. El PR-04 lo rellena con el título del mockup, «El miedo tiene voz · Mic Llorente», y la descripción de su `<meta>`: «Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.» |
+| `updated` | Fecha de la última actualización de la portada | Obligatoria; una fecha |
+| `seo` | Título, descripción e imagen de Open Graph de la portada | Obligatorio, con los mismos límites y la misma imagen de 1200 × 630 que en `books`. El PR-04 lo rellena con el título del mockup, «El miedo tiene voz · Mic Llorente», y la descripción de su `<meta>`: «Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.» |
 
 Subcampos de `series`, en inglés:
 
 - `hero`: `image`, `mobileImage`, `alt` (puede ser `""`, imagen decorativa), `eyebrow`, `tagline` (lema), `text`.
-- `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`).
+- `author`: `name`, `phrase` (frase fija), `bio`, `profiles` (lista de `name` y `url`), `updated`.
 - `booksBackground`: imagen decorativa (`gallery.webp`).
 - `owner`: `name`, `taxId`, `address`, `email`.
+- `updated`: fecha de la portada.
 - `seo`: como en la tabla.
 
-**Título y descripción de las páginas.** `Base` exige título y descripción como cadenas, así que cada página fija sus reservas, siempre con datos de `src/content/` (ninguna plantilla escribe separadores ni textos). Las reservas nunca repiten el título ni la descripción de otra página (`web.md`, «title único»). Portada: `series.seo`; si falta, título `hero.tagline` sin marcas (`plainText`) y descripción `series.description` sin marcas o, si tampoco está, `hero.text` sin marcas. Página del autor: título `author.name`; descripción `author.phrase` sin marcas o, si falta, `author.bio` sin marcas; si faltan las dos, la compilación falla, porque cualquier otra reserva coincidiría con la de la portada. El título con separador del mockup («El miedo tiene voz · Mic Llorente») solo existe como valor de `series.seo`.
+**Título y descripción de las páginas.** `Base` exige título y descripción como cadenas, así que cada página fija sus reservas, siempre con datos de `src/content/` (ninguna plantilla escribe separadores ni textos). Las reservas nunca repiten el título ni la descripción de otra página (`web.md`, «title único»). Portada y libros: su `seo`, obligatorio, sin reservas. Página del autor: título `author.name`; descripción `author.phrase` sin marcas o, si falta, `author.bio` sin marcas; si faltan las dos, la compilación falla, porque cualquier otra reserva coincidiría con la de la portada. El título con separador del mockup («El miedo tiene voz · Mic Llorente») solo existe como valor de `series.seo`.
 
 ## `legal` · 2 entradas
 
@@ -134,7 +141,8 @@ Textos de interfaz que no pertenecen a ningún libro, relato ni a la serie (ADR-
 | `home` | Textos de interfaz de la portada: titular de la sección de libros (`booksHeading`: «Los libros»), botón del hero (`discover`: «Descubrir los libros»), aviso (`scroll`: «Desplázate para explorar»), plantilla del enlace de la tarjeta (`seeStories`: «Ver los {count} relatos») y enlace al autor (`authorLink`). Dejan de ser la portada provisional: título, descripción y texto salen de `series` | PR-01 (provisional); interfaz de la portada desde el PR-04 |
 | `author` | Titulares de la página del autor: libros (`booksHeading`) y perfiles (`profilesHeading`) | PR-04 |
 | `notFound` | Título, descripción, titular, texto y enlace a la portada de la página 404 | PR-01 |
-| `legal` | Textos de interfaz de las páginas legales: titular del bloque del titular (`ownerHeading`), etiqueta de cada dato de `series.owner` (`ownerLabels`: `name`, `taxId`, `address` y `email`) y etiqueta de la fecha de actualización (`updated`) | PR-05 |
+| `legal` | Textos de interfaz de las páginas legales: titular del bloque del titular (`ownerHeading`) y etiqueta de cada dato de `series.owner` (`ownerLabels`: `name`, `taxId`, `address` y `email`). La etiqueta de la fecha de actualización pasa a la clave común `updated` | PR-05; sin `updated` desde el PR-06 |
+| `updated` | Etiqueta común de la fecha de última actualización («Última actualización»), que pintan portada, libros, autor y legales con `UpdatedDate`. Sustituye a `legal.updated` | PR-06 |
 
 Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: cada una se declara allí). Los valores salen del mockup salvo los de la ficha y las preguntas, que el mockup no tiene: titular de la ficha, etiquetas de fila, nombre visible del idioma y titular de preguntas los fija la implementación (decisión del PR-03) y viven solo en `ui.json`.
 
@@ -163,11 +171,12 @@ Un dato que falta se **omite** (la clave no aparece en el archivo) y, solo en lo
 Campo a campo:
 
 - **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
-- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio` y `seo` de `books`, `series` y `stories`.
+- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio` y `seo` de `stories`. El `seo` de `books` y de `series` es obligatorio desde el PR-06.
 
 - `series.name` (el mockup no tiene nombre de serie), y `author.bio` (biografía). `series.owner` ya no se omite: es obligatorio desde el PR-05 y entra con marcadores «Pendiente: …» hasta que la fase 0 dé los datos reales. `series.description` y `author.phrase` tienen valor provisional del mockup en el PR-04 y siguen pendientes de la fase 0.
-- `seo` de `books` y `series` (hasta el PR-06); si está, con los límites 60 y 155.
-- `details.pages`, `details.publicationDate` y el `isbn` de cada edición.
+- `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `books.links` (Goodreads).
+
+Un dato que falta no aparece en el JSON-LD (ver `web.md`, «Datos estructurados»).
 
 Salen del mockup:
 
