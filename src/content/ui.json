@@ -75,7 +75,7 @@
       "taxId": "NIF",
       "address": "Domicilio",
       "email": "Correo electrónico"
-    },
-    "updated": "Última actualización"
-  }
+    }
+  },
+  "updated": "Última actualización"
 }

@@ -91,11 +91,11 @@ Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjet
 
 **Tarjeta de libro** (`MediaBlock` `book`): antetítulo `premise.eyebrow` («Libro 1 · Diez relatos»), título (`h3`), `summary` y cubierta inclinada (`.cover`; la de Lamentos gira al otro lado), con `book.cover.alt`. Las acciones del slot (`.book-actions`), en este orden: «Ver en Amazon» (`AmazonButton`, posición `card`), «Leer un fragmento» (`bookActions.excerpt`, pestaña nueva con `rel="noopener"`) y «Ver los {count} relatos» (`home.seeStories`, con `details.stories`; enlace a la página del libro). Por debajo de 42rem la tarjeta se apila y el botón de compra ocupa todo el ancho; todo con 44 px de alto como mínimo y sin desplazamiento horizontal a 390 px.
 
-**Título y descripción.** Salen de `series.seo`, obligatorio. La fecha, `UpdatedDate` con `series.updated`, va bajo el contenido principal.
+**Título y descripción.** Salen de `series.seo`, obligatorio. La fecha, `UpdatedDate` con `series.updated`, va al final de la portada, en el bloque del autor, tras el enlace a su página.
 
 ### Página del autor
 
-`mic-llorente.astro`: `h1` con `author.name`; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
+`mic-llorente.astro`: `h1` con `author.name`; justo debajo, la fecha de actualización (`UpdatedDate` con `author.updated`), como en las legales; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
 
 ### Páginas legales
 

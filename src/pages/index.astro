@@ -7,13 +7,14 @@ import MediaBlock from '../components/MediaBlock.astro';
 import RichText from '../components/RichText.astro';
 import AmazonButton from '../components/AmazonButton.astro';
 import Faq from '../components/Faq.astro';
+import UpdatedDate from '../components/UpdatedDate.astro';
 import { ui } from '../lib/ui';
 import { bookSeries, graph, webSite } from '../lib/schema';
 
 // La colección tiene una sola entrada (serie.yaml).
 const [entry] = await getCollection('series');
 if (!entry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
-const { hero, description, booksBackground, seo, author, faq } = entry.data;
+const { hero, description, booksBackground, seo, author, faq, updated } = entry.data;
 
 // Las dos tarjetas, por su número en la serie.
 const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
@@ -139,7 +140,8 @@ const storiesLink = `${textLink} text-rose`;
   {/*
     Autor en dos líneas (no está en el mockup: tokens y medidas vecinas). Línea 1, el nombre, sin
     ser un titular; línea 2, la frase fija y el enlace a su página. Sin frase, solo nombre y enlace.
-    Después, la Faq de la serie, que con la lista vacía no pinta nada.
+    Cierra el bloque la fecha de actualización de la portada (series.updated). Después, la Faq de la
+    serie, que con la lista vacía no pinta nada.
   */}
   <div class="bg-ink px-gutter pb-[clamp(3rem,6vw,5rem)]">
     <div class="mx-auto max-w-container border-t border-line pt-[clamp(2rem,4vw,3rem)] text-center">
@@ -157,6 +159,7 @@ const storiesLink = `${textLink} text-rose`;
       >
         {ui.home.authorLink}
       </a>
+      <UpdatedDate date={updated} />
     </div>
     <Faq items={faq} />
   </div>

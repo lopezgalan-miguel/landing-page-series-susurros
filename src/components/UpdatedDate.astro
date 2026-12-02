@@ -1,0 +1,24 @@
+---
+// Fecha de última actualización (frontend.md, `UpdatedDate`): la etiqueta común `updated` de
+// ui.json y la fecha en un <time datetime="AAAA-MM-DD">. La usan la portada, el libro, el autor y
+// LegalPage. No está en el mockup: tokens del tema, etiqueta en rose y fecha en muted. Sin JS.
+import { ui } from '../lib/ui';
+
+interface Props {
+  date: Date;
+}
+
+const { date } = Astro.props;
+
+// La fecha de YAML (2026-12-01) llega como medianoche en UTC: se formatea en UTC, como la de
+// publicación de BookDetails, para que no salga el día anterior en una zona al oeste.
+const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' });
+// En la plantilla, la etiqueta y la fecha van separadas por un espacio en el HTML ({' '}), como en
+// Brand: sin él, el texto se lee pegado («actualización1 de…») en lectores de pantalla, buscadores
+// y al copiar.
+---
+
+<p class="mt-[.65rem] mb-0 text-[.875rem] text-muted">
+  <span class="font-semibold tracking-[.04em] text-rose">{ui.updated}</span>{' '}
+  <time datetime={date.toISOString().slice(0, 10)}>{dateFormat.format(date)}</time>
+</p>
