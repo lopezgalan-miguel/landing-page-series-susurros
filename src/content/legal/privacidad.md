@@ -1,7 +1,7 @@
 ---
 title: Privacidad
-description: Qué datos se recogen en este sitio web, con qué herramienta, cuánto tiempo se conservan y qué cookies usa.
-updated: 2026-12-01
+description: Qué se mide en este sitio web, con qué herramienta, qué datos se recogen, cuánto tiempo se conservan y qué cookies usa.
+updated: 2026-12-02
 ---
 
 ## Responsable
@@ -10,19 +10,29 @@ El responsable de este sitio web es su titular, cuyos datos figuran en el [aviso
 
 ## Qué se mide
 
-Hoy no se mide nada. En este sitio web no hay analítica ni seguimiento de las visitas: no se recoge qué páginas se abren, desde dónde ni con qué dispositivo.
+Se miden las visitas a las páginas del sitio y los clics en los botones «Ver en Amazon» y «Leer un fragmento». Nada más se mide.
 
 ## Con qué herramienta
 
-Ninguna. Este sitio web no usa ninguna herramienta de analítica ni de seguimiento.
+La medición la hace Umami, una herramienta de analítica autoalojada: funciona en un servidor propio, no en el de un tercero. No usa cookies ni identificadores persistentes.
+
+## Qué datos se recogen
+
+En cada visita se recoge la página, la procedencia, el navegador, el sistema operativo, el tipo de dispositivo, el idioma y el país aproximado. La dirección IP no se guarda.
+
+En cada clic en un botón se recoge además el libro, el formato y la posición del botón en la página.
 
 ## Cuánto tiempo se conservan los datos
 
-No se conserva ningún dato de navegación, porque no se recoge. Aquí no hay formularios ni cuentas, y no se pide ningún dato personal.
+Los datos de la medición se conservan 25 meses como máximo. Pasado ese plazo se eliminan.
 
 ## Cookies
 
-Este sitio web no usa cookies propias. Tampoco hay cookies de terceros, ni carga tipografías ni otros recursos desde dominios ajenos.
+Este sitio web no usa cookies propias. Tampoco usa cookies de terceros.
+
+## Enlaces a Amazon
+
+Los enlaces a Amazon llevan una etiqueta de Amazon Attribution que identifica el libro y la posición del botón, no al visitante.
 
 ## Sitios de terceros
 
@@ -34,4 +44,4 @@ El proveedor de alojamiento puede guardar registros técnicos de acceso, como la
 
 ## Cambios
 
-Esta página se actualizará antes de activar cualquier medición, para decir qué se mide, con qué herramienta y durante cuánto tiempo.
+Si cambia lo que se mide, la herramienta o el plazo de conservación, esta página se actualizará y mostrará la fecha del cambio.
