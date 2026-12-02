@@ -2,8 +2,8 @@
 // Botón de Amazon (frontend.md, «Componentes»): un enlace a la edición del libro con la URL
 // de lib/links.ts, en pestaña nueva con rel="noopener" y con el estilo .button del mockup. El
 // texto visible sale de ui.json; el nombre accesible empieza por él y sigue con el título del
-// libro (WCAG 2.5.3, como el aria-label del mockup). La posición se acepta ya, pero hasta el
-// PR-07 no lleva etiqueta de Attribution ni datos de analítica.
+// libro (WCAG 2.5.3, como el aria-label del mockup). La posición decide la etiqueta de
+// Attribution del enlace.
 import type { CollectionEntry } from 'astro:content';
 import { amazonLink, type Format } from '../lib/links';
 import { plainText } from '../lib/rich-text';
@@ -13,12 +13,12 @@ interface Props {
   book: CollectionEntry<'books'>;
   // Sin formato, la primera edición de la colección.
   format?: Format;
-  // Dónde va el botón: la usará el PR-07 para la etiqueta y el evento.
-  position?: 'card' | 'closing';
+  // Dónde va el botón: decide la etiqueta de Attribution.
+  position: 'card' | 'closing';
 }
 
-const { book, format } = Astro.props;
-const href = amazonLink(book.data, format);
+const { book, format, position } = Astro.props;
+const href = amazonLink(book.data, format, position);
 const label = `${ui.amazon.label} ${plainText(book.data.title)}`;
 ---
 

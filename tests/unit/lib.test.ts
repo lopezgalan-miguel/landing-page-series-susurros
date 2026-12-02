@@ -38,6 +38,88 @@ describe('amazonLink', () => {
   });
 });
 
+describe('amazonLink attribution', () => {
+  const editions = [
+    { format: 'kindle' as const, url: 'https://www.amazon.es/dp/A' },
+    { format: 'paperback' as const, url: 'https://www.amazon.es/dp/B' },
+  ];
+  const tagged = {
+    title: 'Libro',
+    editions,
+    attribution: {
+      card: 'maas=card1&ref_=aa_maas&tag=maas',
+      closing: 'maas=closing1&ref_=aa_maas&tag=maas',
+    },
+  };
+
+  it('adds the tag parameters of the position to the edition URL', () => {
+    expect(amazonLink(tagged, 'kindle', 'card')).toBe(
+      'https://www.amazon.es/dp/A?maas=card1&ref_=aa_maas&tag=maas',
+    );
+    const url = new URL(amazonLink(tagged, 'kindle', 'card'));
+    expect(`${url.origin}${url.pathname}`).toBe('https://www.amazon.es/dp/A');
+    expect([...url.searchParams.entries()]).toEqual([
+      ['maas', 'card1'],
+      ['ref_', 'aa_maas'],
+      ['tag', 'maas'],
+    ]);
+    const paperback = new URL(amazonLink(tagged, 'paperback', 'closing'));
+    expect(paperback.pathname).toBe('/dp/B');
+    expect(paperback.searchParams.get('maas')).toBe('closing1');
+  });
+
+  it('uses the first edition when there is no format, and still tags it', () => {
+    const url = new URL(amazonLink(tagged, undefined, 'card'));
+    expect(url.pathname).toBe('/dp/A');
+    expect(url.searchParams.get('maas')).toBe('card1');
+  });
+
+  it('gives different URLs for card and closing of the same book', () => {
+    const card = amazonLink(tagged, 'kindle', 'card');
+    const closing = amazonLink(tagged, 'kindle', 'closing');
+    expect(card).not.toBe(closing);
+    expect(card).toContain('maas=card1');
+    expect(card).not.toContain('closing1');
+    expect(closing).toContain('maas=closing1');
+    expect(closing).not.toContain('card1');
+    // Sin efectos: la colección no cambia y repetir la llamada da lo mismo.
+    expect(amazonLink(tagged, 'kindle', 'card')).toBe(card);
+    expect(editions[0]?.url).toBe('https://www.amazon.es/dp/A');
+  });
+
+  it('keeps the parameters the edition URL already has', () => {
+    const book = {
+      title: 'Libro',
+      editions: [{ format: 'kindle' as const, url: 'https://www.amazon.es/dp/A?th=1' }],
+      attribution: { card: 'tag=maas' },
+    };
+    const url = new URL(amazonLink(book, 'kindle', 'card'));
+    expect(url.searchParams.get('th')).toBe('1');
+    expect(url.searchParams.get('tag')).toBe('maas');
+    expect(url.pathname).toBe('/dp/A');
+    // La etiqueta va en la consulta, nunca detrás de un fragmento.
+    const withHash = {
+      ...book,
+      editions: [{ format: 'kindle' as const, url: 'https://www.amazon.es/dp/A#detalles' }],
+    };
+    const hashed = new URL(amazonLink(withHash, 'kindle', 'card'));
+    expect(hashed.searchParams.get('tag')).toBe('maas');
+    expect(hashed.hash).toBe('#detalles');
+  });
+
+  it('returns the edition URL unchanged without attribution or without that position', () => {
+    const plain = { title: 'Libro', editions };
+    expect(amazonLink(plain, 'kindle', 'card')).toBe('https://www.amazon.es/dp/A');
+    expect(amazonLink(plain, 'kindle', 'closing')).toBe('https://www.amazon.es/dp/A');
+    const onlyCard = { ...plain, attribution: { card: 'tag=maas' } };
+    expect(amazonLink(onlyCard, 'kindle', 'closing')).toBe('https://www.amazon.es/dp/A');
+    expect(amazonLink(onlyCard, 'kindle', 'card')).toContain('tag=maas');
+    expect(amazonLink({ ...plain, attribution: {} }, 'paperback', 'card')).toBe(
+      'https://www.amazon.es/dp/B',
+    );
+  });
+});
+
 describe('rich text', () => {
   it('turns *text* into italics and keeps line breaks', () => {
     expect(richTextParts('Un *libro*\notro')).toEqual([

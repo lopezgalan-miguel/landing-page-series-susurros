@@ -200,6 +200,30 @@ describe('content that must fail', () => {
     expect((await schema.safeParseAsync(data)).success).toBe(false);
   });
 
+  it('accepts an attribution tag made of parameters and rejects anything else', async () => {
+    const withTag = (tag: unknown) => ({ ...book(), attribution: { card: tag } });
+    // Forma real de la consola de Amazon Ads: mayúsculas, cifras y guiones bajos.
+    const real = 'maas=maas_adg_92547F5A3B7DB5E3E0C3F4BE8C0A1B01_afap_abs&ref_=aa_maas&tag=maas';
+    expect(await issuePaths(schema, withTag(real))).toEqual([]);
+    const both = { ...book(), attribution: { card: real, closing: 'maas=b&tag=maas' } };
+    expect(await issuePaths(schema, both)).toEqual([]);
+    expect(await issuePaths(schema, { ...book(), attribution: {} })).toEqual([]);
+    for (const bad of [
+      'https://www.amazon.es/dp/B0FVQFTXS6?maas=abc&tag=maas',
+      '?maas=abc&tag=maas',
+      'maas=abc#frag',
+      'maas=abc& tag=maas',
+      'maas',
+      'maas=abc&&tag=maas',
+      'maas=abc&',
+      '=abc',
+    ]) {
+      expect(await issuePaths(schema, withTag(bad)), bad).toEqual(['attribution.card']);
+    }
+    const closing = { ...book(), attribution: { closing: 'https://amazon.es/?tag=maas' } };
+    expect(await issuePaths(schema, closing)).toEqual(['attribution.closing']);
+  });
+
   it('rejects an image that does not exist', async () => {
     const data = book();
     data.cover = { image: '../../assets/books/no-existe.webp', alt: 'Portada' };
