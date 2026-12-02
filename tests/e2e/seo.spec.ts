@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { books, ui } from './support';
+import { books, series, ui } from './support';
 
 // SEO técnico sobre el sitio compilado (web.md, «SEO técnico»; especificación 006).
 // Los metadatos tienen que estar en el HTML servido (los lectores de enlaces no ejecutan
@@ -270,5 +270,307 @@ test.describe('indexing', () => {
       expect((await page.goto(path))?.status(), path).toBe(200);
       expect(await blocksIndexing(), path).toBe(false);
     }
+  });
+});
+
+// Datos estructurados (web.md, «Datos estructurados»): un único bloque JSON-LD por página, en el
+// HTML servido. Los valores esperados salen de src/content/ (el dominio, de `site`).
+const absolute = (path: string) => `${siteOrigin}${path}`;
+const homeLabel: string = ui.nav.items.find((item: { href: string }) => item.href === '/').label;
+const authorUrl = absolute(authorPath);
+
+const contentFile = (path: string) =>
+  readFileSync(new URL(`../../src/content/${path}`, import.meta.url), 'utf8');
+
+// Valor de una clave de primer nivel de YAML (o de la cabecera de un Markdown), sin comillas.
+const topLevel = (source: string, key: string) =>
+  new RegExp(`^${key}:\\s*['"]?(.*?)['"]?\\s*$`, 'm').exec(source)?.[1];
+
+// Elementos de una lista de primer nivel de YAML (editions, links): un objeto por guion.
+function yamlList(source: string, key: string): Record<string, string>[] {
+  const block = new RegExp(`^${key}:\\s*\\n((?:[ \\t]+.*\\n?)*)`, 'm').exec(source)?.[1] ?? '';
+  return block
+    .split(/^\s*-\s+/m)
+    .slice(1)
+    .map((item) =>
+      Object.fromEntries(
+        item
+          .split('\n')
+          .map((line) => /^\s*(\w+):\s*['"]?(.*?)['"]?\s*$/.exec(line))
+          .filter((match) => match !== null)
+          .map((match) => [match[1], match[2]]),
+      ),
+    );
+}
+
+const bookFormats: Record<string, string> = {
+  kindle: 'https://schema.org/EBook',
+  paperback: 'https://schema.org/Paperback',
+  hardcover: 'https://schema.org/Hardcover',
+};
+
+const bookData = books.map((entry, index) => {
+  const yaml = contentFile(`books/${entry.slug}.yaml`);
+  return {
+    ...entry,
+    position: index + 1,
+    number: Number(topLevel(yaml, 'number')),
+    summary: topLevel(yaml, 'summary'),
+    editions: yamlList(yaml, 'editions'),
+    links: yamlList(yaml, 'links'),
+  };
+});
+
+const legalPages = idsIn('legal', '.md').map((id) => ({
+  path: `/${id}/`,
+  title: topLevel(contentFile(`legal/${id}.md`), 'title'),
+}));
+
+type Node = Record<string, unknown> & { '@type': string };
+
+// El bloque JSON-LD de la página: uno solo, en el <head>, JSON válido con el contexto de
+// schema.org. Devuelve sus nodos (de @graph, o de la lista si es una lista de objetos).
+async function structuredData(page: Page, path: string): Promise<Node[]> {
+  const scripts = page.locator('script[type="application/ld+json"]');
+  await expect(scripts, path).toHaveCount(1);
+  await expect(page.locator('head script[type="application/ld+json"]'), path).toHaveCount(1);
+  const raw = (await scripts.textContent()) ?? '';
+  // Ningún texto puede cerrar el bloque: «<» va escapado.
+  expect(raw, path).not.toContain('<');
+  let parsed: unknown;
+  expect(() => (parsed = JSON.parse(raw)), `${path}: ${raw}`).not.toThrow();
+
+  const roots = (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[];
+  expect(roots.length, path).toBeGreaterThan(0);
+  const nodes: Node[] = [];
+  for (const root of roots) {
+    expect(root['@context'], `${path}: ${raw}`).toBe('https://schema.org');
+    if (Array.isArray(root['@graph'])) nodes.push(...(root['@graph'] as Node[]));
+    else nodes.push(root as Node);
+  }
+
+  // Un dato que falta no aparece: ninguna clave con null, cadena vacía, lista u objeto vacíos, y
+  // los textos van sin las marcas de las colecciones.
+  expect(emptyOrMarked(parsed), `${path}: ${raw}`).toEqual([]);
+  await expectMarkedIsVisible(page, path, parsed);
+  return nodes;
+}
+
+// Pares [clave, valor] de los textos del JSON; un elemento de una lista hereda la clave de la lista.
+function textLeaves(value: unknown, key = ''): [string, string][] {
+  if (typeof value === 'string') return [[key, value]];
+  if (Array.isArray(value)) return value.flatMap((item) => textLeaves(item, key));
+  if (value && typeof value === 'object')
+    return Object.entries(value).flatMap(([childKey, item]) => textLeaves(item, childKey));
+  return [];
+}
+
+// Sin la consulta ni el ancla: la etiqueta de Amazon Attribution (PR-07) no cambia el destino.
+const target = (url: string) => {
+  const parsed = new URL(url);
+  return `${parsed.origin}${parsed.pathname}`;
+};
+
+// No se marca nada que no esté visible (web.md, «Datos estructurados»): cada nombre y cada
+// descripción del JSON-LD se lee en el texto de la página; cada URL externa es un enlace de la
+// página, y cada URL propia, una de sus páginas indexables.
+async function expectMarkedIsVisible(page: Page, path: string, parsed: unknown) {
+  const text = await page.locator('body').evaluate((body) => {
+    const copy = body.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('script, style, template').forEach((element) => element.remove());
+    return (copy.textContent ?? '').replace(/\s+/g, ' ');
+  });
+  const links = (
+    await page
+      .locator('body a[href]')
+      .evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href))
+  ).map(target);
+
+  for (const [key, value] of textLeaves(parsed)) {
+    if (key === 'name' || key === 'description')
+      expect(text, `${path}: ${key} «${value}» no está en la página`).toContain(value);
+    if (key === '@context' || key === 'bookFormat' || !/^https?:\/\//.test(value)) continue;
+    const url = new URL(value);
+    if (url.origin === siteOrigin)
+      expect(pages, `${path}: ${value} no es una página indexable`).toContain(url.pathname);
+    else expect(links, `${path}: ${value} no es un enlace de la página`).toContain(target(value));
+  }
+}
+
+// Rutas de los valores vacíos o con marcas (*cursiva* o saltos de línea) dentro del JSON.
+function emptyOrMarked(value: unknown, at = '$'): string[] {
+  if (value === null || value === undefined) return [at];
+  if (typeof value === 'string') return value.trim() === '' || /[*\n]/.test(value) ? [at] : [];
+  if (Array.isArray(value))
+    return value.length === 0
+      ? [at]
+      : value.flatMap((item, i) => emptyOrMarked(item, `${at}[${i}]`));
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    return entries.length === 0
+      ? [at]
+      : entries.flatMap(([key, item]) => emptyOrMarked(item, `${at}.${key}`));
+  }
+  return [];
+}
+
+const types = (nodes: Node[]) => nodes.map((node) => node['@type']).sort();
+const only = (nodes: Node[], type: string) => {
+  const found = nodes.filter((node) => node['@type'] === type);
+  expect(found, `${type}: ${JSON.stringify(nodes)}`).toHaveLength(1);
+  return found[0] as Node;
+};
+
+// WebSite: la portada como URL, el idioma de la web y el nombre de la serie solo si existe.
+function expectWebSite(nodes: Node[], path: string) {
+  expect(only(nodes, 'WebSite'), path).toEqual({
+    '@type': 'WebSite',
+    ...(seriesName ? { name: seriesName } : {}),
+    url: absolute('/'),
+    inLanguage: 'es',
+  });
+}
+
+// Migas: portada («Inicio» de la navegación) y la página, con URL absolutas y posiciones desde 1.
+// La última miga es el nombre visible de la página: su h1.
+async function expectBreadcrumb(page: Page, nodes: Node[], name: string, path: string) {
+  await expect(page.locator('h1'), path).toHaveText(name);
+  expect(only(nodes, 'BreadcrumbList'), path).toEqual({
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: homeLabel, item: absolute('/') },
+      { '@type': 'ListItem', position: 2, name, item: absolute(path) },
+    ],
+  });
+}
+
+const authorReference = { '@type': 'Person', name: series.author, url: authorUrl };
+
+test.describe('structured data', () => {
+  test('the home page serves WebSite and BookSeries with both books in order, without breadcrumbs @no-js', async ({
+    page,
+  }) => {
+    expect(homeLabel).toBe('Inicio');
+    expect((await page.goto('/'))?.status()).toBe(200);
+    const nodes = await structuredData(page, '/');
+    expect(types(nodes)).toEqual(['BookSeries', 'WebSite']);
+    expectWebSite(nodes, '/');
+
+    const bookSeries = only(nodes, 'BookSeries');
+    expect(bookSeries.url).toBe(absolute('/'));
+    expect(bookSeries.author).toEqual(authorReference);
+    if (seriesName) expect(bookSeries.name).toBe(seriesName);
+    else expect(bookSeries).not.toHaveProperty('name');
+    expect(bookSeries.hasPart).toEqual(
+      bookData.map((entry) => ({
+        '@type': 'Book',
+        name: entry.title,
+        url: absolute(`/${entry.slug}/`),
+        position: entry.position,
+      })),
+    );
+    expect((bookSeries.hasPart as Node[]).map((part) => part.name)).toEqual([
+      'Susurros de terror',
+      'Lamentos de terror',
+    ]);
+  });
+
+  for (const entry of bookData) {
+    test(`the ${entry.slug} page serves Book with author, language, position, editions and breadcrumbs @no-js`, async ({
+      page,
+    }) => {
+      const path = `/${entry.slug}/`;
+      expect(entry.number).toBe(entry.position);
+      expect(entry.editions.length).toBeGreaterThan(0);
+      expect((await page.goto(path))?.status()).toBe(200);
+      const nodes = await structuredData(page, path);
+      expect(types(nodes)).toEqual(['Book', 'BreadcrumbList', 'WebSite']);
+      expectWebSite(nodes, path);
+      await expectBreadcrumb(page, nodes, entry.title, path);
+
+      const bookNode = only(nodes, 'Book');
+      expect(bookNode.name).toBe(entry.title);
+      expect(bookNode.url).toBe(absolute(path));
+      expect(bookNode.description).toBe(entry.summary);
+      expect(bookNode.author).toEqual(authorReference);
+      expect(bookNode.inLanguage).toBe('es');
+      expect(bookNode.position).toBe(entry.position);
+      expect(bookNode.isPartOf).toEqual({ '@type': 'BookSeries', url: absolute('/') });
+
+      // Una edición por formato de la colección, con su ISBN solo si existe y su enlace a Amazon.
+      expect(bookNode.workExample).toEqual(
+        entry.editions.map((edition) => ({
+          '@type': 'Book',
+          bookFormat: bookFormats[edition.format ?? ''],
+          ...(edition.isbn ? { isbn: edition.isbn } : {}),
+          url: edition.url,
+          inLanguage: 'es',
+        })),
+      );
+      for (const edition of bookNode.workExample as Node[])
+        expect(new URL(edition.url as string).hostname).toBe('www.amazon.es');
+
+      // Enlaces externos: Amazon y, si están en la colección, Goodreads y los demás.
+      expect(bookNode.sameAs).toEqual([
+        ...entry.editions.map((edition) => edition.url),
+        ...entry.links.map((link) => link.url),
+      ]);
+      if (entry.links.length === 0)
+        expect(JSON.stringify(bookNode.sameAs)).not.toMatch(/goodreads/i);
+
+      // Sin datos en la colección, no hay páginas, fecha ni ISBN inventados.
+      for (const key of ['numberOfPages', 'datePublished', 'dateModified', 'aggregateRating'])
+        expect(bookNode, key).not.toHaveProperty(key);
+    });
+  }
+
+  test('the author page serves ProfilePage with a Person and sameAs, and breadcrumbs @no-js', async ({
+    page,
+  }) => {
+    const profiles = yamlList(contentFile('series/serie.yaml'), '  profiles');
+    // Los perfiles crecerán en la fase 0: basta con que haya alguno y con que sean URL.
+    expect(profiles.length).toBeGreaterThan(0);
+    for (const profile of profiles) expect(profile.url).toMatch(/^https:\/\/\S+$/);
+    expect((await page.goto(authorPath))?.status()).toBe(200);
+    const nodes = await structuredData(page, authorPath);
+    expect(types(nodes)).toEqual(['BreadcrumbList', 'ProfilePage', 'WebSite']);
+    expectWebSite(nodes, authorPath);
+    await expectBreadcrumb(page, nodes, series.author, authorPath);
+
+    const person = only(nodes, 'ProfilePage').mainEntity as Node;
+    expect(person['@type']).toBe('Person');
+    expect(person.name).toBe(series.author);
+    expect(person.url).toBe(authorUrl);
+    expect(person.sameAs).toEqual(profiles.map((profile) => profile.url));
+  });
+
+  test('the legal pages serve WebSite and breadcrumbs with their own title @no-js', async ({
+    page,
+  }) => {
+    expect(legalPages.map((legal) => legal.path).sort()).toEqual([...legalPaths].sort());
+    for (const legal of legalPages) {
+      expect(legal.title, legal.path).toMatch(/\S/);
+      expect((await page.goto(legal.path))?.status(), legal.path).toBe(200);
+      const nodes = await structuredData(page, legal.path);
+      expect(types(nodes), legal.path).toEqual(['BreadcrumbList', 'WebSite']);
+      expectWebSite(nodes, legal.path);
+      await expectBreadcrumb(page, nodes, legal.title ?? '', legal.path);
+    }
+  });
+
+  test('every page but the home carries BreadcrumbList; the 404 only WebSite @no-js', async ({
+    page,
+  }) => {
+    for (const path of pages) {
+      expect((await page.goto(path))?.status(), path).toBe(200);
+      const nodes = await structuredData(page, path);
+      const breadcrumbs = nodes.filter((node) => node['@type'] === 'BreadcrumbList');
+      expect(breadcrumbs, path).toHaveLength(path === '/' ? 0 : 1);
+    }
+
+    expect((await page.goto('/no-existe/'))?.status()).toBe(404);
+    const nodes = await structuredData(page, '/no-existe/');
+    expect(types(nodes)).toEqual(['WebSite']);
+    expectWebSite(nodes, '/no-existe/');
   });
 });

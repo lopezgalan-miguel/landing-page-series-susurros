@@ -14,7 +14,8 @@ import MediaBlock from '../components/MediaBlock.astro';
 import StoryCarousel from '../components/StoryCarousel.astro';
 import { otherBookOf } from '../lib/books';
 import { getStoriesByBook } from '../lib/stories';
-import { ui } from '../lib/ui';
+import { homeLabel, ui } from '../lib/ui';
+import { book as bookNode, breadcrumbList, graph, webSite } from '../lib/schema';
 
 export const getStaticPaths = (async () => {
   const books = await getCollection('books');
@@ -29,7 +30,8 @@ const { title, summary, premise, closing, excerpt, seo } = book.data;
 const stories = await getStoriesByBook(book.id);
 // Frase fija de la serie: la misma fuente que la portada. Si falta, no se pinta.
 const [seriesEntry] = await getCollection('series');
-const seriesPhrase = seriesEntry?.data.description;
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const seriesPhrase = seriesEntry.data.description;
 
 // Otro libro del cierre (frontend.md, «Acciones del cierre»): el siguiente de la serie por number
 // (bookActions.nextBook) o, desde el último, el primero (bookActions.previousBook).
@@ -46,9 +48,29 @@ const otherBookLink = `${textLink} text-rose`;
 
 // title, descripción e imagen de Open Graph: los de seo, obligatorio.
 const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
+
+// JSON-LD (web.md, «Datos estructurados»): WebSite, el libro y las migas portada > libro.
+const structuredData = [
+  graph(
+    webSite(seriesEntry.data, Astro.site),
+    bookNode(book, seriesEntry.data, Astro.site),
+    breadcrumbList(
+      [
+        { name: homeLabel, path: '/' },
+        { name: title, path: `/${book.id}/` },
+      ],
+      Astro.site,
+    ),
+  ),
+];
 ---
 
-<Base title={pageTitle} description={pageDescription} image={pageImage}>
+<Base
+  title={pageTitle}
+  description={pageDescription}
+  image={pageImage}
+  structuredData={structuredData}
+>
   {/*
     Medidas de .story-explorer (márgenes laterales y arriba, con la altura de la cabecera fija) y
     de .story-shell (69rem de contenido) del mockup.

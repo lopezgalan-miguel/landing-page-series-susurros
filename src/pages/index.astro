@@ -8,6 +8,7 @@ import RichText from '../components/RichText.astro';
 import AmazonButton from '../components/AmazonButton.astro';
 import Faq from '../components/Faq.astro';
 import { ui } from '../lib/ui';
+import { bookSeries, graph, webSite } from '../lib/schema';
 
 // La colección tiene una sola entrada (serie.yaml).
 const [entry] = await getCollection('series');
@@ -20,6 +21,11 @@ const books = (await getCollection('books')).sort((a, b) => a.data.number - b.da
 // title, descripción e imagen de Open Graph (frontend.md, «Título y descripción»): los de seo,
 // obligatorio.
 const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
+
+// JSON-LD (web.md, «Datos estructurados»): WebSite y la serie con sus libros. Sin migas.
+const structuredData = [
+  graph(webSite(entry.data, Astro.site), bookSeries(entry.data, books, Astro.site)),
+];
 
 // Ancla de la sección de libros: destino del botón y del aviso del hero.
 const booksId = 'libros';
@@ -38,7 +44,12 @@ const excerptLink = `${textLink} text-[#eac5be]`;
 const storiesLink = `${textLink} text-rose`;
 ---
 
-<Base title={pageTitle} description={pageDescription} image={pageImage}>
+<Base
+  title={pageTitle}
+  description={pageDescription}
+  image={pageImage}
+  structuredData={structuredData}
+>
   <MediaBlock
     variant="hero"
     image={hero.image}
