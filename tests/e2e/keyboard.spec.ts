@@ -241,3 +241,93 @@ test.describe('story carousel with the keyboard', () => {
     expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(1);
   });
 });
+
+// Lo que se mueve en la página: elementos (y sus ::before y ::after) con transición o animación de
+// duración distinta de 0, elementos con desplazamiento suave y animaciones en curso (CSS o Web
+// Animations, también las lanzadas desde un script).
+async function motion(page: Page) {
+  return page.evaluate(() => {
+    const seconds = (value: string) =>
+      value
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => (part.endsWith('ms') ? parseFloat(part) / 1000 : parseFloat(part)));
+    const timed: string[] = [];
+    const smooth: string[] = [];
+    for (const el of document.querySelectorAll('*')) {
+      const name = `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').slice(0, 60)}`;
+      for (const pseudo of [null, '::before', '::after']) {
+        const style = getComputedStyle(el, pseudo);
+        const durations = [
+          ...seconds(style.transitionDuration),
+          ...seconds(style.animationDuration),
+        ].filter((value) => value !== 0);
+        if (durations.length) timed.push(`${name}${pseudo ?? ''}: ${durations.join(', ')}s`);
+      }
+      if (getComputedStyle(el).scrollBehavior === 'smooth') smooth.push(name);
+    }
+    return { timed, smooth, running: document.getAnimations().length };
+  });
+}
+
+test.describe('reduced motion', () => {
+  const [book] = books;
+
+  test('with reduced motion nothing animates or scrolls smoothly', async ({ page }) => {
+    for (const path of ['/', `/${book.slug}/`]) {
+      await test.step(path, async () => {
+        // Sin la preferencia la página sí se mueve: así la prueba no pasa por estar vacía.
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.goto(path);
+        await page.waitForLoadState('load');
+        const allowed = await motion(page);
+        expect(
+          allowed.smooth.some((name) => name.startsWith('html.')),
+          'desplazamiento suave en <html> sin la preferencia',
+        ).toBe(true);
+        expect(allowed.timed.length, 'transiciones sin la preferencia').toBeGreaterThan(0);
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.reload();
+        await page.waitForLoadState('load');
+        expect(await motion(page)).toEqual({ timed: [], smooth: [], running: 0 });
+
+        // Al bajar, la cabecera cambia de fondo (data-scrolled) sin transición.
+        await page.evaluate(() => window.scrollTo(0, 600));
+        await expect(page.locator('header[data-scrolled]')).toBeAttached();
+        expect(await motion(page)).toEqual({ timed: [], smooth: [], running: 0 });
+      });
+    }
+  });
+
+  test('the carousel arrows jump to the next story without animation', async ({ page }, {
+    project,
+  }) => {
+    test.skip(project.name !== 'mobile', 'El carrusel solo existe por debajo de 42rem');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/${book.slug}/`);
+    const next = page.getByRole('button', { name: ui.carousel.next });
+    await expect(next).toBeVisible();
+    const button = await next.elementHandle();
+
+    // La pulsación y la lectura van en el mismo turno: con animación, la lista seguiría en 0.
+    const moved = await page
+      .locator('main ol')
+      .first()
+      .evaluate((list, arrow) => {
+        const [first, second] = [...list.children] as HTMLElement[];
+        const step = second.offsetLeft - first.offsetLeft;
+        const before = list.scrollLeft;
+        (arrow as HTMLButtonElement).click();
+        return { before, after: list.scrollLeft, step };
+      }, button);
+    expect(moved.before).toBe(0);
+    expect(moved.step).toBeGreaterThan(0);
+    // Un paso de tarjeta exacto (1 px de margen por los subpíxeles).
+    expect(Math.abs(moved.after - moved.step)).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('status')).toHaveText(
+      `02 / ${String(book.stories).padStart(2, '0')}`,
+    );
+  });
+});
