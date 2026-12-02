@@ -36,7 +36,12 @@ export async function expectSoundPage(page: Page, path: string) {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 
-  // axe se ejecuta como script en la página: sin JavaScript no puede correr.
+  await expectNoSeriousViolations(page);
+}
+
+// axe se ejecuta como script en la página: sin JavaScript no puede correr. Solo falla con impacto
+// serious o critical.
+export async function expectNoSeriousViolations(page: Page) {
   if (test.info().project.use.javaScriptEnabled === false) return;
   const { violations } = await new AxeBuilder({ page }).analyze();
   const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
