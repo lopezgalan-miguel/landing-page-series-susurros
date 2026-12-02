@@ -131,10 +131,14 @@ export async function serveSite(
     if (url.origin === local) return route.continue();
 
     if (served.has(url.origin)) {
-      const response = await context.request.fetch(`${local}${url.pathname}${url.search}`, {
-        method: request.method(),
-        failOnStatusCode: false,
-      });
+      // Con muchas pruebas en paralelo, `pnpm preview` corta a veces una conexión (ECONNRESET):
+      // se repite la petición antes de dar la página por rota.
+      const fetchLocal = () =>
+        context.request.fetch(`${local}${url.pathname}${url.search}`, {
+          method: request.method(),
+          failOnStatusCode: false,
+        });
+      const response = await fetchLocal().catch(fetchLocal).catch(fetchLocal);
       return route.fulfill({ response });
     }
 

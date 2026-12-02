@@ -3,7 +3,7 @@
 // de lib/links.ts, en pestaña nueva con rel="noopener" y con el estilo .button del mockup. El
 // texto visible sale de ui.json; el nombre accesible empieza por él y sigue con el título del
 // libro (WCAG 2.5.3, como el aria-label del mockup). La posición decide la etiqueta de
-// Attribution del enlace.
+// Attribution del enlace. Los data-analytics-* son el evento amazon_click que envía Analytics.
 import type { CollectionEntry } from 'astro:content';
 import { amazonLink, type Format } from '../lib/links';
 import { plainText } from '../lib/rich-text';
@@ -19,6 +19,8 @@ interface Props {
 
 const { book, format, position } = Astro.props;
 const href = amazonLink(book.data, format, position);
+// El formato de la edición enlazada: sin formato, el de la primera.
+const linkedFormat = format ?? book.data.editions[0]?.format;
 const label = `${ui.amazon.label} ${plainText(book.data.title)}`;
 ---
 
@@ -28,6 +30,10 @@ const label = `${ui.amazon.label} ${plainText(book.data.title)}`;
   target="_blank"
   rel="noopener"
   aria-label={label}
+  data-analytics-event="amazon_click"
+  data-analytics-book={book.id}
+  data-analytics-format={linkedFormat}
+  data-analytics-position={position}
 >
   {ui.amazon.label}
 </a>

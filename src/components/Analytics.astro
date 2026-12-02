@@ -1,6 +1,7 @@
 ---
 // Analítica sin cookies (frontend.md, «Comportamiento · Analítica»; ADR-009). No pinta marcado:
-// solo el script, empaquetado por Astro, que envía la visita al cargar. Solo actúa si hay punto de
+// solo el script, empaquetado por Astro, que envía la visita al cargar y el evento al pulsar un
+// elemento con data-analytics-event. Solo actúa si hay punto de
 // envío e identificador del sitio y la página se sirve desde el host de `site`; en dev, preview u
 // otro host no envía nada. No usa cookies ni almacenamiento y no carga nada de otro dominio.
 ---
@@ -9,6 +10,7 @@
   import { PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID } from 'astro:env/client';
   import {
     analyticsConfig,
+    eventBody,
     isProductionHost,
     visitBody,
     type AnalyticsConfig,
@@ -44,7 +46,21 @@
     }
   }
 
+  // Pulsar un enlace es el clic (ratón, Intro o con Ctrl o Cmd) o el botón central (auxclick);
+  // el derecho abre el menú contextual y no cuenta. Se leen los data-analytics-* en el momento
+  // del clic y nunca se cancela ni se detiene: el enlace abre su destino como sin script.
+  function track(config: AnalyticsConfig, event: MouseEvent) {
+    if (event.type === 'auxclick' && event.button !== 1) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const element = target?.closest<HTMLElement>('[data-analytics-event]');
+    const body = element && eventBody(config, pageInfo(), element.dataset);
+    if (body) send(config, body);
+  }
+
   if (config && isProductionHost(location.host, import.meta.env.SITE)) {
     send(config, visitBody(config, pageInfo()));
+    for (const type of ['click', 'auxclick'] as const) {
+      document.addEventListener(type, (event) => track(config, event));
+    }
   }
 </script>

@@ -148,7 +148,14 @@ const structuredData = [
         text={closing.text}
       >
         <AmazonButton book={book} position="closing" />
-        <a class={excerptLink} href={excerpt} target="_blank" rel="noopener">
+        <a
+          class={excerptLink}
+          href={excerpt}
+          target="_blank"
+          rel="noopener"
+          data-analytics-event="excerpt_click"
+          data-analytics-book={book.id}
+        >
           {ui.bookActions.excerpt}
         </a>
         <a class={otherBookLink} href={`/${other.book.id}/`}>

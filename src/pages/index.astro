@@ -125,7 +125,14 @@ const storiesLink = `${textLink} text-rose`;
             text={book.data.summary}
           >
             <AmazonButton book={book} position="card" />
-            <a class={excerptLink} href={book.data.excerpt} target="_blank" rel="noopener">
+            <a
+              class={excerptLink}
+              href={book.data.excerpt}
+              target="_blank"
+              rel="noopener"
+              data-analytics-event="excerpt_click"
+              data-analytics-book={book.id}
+            >
               {ui.bookActions.excerpt}
             </a>
             <a class={storiesLink} href={`/${book.id}/`}>
