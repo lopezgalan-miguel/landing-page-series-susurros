@@ -43,6 +43,20 @@ jobs:
       - name: Pruebas e2e
         run: pnpm test:e2e
 
+      # Presupuestos de lighthouserc.json sobre dist/. Si se rompe uno, el paso falla y el PR no pasa.
+      # Chrome ya viene en ubuntu-latest.
+      - name: Lighthouse
+        run: pnpm lighthouse
+
+      - name: Subir informe de Lighthouse
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: .lighthouseci/
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Subir informe de Playwright
         if: failure()
         uses: actions/upload-artifact@v4

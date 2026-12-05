@@ -15,6 +15,7 @@ export default defineConfig(
       'playwright-report/',
       'blob-report/',
       'coverage/',
+      '.lighthouseci/',
     ],
   },
   js.configs.recommended,

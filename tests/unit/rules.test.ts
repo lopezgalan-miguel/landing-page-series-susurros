@@ -29,3 +29,31 @@ describe('repository rules', () => {
     ).not.toThrow();
   });
 });
+
+// Presupuestos de web.md («Rendimiento y accesibilidad»): Lighthouse CI los afirma como error y la
+// CI lo ejecuta en cada PR, así que un presupuesto roto hace fallar el PR.
+describe('performance budgets', () => {
+  it('lighthouserc.json fails on every budget of web.md', () => {
+    const config = JSON.parse(readFileSync(path.join(root, 'lighthouserc.json'), 'utf8')) as {
+      ci: { assert: { assertMatrix: { assertions: Record<string, [string, object]> }[] } };
+    };
+    const assertions = Object.assign(
+      {},
+      ...config.ci.assert.assertMatrix.map((entry) => entry.assertions),
+    ) as Record<string, [string, object]>;
+    expect(assertions).toMatchObject({
+      'categories:performance': ['error', { minScore: 0.95 }],
+      'categories:seo': ['error', { minScore: 1 }],
+      'categories:accessibility': ['error', { minScore: 0.95 }],
+      'largest-contentful-paint': ['error', { maxNumericValue: 2500 }],
+      'cumulative-layout-shift': ['error', { maxNumericValue: 0.1 }],
+      'resource-summary:total:size': ['error', { maxNumericValue: 500 * 1024 }],
+    });
+  });
+
+  it('the CI runs pnpm lighthouse after the build and lets it fail the job', () => {
+    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    expect(ci).toMatch(/pnpm build[\s\S]*run: pnpm lighthouse/);
+    expect(ci).not.toMatch(/continue-on-error/);
+  });
+});

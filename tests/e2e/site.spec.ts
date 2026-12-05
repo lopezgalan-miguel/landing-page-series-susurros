@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { ui } from './support';
+import { expectNoSeriousViolations, ui } from './support';
 
 test.describe('404 page', () => {
-  test('shows the site 404 with a link to the home page @no-js', async ({ page }) => {
+  // axe se salta en el proyecto sin JavaScript (expectNoSeriousViolations): aquí corre a 390 y 1440.
+  test('shows an accessible site 404 with a link to the home page @no-js', async ({ page }) => {
     expect((await page.goto('/no-existe/'))?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(ui.notFound.heading);
+    await expectNoSeriousViolations(page);
     await page.getByRole('link', { name: ui.notFound.homeLink }).click();
     await expect(page).toHaveURL('/');
   });

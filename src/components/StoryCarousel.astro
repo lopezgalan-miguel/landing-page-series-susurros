@@ -39,7 +39,10 @@ const buttonClass =
       <path d={arrows[0].icon} fill="none" stroke="currentColor" stroke-width="1.5"></path>
     </svg>
   </button>
-  <p class="min-w-[4.75rem] text-center font-serif text-[1.4rem] leading-none font-normal text-muted tabular-nums lining-nums">
+  <p
+    role="status"
+    class="min-w-[4.75rem] text-center font-serif text-[1.4rem] leading-none font-normal text-muted tabular-nums lining-nums"
+  >
     <span class="text-rose" data-current>
       {twoDigits(1)}
     </span>{' '}
@@ -85,14 +88,26 @@ const buttonClass =
       return Math.min(total - 1, Math.max(0, Math.round(list.scrollLeft / step)));
     };
 
+    // Un botón desactivado pierde el foco y el navegador lo deja en el <body>. Si la flecha que se
+    // desactiva lo tenía, pasa a la contraria (o a la lista si también está desactivada) sin mover
+    // la página. Si el foco estaba en otro sitio (al deslizar con el dedo), no se toca.
+    const setDisabled = (arrow: HTMLButtonElement, disabled: boolean, other: HTMLButtonElement) => {
+      if (disabled && document.activeElement === arrow) {
+        (other.disabled ? list : other).focus({ preventScroll: true });
+      }
+      arrow.disabled = disabled;
+    };
+
     let scheduled = false;
 
     const sync = () => {
       scheduled = false;
       const index = indexOf(stepOf());
-      current.textContent = String(index + 1).padStart(2, '0');
-      previous.disabled = index === 0;
-      next.disabled = index >= total - 1;
+      // Solo se escribe cuando cambia: el contador es una región viva y cada escritura se anuncia.
+      const label = String(index + 1).padStart(2, '0');
+      if (current.textContent !== label) current.textContent = label;
+      setDisabled(previous, index === 0, next);
+      setDisabled(next, index >= total - 1, previous);
     };
 
     const scheduleSync = () => {

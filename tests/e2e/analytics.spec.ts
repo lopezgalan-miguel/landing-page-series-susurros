@@ -176,7 +176,7 @@ test('outside production (localhost) nothing is sent, also when clicking the but
 });
 
 // Presupuesto de web.md: el JavaScript propio de cada página, comprimido con gzip.
-test('every page ships less than 10 KB of own JavaScript, gzipped', async ({ page }) => {
+test('every page ships at most 10 KB of own JavaScript, gzipped', async ({ page }) => {
   const budget = 10 * 1024;
   const local = new URL(test.info().project.use.baseURL ?? '').origin;
 
@@ -197,6 +197,6 @@ test('every page ships less than 10 KB of own JavaScript, gzipped', async ({ pag
       .evaluateAll((scripts) => scripts.map((script) => script.textContent ?? ''));
     const sources = [...inline.map((code) => Buffer.from(code)), ...(await Promise.all(files))];
     const gzipped = sources.reduce((total, code) => total + gzipSync(code).length, 0);
-    expect(gzipped, path).toBeLessThan(budget);
+    expect(gzipped, path).toBeLessThanOrEqual(budget);
   }
 });

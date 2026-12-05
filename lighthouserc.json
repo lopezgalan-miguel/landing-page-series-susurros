@@ -1,0 +1,30 @@
+{
+  "ci": {
+    "collect": {
+      "staticDistDir": "./dist",
+      "url": ["/", "/susurros-de-terror/", "/mic-llorente/"],
+      "numberOfRuns": 3
+    },
+    "assert": {
+      "assertMatrix": [
+        {
+          "matchingUrlPattern": ".*",
+          "assertions": {
+            "categories:performance": ["error", { "minScore": 0.95 }],
+            "categories:seo": ["error", { "minScore": 1 }],
+            "categories:accessibility": ["error", { "minScore": 0.95 }],
+            "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+            "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+            "resource-summary:script:size": ["error", { "maxNumericValue": 10240 }]
+          }
+        },
+        {
+          "matchingUrlPattern": "^http://localhost:\\d+/$",
+          "assertions": {
+            "resource-summary:total:size": ["error", { "maxNumericValue": 512000 }]
+          }
+        }
+      ]
+    }
+  }
+}
