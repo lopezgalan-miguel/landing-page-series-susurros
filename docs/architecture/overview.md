@@ -24,7 +24,7 @@ Alcance realista: una web nueva de un libro autopublicado puede dominar las bús
 | JavaScript | Ninguno para el contenido; solo navegación, carrusel y analítica |
 | Idioma | Código en inglés; textos y URL en castellano (ADR-015) |
 | Pruebas | Vitest, Playwright sobre el sitio compilado, axe y Lighthouse CI |
-| Alojamiento | Hostinger, sirviendo los archivos de `dist/` |
+| Alojamiento | VPS de Hostinger: Caddy sirve los archivos de `dist/` |
 | Despliegue | GitHub Actions compila y publica en cada merge a `main` |
 | Medición | Analítica sin cookies y Amazon Attribution |
 
