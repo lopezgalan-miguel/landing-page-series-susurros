@@ -99,7 +99,7 @@ Desde el PR-07 la web mide con Umami autoalojado (ADR-009, aplicado su defecto).
 
 Accesibilidad: WCAG 2.2 nivel AA. Contraste suficiente sobre el fondo oscuro, foco visible, navegación completa con teclado, áreas táctiles de 44 px (salvo los enlaces dentro de un párrafo, exentos como en WCAG 2.5.8), texto alternativo en todas las imágenes y respeto de la preferencia de movimiento reducido.
 
-Movimiento reducido (`prefers-reduced-motion: reduce`) significa ninguna animación ni transición y ningún desplazamiento suave, ni en CSS (`scroll-behavior`) ni en los scripts (`scrollBy` y similares con `behavior: 'auto'`).
+Movimiento reducido (`prefers-reduced-motion: reduce`) significa ninguna animación ni transición y ningún desplazamiento suave, ni en CSS (`scroll-behavior`) ni en los scripts (`scrollBy` y similares con `behavior: 'auto'`). Tampoco la aparición al hacer scroll (`reveal`, spec 015): todo se ve directamente.
 
 Cómo se comprueba cada presupuesto: Lighthouse CI (`pnpm lighthouse`) mide en móvil la portada, `/susurros-de-terror/` y `/mic-llorente/` sobre `dist/`, con los umbrales en `lighthouserc.json`: LCP, CLS, las tres puntuaciones, el peso de la portada en la primera carga y el JavaScript propio. El INP no se afirma: es una métrica de campo y un laboratorio no la mide. La accesibilidad se prueba además con axe en todas las páginas con `Base` (también la 404), a 390 y 1440 px, y con las pruebas de teclado.
 

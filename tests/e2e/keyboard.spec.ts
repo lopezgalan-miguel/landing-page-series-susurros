@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { books, ui } from './support';
 
 // Teclado, foco visible y movimiento reducido (especificación 008). Pocas pruebas (ADR-018).
@@ -84,4 +84,29 @@ test('with reduced motion nothing animates or scrolls smoothly', async ({ page }
       }).length,
   );
   expect(moving).toBe(0);
+});
+
+// La línea de tiempo de vista más cercana: la del propio elemento o la de un antecesor.
+const viewTimeline = (locator: Locator) =>
+  locator.evaluate((el) => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      const timeline = getComputedStyle(node).animationTimeline;
+      if (timeline.includes('view')) return timeline;
+    }
+    return '';
+  });
+
+test('blocks appear on scroll, the first screen does not', async ({ page }) => {
+  await page.goto('/');
+  expect(await viewTimeline(page.getByRole('heading', { level: 1 }))).toBe('');
+  expect(await viewTimeline(page.getByRole('heading', { level: 3 }).first())).toContain('view');
+
+  await page.goto(`/${book.slug}/`);
+  expect(await viewTimeline(page.getByRole('heading', { level: 1 }))).toBe('');
+  // Por debajo de 42rem (672 px) los relatos van en el carrusel y no aparecen al hacer scroll.
+  const desktop = (page.viewportSize()?.width ?? 0) >= 672;
+  expect(await viewTimeline(page.locator('ol > li h2').first())).toBe(desktop ? 'view()' : '');
+  expect(
+    await viewTimeline(page.getByRole('heading', { level: 2, name: ui.bookDetails.heading })),
+  ).toContain('view');
 });

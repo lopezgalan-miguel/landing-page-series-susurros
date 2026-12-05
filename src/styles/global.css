@@ -106,3 +106,31 @@
     outline-offset: 5px;
   }
 }
+
+/*
+ * Aparición al hacer scroll (spec 015; frontend.md, «Aparición al hacer scroll»): el bloque pasa de
+ * transparente y 1.25rem más abajo a su sitio mientras entra en pantalla, ligado al scroll. Solo
+ * con movimiento y donde hay líneas de tiempo de vista: si no, se ve directamente.
+ */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+}
+
+@utility reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      /*
+       * Propiedades sueltas, sin el atajo animation: el minificador las juntaría con
+       * animation-timeline en un atajo que el navegador no acepta y descartaría la regla.
+       */
+      animation-name: reveal;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 10rem;
+    }
+  }
+}
