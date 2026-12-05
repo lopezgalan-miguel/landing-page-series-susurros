@@ -123,6 +123,7 @@ const storiesLink = `${textLink} text-rose`;
             heading={book.data.title}
             headingLevel="h3"
             text={book.data.summary}
+            href={`/${book.id}/`}
           >
             <AmazonButton book={book} position="card" />
             <a
