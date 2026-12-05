@@ -1,7 +1,6 @@
 ---
 title: Privacidad
 description: Qué se mide en este sitio web, con qué herramienta, qué datos se recogen, cuánto tiempo se conservan y qué cookies usa.
-updated: 2026-12-02
 ---
 
 ## Responsable

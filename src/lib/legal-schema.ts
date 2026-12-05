@@ -8,8 +8,6 @@ export const legalSchema = z.strictObject({
   // Es el h1 y el <title> de la página.
   title: text.max(60),
   description: text.max(155),
-  // Fecha de la última actualización del texto; YAML la convierte en Date, como publicationDate.
-  updated: z.date(),
 });
 
 export type Legal = z.infer<typeof legalSchema>;

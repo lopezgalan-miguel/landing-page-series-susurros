@@ -22,13 +22,11 @@ author:
   profiles:
     - name: Web del autor
       url: https://micllorente.com/
-  updated: 2026-12-02
 faq: []
 seo:
   title: El miedo tiene voz · Mic Llorente
   description: Descubre Susurros de terror y Lamentos de terror, dos libros de Mic Llorente. Lee un fragmento y encuentra tu próxima lectura de terror.
   image: ../../assets/og/series.jpg
-updated: 2026-12-02
 owner:
   name: 'Pendiente: nombre y apellidos o razón social del titular'
   taxId: 'Pendiente: NIF del titular'

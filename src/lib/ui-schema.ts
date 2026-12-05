@@ -78,9 +78,6 @@ export const uiSchema = z.strictObject({
     ownerHeading: text,
     ownerLabels: z.strictObject({ name: text, taxId: text, address: text, email: text }),
   }),
-  // Etiqueta común de la fecha de última actualización (PR-06), que pinta UpdatedDate en la
-  // portada, los libros, el autor y las legales. Sustituye a legal.updated.
-  updated: text,
 });
 
 export type Ui = z.infer<typeof uiSchema>;

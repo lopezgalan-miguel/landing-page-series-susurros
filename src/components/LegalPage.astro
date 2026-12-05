@@ -1,11 +1,10 @@
 ---
 // Página legal (frontend.md, «Páginas legales»): Base con el título y la descripción de la
-// entrada de `legal`, h1 con el título, fecha de actualización (UpdatedDate), el slot (el aviso
+// entrada de `legal`, h1 con el título, el slot (el aviso
 // legal pone ahí el bloque del titular) y el cuerpo Markdown renderizado. Sin textos propios: todo
 // sale de la entrada y de ui.json.
 import { getCollection, getEntry, render } from 'astro:content';
 import Base from '../layouts/Base.astro';
-import UpdatedDate from './UpdatedDate.astro';
 import { homeLabel } from '../lib/ui';
 import { breadcrumbList, graph, webSite } from '../lib/schema';
 
@@ -16,7 +15,7 @@ interface Props {
 const { id } = Astro.props;
 const entry = await getEntry('legal', id);
 if (!entry) throw new Error(`Falta la entrada «${id}» de la colección legal.`);
-const { title, description, updated } = entry.data;
+const { title, description } = entry.data;
 const { Content } = await render(entry);
 
 // JSON-LD (web.md, «Datos estructurados»): WebSite y las migas portada > página legal.
@@ -55,7 +54,6 @@ const body = [
       <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-balance text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
         {title}
       </h1>
-      <UpdatedDate date={updated} />
       <slot />
       <div class={body}>
         <Content />
