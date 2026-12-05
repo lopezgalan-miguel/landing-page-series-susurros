@@ -33,7 +33,7 @@ rompe la compilación).
 
 ---
 
-### Tarea 1: Quitar la fecha
+### Task 1: Quitar la fecha
 
 **Ficheros:**
 - Modificar: `docs/architecture/web.md` (línea de «Contenido de cada página» sobre la fecha),
@@ -85,7 +85,7 @@ test.describe('last update date', () => {
 
 - [ ] **Paso 6: commit.** `PR-14: Fuera la fecha de última actualización de todas las páginas (ADR-019)`.
 
-### Tarea 2: Cierre
+### Task 2: Cierre
 
 - [ ] **Paso 1:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` y
   `pnpm lighthouse`: todo en verde.
