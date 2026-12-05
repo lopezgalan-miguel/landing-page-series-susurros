@@ -103,6 +103,10 @@ Los campos de cada colección están en [content-model.md](content-model.md).
 
 **Aceptada.** Las pruebas cubren solo el comportamiento visible y las reglas críticas: que cada página se pinte entera (también sin JavaScript), el selector de libro, el carrusel, la navegación, la 404, axe, las reglas del contenido que harían publicar algo roto y las reglas del repositorio. No se comparan estilos con el mockup (eso se revisa en QA), no se prueba cada variante de un esquema, ninguna prueba unitaria compila el proyecto (ya lo hace `pnpm build`) y no se prueban los helpers de prueba. Cada tarea añade pocas pruebas. Sustituye a la batería que se había acumulado en los PR-01 a PR-03: unas 3000 pruebas y 22 900 líneas para unas 1400 de código, con una CI de 18 minutos. El detalle está en [web.md](web.md#pruebas).
 
+## ADR-019 · Sin fecha de última actualización
+
+**Aceptada.** Ninguna página muestra la fecha de última actualización. Se había puesto en el PR-06 como señal de contenido al día para buscadores y respuestas de IA, pero el autor no le ve sentido para el lector y no le gusta cómo queda. La señal que se pierde es menor: la fecha no iba ni al JSON-LD (ADR-013) ni al sitemap. Desaparecen `UpdatedDate`, la etiqueta `updated` de `ui.json` y los campos `updated` del contenido. Sustituye al criterio del PR-06 y a la regla de `web.md` que pedía la fecha visible.
+
 ## Fuentes
 
 - [Optimizing your website for generative AI features on Google Search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide), Google Search Central

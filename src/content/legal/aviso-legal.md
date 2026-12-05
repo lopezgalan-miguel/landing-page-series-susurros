@@ -1,7 +1,6 @@
 ---
 title: Aviso legal
 description: Quién es el titular de este sitio web, para qué sirve y en qué condiciones se pueden usar sus textos e imágenes.
-updated: 2026-12-01
 ---
 
 ## Objeto del sitio

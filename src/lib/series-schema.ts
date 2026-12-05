@@ -29,8 +29,6 @@ export const seriesSchema = ({ image }: SchemaContext) =>
       phrase: text.optional(),
       bio: text.optional(),
       profiles: z.array(link),
-      // Fecha de la última actualización de la página del autor.
-      updated: z.date(),
     }),
     faq,
     // Datos del titular del sitio (aviso legal): los cuatro son obligatorios. Son texto, no
@@ -38,8 +36,6 @@ export const seriesSchema = ({ image }: SchemaContext) =>
     owner: z.strictObject({ name: text, taxId: text, address: text, email: text }),
     // Los mismos límites e imagen de Open Graph que en books.
     seo: seoWithImage(image),
-    // Fecha de la última actualización de la portada.
-    updated: z.date(),
   });
 
 export type Series = z.infer<ReturnType<typeof seriesSchema>>;

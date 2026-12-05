@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectNoSeriousViolations, ui } from './support';
+import { expectNoSeriousViolations, sitePages, ui } from './support';
 
 test.describe('404 page', () => {
   // axe se salta en el proyecto sin JavaScript (expectNoSeriousViolations): aquí corre a 390 y 1440.
@@ -21,6 +21,15 @@ test.describe('main navigation', () => {
       await expect(page).toHaveURL(href);
       await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(ui.notFound.heading);
       await expect(nav.locator('[aria-current="page"]')).toHaveText(label);
+    }
+  });
+});
+
+test.describe('last update date', () => {
+  test('no page shows a last update date (ADR-019) @no-js', async ({ page }) => {
+    for (const path of sitePages) {
+      await page.goto(path);
+      await expect(page.getByText('Última actualización'), path).toHaveCount(0);
     }
   });
 });

@@ -141,14 +141,6 @@ describe('real content', () => {
       createHash('sha256').update(readFileSync(data.seo.image.src)).digest('hex'),
     );
     expect(new Set(hashes).size).toBe(withSeo.length);
-    for (const updated of [
-      series.updated,
-      series.author.updated,
-      ...books.map((b) => b.data.updated),
-    ]) {
-      expect(updated).toBeInstanceOf(Date);
-      expect(Number.isNaN((updated as Date).getTime())).toBe(false);
-    }
   });
 
   it('does not repeat a title or a description between pages', async () => {
@@ -241,20 +233,13 @@ describe('content that must fail', () => {
     expect((await seriesSchemaForTests.safeParseAsync(withoutOwner)).success).toBe(false);
   });
 
-  it('rejects a book or a series entry without seo or without an update date', async () => {
+  it('rejects a book or a series entry without seo', async () => {
     const without = (data: Record<string, unknown>, key: string) =>
       Object.fromEntries(Object.entries(data).filter(([name]) => name !== key));
     const bookWithout = (key: string) => without(book(), key);
     const seriesWithout = (key: string) => without(rawSeries(), key);
-    const seriesWithoutAuthorDate = rawSeries();
-    delete seriesWithoutAuthorDate.author.updated;
     expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo']);
-    expect(await issuePaths(schema, bookWithout('updated'))).toEqual(['updated']);
     expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo']);
-    expect(await issuePaths(seriesSchemaForTests, seriesWithout('updated'))).toEqual(['updated']);
-    expect(await issuePaths(seriesSchemaForTests, seriesWithoutAuthorDate)).toEqual([
-      'author.updated',
-    ]);
   });
 
   it('rejects an SEO image that does not measure exactly 1200 × 630', async () => {

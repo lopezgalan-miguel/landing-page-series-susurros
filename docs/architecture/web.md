@@ -19,7 +19,7 @@
 
 - El primer párrafo responde a la pregunta que trae al visitante, con datos concretos.
 - Un solo `h1`; titulares en forma de pregunta donde encaje.
-- Fecha de última actualización visible, con la etiqueta común `updated` de `ui.json`. La de la portada, los libros y el autor sale del campo `updated` de su entrada (`series`, `books` y `series.author`); la de las legales, del `updated` de su entrada.
+- Sin fecha de última actualización visible en ninguna página (ADR-019).
 - La frase fija de la serie y la del autor, sin variaciones: la de la serie aparece idéntica en la portada y en las dos páginas de libro; la del autor, en la portada y en su página.
 - Solo reseñas reales, con nombre y procedencia.
 
