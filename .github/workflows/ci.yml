@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [develop]
+  # El despliegue (deploy.yml) la ejecuta entera antes de publicar.
+  workflow_call:
 
 permissions:
   contents: read

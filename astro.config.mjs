@@ -4,8 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 // https://docs.astro.build/en/reference/configuration-reference/
 export default defineConfig({
-  // Único sitio del repositorio donde aparece el dominio (ADR-003). Provisional hasta el PR-09.
-  site: 'https://example.com',
+  // Único sitio del repositorio donde aparece el dominio (ADR-003). Dirección temporal del VPS, con
+  // noindex en el servidor, hasta tener el dominio definitivo.
+  site: 'https://susurros.189-105-35-123.sslip.io',
   output: 'static',
   env: {
     // Analítica (ADR-009): datos de despliegue públicos, no secretos. Se pueden sustituir con
