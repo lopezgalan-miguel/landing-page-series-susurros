@@ -40,7 +40,7 @@ actualizado).
 
 ---
 
-### Tarea 1: Enlace estirado en la tarjeta
+### Task 1: Enlace estirado en la tarjeta
 
 **Ficheros:**
 - Modificar: `src/components/MediaBlock.astro` (Props, composición `book`, titular)
@@ -112,7 +112,7 @@ git add src/components/MediaBlock.astro src/pages/index.astro tests/e2e/series.s
 git commit -m "PR-13: Toda la tarjeta de libro lleva a su página; Amazon y el fragmento, por encima"
 ```
 
-### Tarea 2: Cierre
+### Task 2: Cierre
 
 - [ ] **Paso 1:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` y
   `pnpm lighthouse`: todo en verde.
