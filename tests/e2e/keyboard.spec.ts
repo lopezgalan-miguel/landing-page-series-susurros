@@ -110,3 +110,16 @@ test('blocks appear on scroll, the first screen does not', async ({ page }) => {
     await viewTimeline(page.getByRole('heading', { level: 2, name: ui.bookDetails.heading })),
   ).toContain('view');
 });
+
+test('printing shows every block, also those not scrolled into view yet', async ({ page }) => {
+  await page.emulateMedia({ media: 'print' });
+  await page.goto(`/${book.slug}/`);
+  // Ningún bloque lleva la aparición al imprimir: si la llevara, saldría con opacidad 0.
+  const animated = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).animationName === 'reveal',
+      ).length,
+  );
+  expect(animated).toBe(0);
+});

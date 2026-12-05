@@ -110,7 +110,8 @@
 /*
  * Aparición al hacer scroll (spec 015; frontend.md, «Aparición al hacer scroll»): el bloque pasa de
  * transparente y 1.25rem más abajo a su sitio mientras entra en pantalla, ligado al scroll. Solo
- * con movimiento y donde hay líneas de tiempo de vista: si no, se ve directamente.
+ * en pantalla (al imprimir, lo no visto saldría en blanco), con movimiento y donde hay líneas de
+ * tiempo de vista: si no, se ve directamente.
  */
 @keyframes reveal {
   from {
@@ -120,7 +121,7 @@
 }
 
 @utility reveal {
-  @media (prefers-reduced-motion: no-preference) {
+  @media screen and (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
       /*
        * Propiedades sueltas, sin el atajo animation: el minificador las juntaría con
