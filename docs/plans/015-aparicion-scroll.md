@@ -38,7 +38,7 @@ la vista (`animation-timeline: view()`), dentro de `prefers-reduced-motion: no-p
 
 ---
 
-### Tarea 1: La utilidad `reveal` y los bloques que la llevan
+### Task 1: La utilidad `reveal` y los bloques que la llevan
 
 **Ficheros:**
 - Modificar: `docs/architecture/frontend.md` (comportamiento: nuevo punto «Aparición al hacer
@@ -120,7 +120,7 @@ test('blocks appear on scroll, the first screen does not', async ({ page }) => {
 
 - [ ] **Paso 6: commit.** `PR-15: Los bloques aparecen al hacer scroll, solo con CSS`.
 
-### Tarea 2: Cierre
+### Task 2: Cierre
 
 - [ ] **Paso 1:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` y
   `pnpm lighthouse`: todo en verde (si axe o Lighthouse se quejan de contraste, ver «Lo que hay que
