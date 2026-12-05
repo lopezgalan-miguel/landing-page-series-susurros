@@ -1,4 +1,6 @@
-# Libro 2 de la serie. Textos e imágenes del mockup; páginas, fecha, ISBN y seo llegan en la fase 0.
+# Libro 2 de la serie. Textos e imágenes del mockup; páginas, fecha e ISBN llegan en la fase 0.
+# seo (título, descripción derivada del resumen e imagen de Open Graph de 1200 × 630, recortada de
+# la premisa) es provisional, preparado por un agente en el PR-06: lo tiene que revisar Miguel.
 title: Lamentos de terror
 number: 2
 summary: Un año después, una puerta se abre sola en la noche de Samhain. Al otro lado, una voz conocida trae siete historias de culpa, pérdida y horror sobrenatural.
@@ -28,3 +30,8 @@ editions:
     url: https://www.amazon.es/dp/B0HN65S3HJ
 excerpt: https://micllorente.com/books/lamentos-de-terror#fragment
 faq: []
+seo:
+  title: Lamentos de terror · Mic Llorente
+  description: Un año después, una puerta se abre sola en la noche de Samhain. Tras ella, una voz conocida trae siete historias de culpa, pérdida y horror sobrenatural.
+  image: ../../assets/og/lamentos-de-terror.jpg
+updated: 2026-12-02

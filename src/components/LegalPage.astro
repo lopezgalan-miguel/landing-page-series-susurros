@@ -1,11 +1,13 @@
 ---
 // Página legal (frontend.md, «Páginas legales»): Base con el título y la descripción de la
-// entrada de `legal`, h1 con el título, fecha de actualización en un <time>, el slot (el aviso
+// entrada de `legal`, h1 con el título, fecha de actualización (UpdatedDate), el slot (el aviso
 // legal pone ahí el bloque del titular) y el cuerpo Markdown renderizado. Sin textos propios: todo
-// sale de la entrada y de ui.json (legal.updated).
-import { getEntry, render } from 'astro:content';
+// sale de la entrada y de ui.json.
+import { getCollection, getEntry, render } from 'astro:content';
 import Base from '../layouts/Base.astro';
-import { ui } from '../lib/ui';
+import UpdatedDate from './UpdatedDate.astro';
+import { homeLabel } from '../lib/ui';
+import { breadcrumbList, graph, webSite } from '../lib/schema';
 
 interface Props {
   id: string;
@@ -17,12 +19,21 @@ if (!entry) throw new Error(`Falta la entrada «${id}» de la colección legal.`
 const { title, description, updated } = entry.data;
 const { Content } = await render(entry);
 
-// La fecha de YAML (2026-12-01) llega como medianoche en UTC: se formatea en UTC, como la de
-// publicación de BookDetails, para que no salga el día anterior en una zona al oeste.
-const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' });
-// En la plantilla, la etiqueta y la fecha van separadas por un espacio en el HTML ({' '}), como en
-// Brand: sin él, el texto se lee pegado («actualización1 de…») en lectores de pantalla, buscadores
-// y al copiar.
+// JSON-LD (web.md, «Datos estructurados»): WebSite y las migas portada > página legal.
+const [seriesEntry] = await getCollection('series');
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const structuredData = [
+  graph(
+    webSite(seriesEntry.data, Astro.site),
+    breadcrumbList(
+      [
+        { name: homeLabel, path: '/' },
+        { name: title, path: `/${id}/` },
+      ],
+      Astro.site,
+    ),
+  ),
+];
 
 // No está en el mockup: márgenes, cabecera fija, columna de 62rem y titulares en serif como la
 // página del autor (mic-llorente.astro). El cuerpo Markdown no lleva clases: se le dan desde el
@@ -38,16 +49,13 @@ const body = [
 ].join(' ');
 ---
 
-<Base title={title} description={description}>
+<Base title={title} description={description} structuredData={structuredData}>
   <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] pb-[clamp(3.75rem,8vw,7rem)]">
     <div class="mx-auto max-w-[62rem]">
       <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-balance text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
         {title}
       </h1>
-      <p class="mt-[.65rem] mb-0 text-[.875rem] text-muted">
-        <span class="font-semibold tracking-[.04em] text-rose">{ui.legal.updated}</span>{' '}
-        <time datetime={updated.toISOString().slice(0, 10)}>{dateFormat.format(updated)}</time>
-      </p>
+      <UpdatedDate date={updated} />
       <slot />
       <div class={body}>
         <Content />

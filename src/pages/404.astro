@@ -1,13 +1,20 @@
 ---
 // Página 404: la sirve `astro preview` y el hosting para cualquier URL inexistente.
-// Textos de ui.json.
+// Textos de ui.json. Lleva noindex y no está en el sitemap (lib/site-pages.ts).
+import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import { graph, webSite } from '../lib/schema';
 import { ui } from '../lib/ui';
 
 const { title, description, heading, text, homeLink } = ui.notFound;
+
+// JSON-LD (web.md, «Datos estructurados»): solo WebSite, sin migas.
+const [seriesEntry] = await getCollection('series');
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const structuredData = [graph(webSite(seriesEntry.data, Astro.site))];
 ---
 
-<Base title={title} description={description}>
+<Base title={title} description={description} noindex structuredData={structuredData}>
   <div class="mx-auto max-w-container px-gutter py-24">
     <h1 class="font-serif text-5xl leading-none text-paper">{heading}</h1>
     <p class="mt-6 max-w-prose text-muted">{text}</p>

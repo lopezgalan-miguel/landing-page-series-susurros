@@ -5,12 +5,15 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import RichText from '../components/RichText.astro';
+import UpdatedDate from '../components/UpdatedDate.astro';
 import { plainText } from '../lib/rich-text';
-import { ui } from '../lib/ui';
+import { homeLabel, ui } from '../lib/ui';
+import { breadcrumbList, graph, profilePage, webSite } from '../lib/schema';
+import { authorPath } from '../lib/site-pages';
 
 const [seriesEntry] = await getCollection('series');
 if (!seriesEntry) throw new Error('Falta la entrada de la colección series.');
-const { name, phrase, bio, profiles } = seriesEntry.data.author;
+const { name, phrase, bio, profiles, updated } = seriesEntry.data.author;
 const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
 
 // Descripción: la frase fija sin marcas o, si falta, la biografía. Sin ninguna de las dos la
@@ -20,6 +23,22 @@ if (!descriptionSource)
   throw new Error(
     'La página del autor necesita author.phrase o author.bio en series para su descripción.',
   );
+
+// JSON-LD (web.md, «Datos estructurados»): WebSite, el perfil del autor y las migas portada >
+// autor.
+const structuredData = [
+  graph(
+    webSite(seriesEntry.data, Astro.site),
+    profilePage(seriesEntry.data, Astro.site),
+    breadcrumbList(
+      [
+        { name: homeLabel, path: '/' },
+        { name, path: authorPath },
+      ],
+      Astro.site,
+    ),
+  ),
+];
 
 // No está en el mockup: márgenes y altura de la cabecera fija como la página de libro, columna de
 // 62rem como la ficha y las preguntas, titulares en serif y filas separadas por la línea del tema.
@@ -34,12 +53,14 @@ const link =
 const text = 'mt-[.65rem] mb-0 max-w-prose text-[clamp(1rem,1.4vw,1.1rem)] text-pretty text-muted';
 ---
 
-<Base title={name} description={plainText(descriptionSource)}>
+<Base title={name} description={plainText(descriptionSource)} structuredData={structuredData}>
   <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] pb-[clamp(3.75rem,8vw,7rem)]">
     <div class="mx-auto max-w-[62rem]">
       <h1 class="font-serif text-[clamp(3.35rem,6.3vw,6rem)] leading-[.93] font-normal tracking-[-.032em] text-paper max-mobile:text-[clamp(3rem,11vw,4.2rem)]">
         {name}
       </h1>
+      {/* Fecha de actualización de la página del autor, bajo el h1 como en las legales. */}
+      <UpdatedDate date={updated} />
       {phrase && (
         <p class={text}>
           <RichText text={phrase} />

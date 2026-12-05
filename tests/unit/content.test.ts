@@ -1,9 +1,14 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { imageMetadata } from 'astro/assets/utils';
 import { z } from 'astro/zod';
 import { describe, expect, it } from 'vitest';
 import { bookSchema } from '../../src/lib/book-schema';
 import { validateContent } from '../../src/lib/content-validation';
+import { legalSchema } from '../../src/lib/legal-schema';
+import { plainText } from '../../src/lib/rich-text';
 import { seriesSchema } from '../../src/lib/series-schema';
 import { storySchema } from '../../src/lib/story-schema';
 import { uiSchema } from '../../src/lib/ui-schema';
@@ -15,15 +20,19 @@ import { parseMarkdown, parseYaml } from './support/yaml';
 
 type Context = Parameters<typeof storySchema>[0];
 
-// image() simulado: la ruta tiene que apuntar a un archivo que exista, como en la compilación.
+// image() simulado, como el de Astro: la ruta tiene que apuntar a un archivo que exista y devuelve
+// sus metadatos (src, width, height y format), leídos con la misma función que usa la compilación.
+// Es asíncrono, como el de Astro: los esquemas se analizan con parseAsync.
 const imageFrom = (dir: string) =>
   (() =>
-    z
-      .string()
-      .refine(
-        (src) => existsSync(path.resolve(dir, src)),
-        'la imagen no existe',
-      )) as unknown as Context['image'];
+    z.string().transform(async (src, context) => {
+      const file = path.resolve(dir, src);
+      if (!existsSync(file)) {
+        context.addIssue({ code: 'custom', message: 'la imagen no existe', fatal: true });
+        return z.NEVER;
+      }
+      return { src: file, ...(await imageMetadata(readFileSync(file), file)) };
+    })) as unknown as Context['image'];
 
 // reference() simulado: convierte el id en { id, collection }, como Astro.
 const reference = ((collection: string) =>
@@ -38,16 +47,51 @@ const entries = (collection: string, extension: string) =>
       source: readFileSync(path.join(contentDir(collection), file), 'utf8'),
     }));
 
-const books = entries('books', '.yaml').map(({ id, source }) => ({
-  id,
-  data: bookSchema({ image: imageFrom(contentDir('books')) }).parse(parseYaml(source)),
-}));
-const stories = entries('stories', '.md').map(({ id, source }) => ({
-  id,
-  data: storySchema({ image: imageFrom(contentDir('stories')), reference }).parse(
-    parseMarkdown(source).data,
-  ),
-}));
+const bookSchemaForTests = bookSchema({ image: imageFrom(contentDir('books')) });
+const seriesSchemaForTests = seriesSchema({ image: imageFrom(contentDir('series')) });
+
+const books = await Promise.all(
+  entries('books', '.yaml').map(async ({ id, source }) => ({
+    id,
+    data: await bookSchemaForTests.parseAsync(parseYaml(source)),
+  })),
+);
+const stories = await Promise.all(
+  entries('stories', '.md').map(async ({ id, source }) => ({
+    id,
+    data: await storySchema({ image: imageFrom(contentDir('stories')), reference }).parseAsync(
+      parseMarkdown(source).data,
+    ),
+  })),
+);
+
+const rawBook = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>;
+const rawSeries = () =>
+  parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
+    owner?: Record<string, unknown>;
+    author: Record<string, unknown>;
+  };
+
+// Rutas de los errores de un análisis fallido («seo.image», «author.updated»…).
+const issuePaths = async (schema: z.ZodType, data: unknown) => {
+  const result = await schema.safeParseAsync(data);
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+};
+
+// PNG mínimo (firma y cabecera IHDR) con las medidas pedidas: basta para leer sus metadatos.
+const tempDir = mkdtempSync(path.join(tmpdir(), 'og-'));
+const pngOfSize = (width: number, height: number) => {
+  const header = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0);
+  header.writeUInt32BE(13, 8);
+  header.write('IHDR', 12, 'latin1');
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  header.set([8, 6, 0, 0, 0], 24);
+  const file = path.join(tempDir, `${width}x${height}.png`);
+  writeFileSync(file, header);
+  return file;
+};
 
 describe('real content', () => {
   it('has the two books and their stories', () => {
@@ -59,32 +103,107 @@ describe('real content', () => {
     expect(validateContent(books, stories)).toEqual([]);
   });
 
-  it('has a valid series entry and valid interface texts', () => {
+  it('has a valid series entry and valid interface texts', async () => {
     const [series] = entries('series', '.yaml');
-    expect(() =>
-      seriesSchema({ image: imageFrom(contentDir('series')) }).parse(parseYaml(series.source)),
-    ).not.toThrow();
+    await expect(seriesSchemaForTests.parseAsync(parseYaml(series.source))).resolves.toBeDefined();
     const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
     expect(() => uiSchema.parse(ui)).not.toThrow();
+  });
+
+  it('gives the series and each book an SEO image of 1200 × 630 and an update date', async () => {
+    const series = await seriesSchemaForTests.parseAsync(rawSeries());
+    const withSeo = [
+      { id: 'series', data: series },
+      ...[...books].sort((a, b) => a.id.localeCompare(b.id)),
+    ];
+    // Cada página con imagen propia tiene su archivo en src/assets/og/, con su nombre.
+    expect(
+      withSeo.map(({ data }) => {
+        const image = data.seo?.image;
+        return (
+          image && {
+            file: path.relative(root, image.src),
+            format: image.format,
+            width: image.width,
+            height: image.height,
+          }
+        );
+      }),
+    ).toEqual([
+      { file: 'src/assets/og/series.jpg', format: 'jpg', width: 1200, height: 630 },
+      { file: 'src/assets/og/lamentos-de-terror.jpg', format: 'jpg', width: 1200, height: 630 },
+      { file: 'src/assets/og/susurros-de-terror.jpg', format: 'jpg', width: 1200, height: 630 },
+    ]);
+    // Imagen propia: tres archivos distintos, no la misma imagen copiada con tres nombres.
+    const hashes = withSeo.map(({ data }) =>
+      createHash('sha256').update(readFileSync(data.seo.image.src)).digest('hex'),
+    );
+    expect(new Set(hashes).size).toBe(withSeo.length);
+    for (const updated of [
+      series.updated,
+      series.author.updated,
+      ...books.map((b) => b.data.updated),
+    ]) {
+      expect(updated).toBeInstanceOf(Date);
+      expect(Number.isNaN((updated as Date).getTime())).toBe(false);
+    }
+  });
+
+  it('does not repeat a title or a description between pages', async () => {
+    const series = await seriesSchemaForTests.parseAsync(rawSeries());
+    const legal = entries('legal', '.md').map(({ source }) =>
+      legalSchema.parse(parseMarkdown(source).data),
+    );
+    const ui = uiSchema.parse(
+      JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8')),
+    );
+    const authorDescription = series.author.phrase ?? series.author.bio ?? '';
+    // Portada, libros, autor, legales y 404: lo que cada página pone en <title> y en la descripción.
+    const pages = [
+      { title: series.seo?.title, description: series.seo?.description },
+      ...books.map(({ data }) => ({ title: data.seo?.title, description: data.seo?.description })),
+      { title: series.author.name, description: plainText(authorDescription) },
+      ...legal.map(({ title, description }) => ({ title, description })),
+      { title: ui.notFound.title, description: ui.notFound.description },
+    ];
+    expect(pages).toHaveLength(7);
+    const normalized = (values: (string | undefined)[]) =>
+      values.map((value) => value?.trim().toLocaleLowerCase('es'));
+    const titles = normalized(pages.map(({ title }) => title));
+    const descriptions = normalized(pages.map(({ description }) => description));
+    expect(titles).not.toContain(undefined);
+    expect(descriptions).not.toContain(undefined);
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(new Set(descriptions).size).toBe(descriptions.length);
+    // Límites de los buscadores en todas las páginas, no solo en las que validan con seo, y texto
+    // plano: ni marcas de cursiva (*…*) ni saltos de línea en <title> ni en la descripción.
+    for (const { title, description } of pages) {
+      expect(title?.trim().length).toBeGreaterThan(0);
+      expect(title?.length).toBeLessThanOrEqual(60);
+      expect(description?.trim().length).toBeGreaterThan(0);
+      expect(description?.length).toBeLessThanOrEqual(155);
+      expect(title).not.toMatch(/[*\n]/);
+      expect(description).not.toMatch(/[*\n]/);
+    }
   });
 });
 
 describe('content that must fail', () => {
-  const book = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>;
-  const schema = bookSchema({ image: imageFrom(contentDir('books')) });
+  const book = rawBook;
+  const schema = bookSchemaForTests;
 
-  it('rejects an Amazon link outside amazon.es', () => {
+  it('rejects an Amazon link outside amazon.es', async () => {
     const data = book();
     data.editions = [
       { format: 'kindle', asin: 'B0FVQFTXS6', url: 'https://www.amazon.com/dp/B0FVQFTXS6' },
     ];
-    expect(schema.safeParse(data).success).toBe(false);
+    expect((await schema.safeParseAsync(data)).success).toBe(false);
   });
 
-  it('rejects an image that does not exist', () => {
+  it('rejects an image that does not exist', async () => {
     const data = book();
     data.cover = { image: '../../assets/books/no-existe.webp', alt: 'Portada' };
-    expect(schema.safeParse(data).success).toBe(false);
+    expect((await schema.safeParseAsync(data)).success).toBe(false);
   });
 
   it('rejects a story whose book does not exist or whose order is repeated', () => {
@@ -99,17 +218,66 @@ describe('content that must fail', () => {
     expect(fields).toContain('order');
   });
 
-  it('rejects a series entry without the owner data', () => {
-    const series = () =>
-      parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
-        owner?: Record<string, unknown>;
-      };
-    const schema = seriesSchema({ image: imageFrom(contentDir('series')) });
+  it('rejects a series entry without the owner data', async () => {
     // La serie real tiene que traer los cuatro datos del titular: si no, esta prueba no prueba nada.
-    expect(Object.keys(series().owner ?? {}).sort()).toEqual(['address', 'email', 'name', 'taxId']);
-    const withoutOwner = series();
+    expect(Object.keys(rawSeries().owner ?? {}).sort()).toEqual([
+      'address',
+      'email',
+      'name',
+      'taxId',
+    ]);
+    const withoutOwner = rawSeries();
     delete withoutOwner.owner;
-    expect(schema.safeParse(withoutOwner).success).toBe(false);
+    expect((await seriesSchemaForTests.safeParseAsync(withoutOwner)).success).toBe(false);
+  });
+
+  it('rejects a book or a series entry without seo or without an update date', async () => {
+    const without = (data: Record<string, unknown>, key: string) =>
+      Object.fromEntries(Object.entries(data).filter(([name]) => name !== key));
+    const bookWithout = (key: string) => without(book(), key);
+    const seriesWithout = (key: string) => without(rawSeries(), key);
+    const seriesWithoutAuthorDate = rawSeries();
+    delete seriesWithoutAuthorDate.author.updated;
+    expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo']);
+    expect(await issuePaths(schema, bookWithout('updated'))).toEqual(['updated']);
+    expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo']);
+    expect(await issuePaths(seriesSchemaForTests, seriesWithout('updated'))).toEqual(['updated']);
+    expect(await issuePaths(seriesSchemaForTests, seriesWithoutAuthorDate)).toEqual([
+      'author.updated',
+    ]);
+  });
+
+  it('rejects an SEO image that does not measure exactly 1200 × 630', async () => {
+    const withSeoImage = (image: string) => ({
+      ...book(),
+      seo: { title: 'Título de prueba', description: 'Descripción de prueba', image },
+    });
+    // Control: la misma entrada con una imagen de 1200 × 630 sí cumple el esquema.
+    expect(await issuePaths(schema, withSeoImage(pngOfSize(1200, 630)))).toEqual([]);
+    // Sin imagen, la portada (640 × 1025), una más alta y una más ancha: todas fallan en seo.
+    for (const data of [
+      { ...book(), seo: { title: 'Título de prueba', description: 'Descripción de prueba' } },
+      withSeoImage('../../assets/books/susurros-de-terror-cover.webp'),
+      withSeoImage(pngOfSize(1200, 631)),
+      withSeoImage(pngOfSize(1201, 630)),
+      withSeoImage(pngOfSize(2400, 1260)),
+    ]) {
+      const paths = await issuePaths(schema, data);
+      expect(paths).toEqual([expect.stringMatching(/^seo(\.image)?$/)]);
+    }
+    // La serie valida igual: la regla vale para todo seo con imagen, no solo para los libros.
+    const seriesSeo = { title: 'Título de prueba', description: 'Descripción de prueba' };
+    expect(
+      await issuePaths(seriesSchemaForTests, {
+        ...rawSeries(),
+        seo: { ...seriesSeo, image: pngOfSize(1200, 630) },
+      }),
+    ).toEqual([]);
+    for (const seo of [seriesSeo, { ...seriesSeo, image: pngOfSize(1200, 631) }]) {
+      expect(await issuePaths(seriesSchemaForTests, { ...rawSeries(), seo })).toEqual([
+        expect.stringMatching(/^seo(\.image)?$/),
+      ]);
+    }
   });
 
   it('rejects interface texts with a missing key', () => {

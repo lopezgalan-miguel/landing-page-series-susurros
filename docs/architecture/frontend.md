@@ -13,22 +13,24 @@ src/
     legal/             2 entradas (Markdown con frontmatter): aviso-legal y privacidad
     ui.json            textos de interfaz (ADR-017)
   content.config.ts    esquemas de las colecciones y de ui.json
-  assets/              imágenes originales: stories/, books/, series/ y tipografías (fonts/)
-  components/          Brand, Header, Footer, Seo, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, StoryCarousel, RichText, LegalPage
+  assets/              imágenes originales: stories/, books/, series/, og/ (Open Graph, 1200 × 630) y tipografías (fonts/)
+  components/          Brand, Header, Footer, Seo, UpdatedDate, MediaBlock, BookDetails, AmazonButton, Faq, BookSwitcher, StoryCarousel, RichText, LegalPage
   layouts/Base.astro
   lib/                 urls.ts (URL absolutas desde site), ui.ts y ui-schema.ts (textos de interfaz), esquemas de las
                        colecciones, validaciones entre entradas (content-validation.ts) y los loaders que las
                        ejecutan al cargar books y stories (validated-loaders.ts), relatos por libro ordenados
                        (stories.ts: `sortStoriesOfBook` pura y `getStoriesByBook(bookId)`),
-                       schema.ts (JSON-LD)
+                       schema.ts (generadores puros de JSON-LD: `WebSite`, `BreadcrumbList`, `BookSeries`, `Book` y `ProfilePage`; omiten el dato que falta)
+                       site-pages.ts (páginas indexables, para el sitemap y las migas)
+                       robots.ts (lista de bots de `web.md` y generación de `robots.txt`)
                        media-block.ts (variantes de `MediaBlock` y anchos de sus imágenes, `imageWidthsFor`),
                        links.ts (URL de Amazon de un libro y un formato; la etiqueta de Attribution se añade en el PR-07)
                        books.ts (`otherBookOf`: el otro libro de la serie para el enlace del cierre)
                        rich-text.ts (cursiva y salto de línea de los textos, en fragmentos)
                        y legal-schema.ts (esquema estricto de la colección `legal`)
-  pages/               index, [book], mic-llorente, relatos/[story], aviso-legal, privacidad, 404, robots.txt
+  pages/               index, [book], mic-llorente, relatos/[story] (v1), aviso-legal, privacidad, 404, robots.txt.ts y sitemap.xml.ts
   styles/global.css    Tailwind, su tema con los tokens del mockup, @font-face y base mínima
-public/                favicon e imágenes de Open Graph
+public/                solo el favicon
 tests/
   unit/
   e2e/
@@ -57,12 +59,13 @@ La portada provisional del PR-01 (con `ui.home`) se sustituye en el PR-04 por la
 
 | Componente | Recibe | Pinta |
 | --- | --- | --- |
-| `Base` | Título, descripción, imagen y datos estructurados de la página | `html` con `lang="es"`, `Seo`, `Header`, el contenido y `Footer` |
-| `Seo` | Lo mismo que `Base` | `title`, descripción, `canonical`, Open Graph y JSON-LD |
+| `Base` | Título, descripción, `image` (opcional; sin ella, la de la serie) y `structuredData` (lista de objetos JSON-LD) | `html` con `lang="es"`, `Seo`, `Header`, el contenido y `Footer` |
+| `Seo` | Lo mismo que `Base` | `title`, descripción, `canonical`, Open Graph, tarjeta de X y un bloque `<script type="application/ld+json">` con los objetos de `structuredData` (`set:html`); `noindex` si la página lo pide (404) |
+| `UpdatedDate` | Una fecha | La etiqueta común `updated` de `ui.json` y la fecha en un `<time datetime>`, formato `es` largo y en UTC, separadas por un espacio. La usan la portada, el libro, el autor y `LegalPage` |
 | `Brand` | Nada | Cuadro con las iniciales y el nombre del autor, con los textos de `ui.json`, separados por un espacio en el HTML; el enlace se nombra con `brand.label` |
 | `Header` | La ruta actual | `Brand` y navegación de cuatro entradas, con la página actual marcada con `aria-current` desde el servidor |
 | `Footer` | Nada | `Brand` y enlaces legales, cada uno con su `href` de `ui.json` |
-| `LegalPage` | El id de una entrada de `legal`; un slot | `Base` con el título y la descripción de la entrada, el `h1` con el título, la fecha de actualización en un `<time>` con la etiqueta `legal.updated`, separadas por un espacio en el HTML como en `Brand`, el slot y el cuerpo Markdown renderizado |
+| `LegalPage` | El id de una entrada de `legal`; un slot | `Base` con el título y la descripción de la entrada, el `h1` con el título, la fecha de actualización con `UpdatedDate`, el slot y el cuerpo Markdown renderizado |
 | `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto, `h3` o, solo en `hero`, `h1`), texto, `quote` (opcional, solo `premise`) y `mobileImage` (opcional, solo `hero`); las acciones van en un slot | Imagen (`<picture>` compuesto con `getImage` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro, formato (opcional; sin él, la primera edición) y posición (opcional: `card` o `closing`) | Enlace a la edición (`.button` del mockup), en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts` para ese formato, el texto `amazon.label` de `ui.json` y un nombre accesible que empieza por ese texto y sigue con el título del libro (WCAG 2.5.3). La posición se acepta desde el PR-03, pero hasta el PR-07 no se usa: sin etiqueta de Attribution ni datos de analítica |
@@ -71,7 +74,7 @@ La portada provisional del PR-01 (con `ui.home`) se sustituye en el PR-04 por la
 | `StoryCarousel` | El número de relatos de la lista | Flechas y contador del carrusel de relatos (`.story-pager` del mockup), justo después de la `<ol>`, y el script que los activa |
 | `RichText` | Un texto de las colecciones | Sus fragmentos de `rich-text.ts` como texto, `<em>` y `<br>`, sin contenedor: el elemento (`p`, `h1`…) lo pone quien lo usa. Lo usan la página de libro (título y resumen) y `MediaBlock` |
 
-Hasta el PR-06, que crea `Seo`, `Base` recibe solo título y descripción y pinta él mismo `title`, descripción y `canonical` (con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual). Además lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
+`Base` delega los metadatos en `Seo`, que calcula el `canonical` con `absoluteUrl` de `lib/urls.ts`, `Astro.site` y la ruta actual, y la URL absoluta de la imagen. Cada página construye su JSON-LD con las funciones de `lib/schema.ts` y se lo pasa a `Base`: `WebSite` en todas y `BreadcrumbList` en todas salvo la portada y la 404, que solo lleva `WebSite`. Las migas son dos: la portada, con la etiqueta «Inicio» de `nav.items` (`homeLabel` de `lib/ui.ts`), y la página, con el nombre de su `h1` (título del libro, `author.name` o `title` de la entrada legal). `robots.txt.ts` y `sitemap.xml.ts` son endpoints estáticos que usan `context.site`; el sitemap sale de `lib/site-pages.ts` y no incluye la 404, que lleva `noindex`. Además `Base` lleva un enlace de salto, con el texto de `ui.json`, a `<main id="contenido">`, y declara el favicon (`<link rel="icon">` a `/favicon.svg`).
 
 El favicon es un archivo del sitio, no una imagen de contenido: está en `public/` y su ruta es fija en `Base`, igual que las tipografías. No pasa por `src/content/`.
 
@@ -88,18 +91,18 @@ Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjet
 
 **Tarjeta de libro** (`MediaBlock` `book`): antetítulo `premise.eyebrow` («Libro 1 · Diez relatos»), título (`h3`), `summary` y cubierta inclinada (`.cover`; la de Lamentos gira al otro lado), con `book.cover.alt`. Las acciones del slot (`.book-actions`), en este orden: «Ver en Amazon» (`AmazonButton`, posición `card`), «Leer un fragmento» (`bookActions.excerpt`, pestaña nueva con `rel="noopener"`) y «Ver los {count} relatos» (`home.seeStories`, con `details.stories`; enlace a la página del libro). Por debajo de 42rem la tarjeta se apila y el botón de compra ocupa todo el ancho; todo con 44 px de alto como mínimo y sin desplazamiento horizontal a 390 px.
 
-**Título y descripción.** Salen de `series.seo`; mientras falte, el título es el lema (`hero.tagline`) sin marcas (`plainText`), para no repetir el de la página del autor, y la descripción es `series.description` sin marcas o, si tampoco está, `hero.text` sin marcas. El resto de reservas están en content-model.md.
+**Título y descripción.** Salen de `series.seo`, obligatorio. La fecha, `UpdatedDate` con `series.updated`, va al final de la portada, en el bloque del autor, tras el enlace a su página.
 
 ### Página del autor
 
-`mic-llorente.astro`: `h1` con `author.name`; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
+`mic-llorente.astro`: `h1` con `author.name`; justo debajo, la fecha de actualización (`UpdatedDate` con `author.updated`), como en las legales; la frase fija (`author.phrase`, `RichText`); la biografía (`author.bio`) solo si existe; la lista de los dos libros, enlazados a sus páginas, bajo un `h2` (`author.booksHeading`); y los perfiles oficiales (`author.profiles`) bajo otro `h2` (`author.profilesHeading`), cada uno con pestaña nueva y `rel="noopener"`. Su diseño está fuera del mockup: se compone con los tokens y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif` en titulares), como `BookDetails` y `Faq`. Título de la página: el nombre del autor; descripción: su frase fija sin marcas o, si falta, la biografía (`author.bio`) sin marcas; si faltan las dos, la compilación falla para no repetir la descripción de la portada.
 
 ### Páginas legales
 
 `aviso-legal.astro` y `privacidad.astro` son páginas finas que pasan su id a `LegalPage`. No hay ruta dinámica, porque `[book].astro` ya ocupa la raíz.
 
 - `h1` con `title` de la entrada; es también el `title` de la página, y la descripción, la de la entrada.
-- Fecha de actualización visible: un `<time datetime>` con la etiqueta `legal.updated` de `ui.json`.
+- Fecha de actualización visible, con `UpdatedDate`, a partir del `updated` de la entrada.
 - **Bloque del titular**, solo en el aviso legal: va en el slot, antes del cuerpo, y es una lista de definición con los cuatro datos de `series.owner` (`name`, `taxId`, `address`, `email`) bajo un `h2` (`legal.ownerHeading`) y con las etiquetas de `legal.ownerLabels`. Mientras la fase 0 no dé los datos, se leen los marcadores «Pendiente: …».
 - Cuerpo: el Markdown de la entrada, renderizado en el HTML de la compilación; sus titulares empiezan en `h2`, sin saltos.
 - Diseño fuera del mockup: se compone con las medidas de la página del autor (márgenes `gutter`, cabecera fija, columna de `62rem` como máximo, titulares en `serif`) y los tokens del tema. Los enlaces sueltos (cabecera, pie) conservan 44 px de área táctil a 390 px; los que van dentro de un párrafo del cuerpo Markdown son de color `paper` y subrayados, con la altura de su línea de texto: como enlaces en línea con el texto, quedan exentos del tamaño de área táctil (WCAG 2.5.8). Sin JavaScript.
@@ -132,7 +135,7 @@ Desde el PR-04 el tipo de `variant` admite `hero`, `book`, `premise`, `story` y 
 
 ### Página de libro
 
-- **Estructura.** `[book].astro` genera una ruta por entrada de `books` (`getStaticPaths`); un libro que no existe da la 404. `title` y descripción de la página son el título y el `summary` del libro mientras no exista `seo` (PR-06). Excepción provisional y aceptada: hasta el PR-06 la descripción puede superar los 155 caracteres de web.md (el `summary` de Lamentos mide 159) y no se recorta ni se cambia el dato; el límite se exige cuando exista `seo`.
+- **Estructura.** `[book].astro` genera una ruta por entrada de `books` (`getStaticPaths`); un libro que no existe da la 404. `title`, descripción e imagen salen de `book.seo`, que es obligatorio y cumple los límites de web.md (60 y 155). La fecha de actualización, `UpdatedDate` con `book.updated`, va en la cabecera de la página.
 - **Frase fija de la serie.** Un párrafo propio debajo del resumen, dentro de la cabecera de la página, pintado con `RichText` desde `series.description`; es idéntico al de la portada (la misma fuente, sin variaciones). Si el dato falta, no se pinta.
 - **Orden.** `h1` con el título, el resumen y la frase fija debajo, `BookSwitcher`, `premise`, relatos, `BookDetails`, `Faq` (solo si el libro tiene preguntas), `closing`.
 - **Titulares sin saltos.** El título del libro es el único `h1`. El titular de `premise`, de la ficha, de las preguntas y del cierre es `h2`; el título de cada relato, también `h2` dentro de la lista, y cada pregunta de `Faq`, `h3`.

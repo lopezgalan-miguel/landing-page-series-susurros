@@ -19,7 +19,7 @@
 
 - El primer párrafo responde a la pregunta que trae al visitante, con datos concretos.
 - Un solo `h1`; titulares en forma de pregunta donde encaje.
-- Fecha de última actualización visible.
+- Fecha de última actualización visible, con la etiqueta común `updated` de `ui.json`. La de la portada, los libros y el autor sale del campo `updated` de su entrada (`series`, `books` y `series.author`); la de las legales, del `updated` de su entrada.
 - La frase fija de la serie y la del autor, sin variaciones: la de la serie aparece idéntica en la portada y en las dos páginas de libro; la del autor, en la portada y en su página.
 - Solo reseñas reales, con nombre y procedencia.
 
@@ -32,7 +32,8 @@
 | Un solo `h1` y jerarquía de titulares sin saltos | Prueba sobre `dist/` |
 | `canonical` absoluto que apunta a la propia página | Prueba sobre `dist/` |
 | `lang="es"` en todas las páginas | Prueba sobre `dist/` |
-| `sitemap.xml` con todas las URL indexables | Prueba sobre `dist/` |
+| Un único `sitemap.xml`, generado por un endpoint propio (no `sitemap-index.xml`), con todas las URL indexables y sin la 404 | Prueba sobre `dist/` |
+| La 404 lleva `noindex` y queda fuera del sitemap | Prueba sobre `dist/` |
 | `robots.txt` con el enlace al sitemap y los bots permitidos | Prueba sobre `dist/` |
 | Un único host: 301 de `http` a `https` y de `www` a sin `www` | Comprobación tras desplegar |
 | La página 404 responde con código 404 | Comprobación tras desplegar |
@@ -62,11 +63,14 @@ Un bloque JSON-LD por página, generado desde las colecciones.
 
 | Página | Tipos de schema.org |
 | --- | --- |
-| Todas | `WebSite`, `BreadcrumbList` |
+| Todas | `WebSite` |
+| Todas salvo la portada y la 404 | `BreadcrumbList` (la 404 solo lleva `WebSite`) |
 | La serie | `BookSeries` con sus dos libros en orden |
 | Libro | `Book` con una edición por formato: ISBN, formato, páginas, fecha, idioma, posición en la serie y enlaces a Amazon y Goodreads |
 | El autor | `ProfilePage` y `Person` con `sameAs` |
 | Relato (v1) | `ShortStory` y `VideoObject` |
+
+Un dato que no está en la colección no aparece en el JSON-LD: no se inventa ni se deja vacío (ninguna clave con `null`, cadena vacía o `undefined`). Hoy faltan, y por tanto se omiten, el nombre de la serie, la biografía del autor, las páginas, la fecha de publicación, el ISBN de las ediciones y los enlaces a Goodreads. La imagen de cada página es la de `seo.image`; el autor, las legales y la 404 usan la de la serie.
 
 No se marca nada que no esté visible. Las valoraciones con estrellas solo se marcan si son reseñas reales mostradas en la página.
 
@@ -111,7 +115,7 @@ Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tare
 | Tipo | Qué cubre | Dónde |
 | --- | --- | --- |
 | Unidad | El contenido real cumple los esquemas y las validaciones entre entradas; fallan un enlace a Amazon fuera de amazon.es, una imagen que no existe, un relato sin libro o con `order` repetido y un texto de interfaz que falta. Las funciones de `lib/` con lógica: URL absolutas, enlaces a Amazon, cursiva, el otro libro. Reglas del repositorio: dominio solo en `astro.config`, `mockups/` fuera de git | `tests/unit/` con Vitest, sin compilar el proyecto |
-| e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; selector de libro, carrusel en móvil, navegación con `aria-current`, páginas legales enlazadas desde el pie, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
+| e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; `seo.spec.ts`: Open Graph, tarjeta de X, JSON-LD (`WebSite`, `BreadcrumbList` salvo en la portada y en la 404, que solo lleva `WebSite`), sitemap, robots y `noindex` de la 404, y una auditoría de todas las páginas del sitemap (titulares sin saltos de nivel, imágenes como archivo con `alt`, `width` y `height`, enlaces internos y anclas sin romper); selector de libro, carrusel en móvil, navegación con `aria-current`, páginas legales enlazadas desde el pie, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
 | Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
 | Rendimiento | Presupuestos de esta página | Lighthouse CI (PR-08) |
 

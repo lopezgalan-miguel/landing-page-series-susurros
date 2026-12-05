@@ -53,8 +53,9 @@ export const bookSchema = ({ image }: SchemaContext) =>
     attribution: z.strictObject({ card: text, closing: text }).partial().optional(),
     faq,
     links: z.array(link).optional(),
-    // Hasta el PR-06 puede faltar; si está, con los límites de los buscadores.
-    seo: seoWithImage(image).optional(),
+    seo: seoWithImage(image),
+    // Fecha de la última actualización de la página del libro.
+    updated: z.date(),
   });
 
 export type Book = z.infer<ReturnType<typeof bookSchema>>;
