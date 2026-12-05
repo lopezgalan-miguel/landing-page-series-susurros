@@ -19,14 +19,15 @@ tiene ninguna animación. Se apila sobre el PR-14.
 ## Decisiones
 
 - Aparecen, cada uno como un bloque: en la portada, las dos tarjetas de libro y el bloque del autor;
-  en la página de libro, la premisa, cada relato, la ficha, las preguntas y el cierre; en la página
+  en la página de libro, cada relato, la ficha, las preguntas y el cierre; en la página
   del autor, cada sección bajo su `h2`.
-- No se animan: la cabecera, el pie, el hero de la portada y la entrada de la página de libro (lo
-  primero que se ve; animarlo retrasaría el LCP), las páginas legales (texto largo) y los relatos en
+- No se animan: la cabecera, el pie, el hero de la portada y la entrada y la premisa de la página de
+  libro (lo primero que se ve; animarlo retrasaría el LCP, y la imagen de la premisa se carga sin
+  espera), las páginas legales (texto largo) y los relatos en
   el carrusel de móvil (se desplaza en horizontal: allí no hay scroll vertical que seguir).
-- Recorrido de la animación: desde que el bloque asoma por abajo hasta que ha entrado una cuarta
-  parte (`entry 0%` → `cover 25%`). Como va ligada al scroll, al volver hacia arriba se deshace.
-- Un bloque que ya está en pantalla al cargar la página se ve entero desde el principio.
+- Recorrido de la animación: desde que el bloque asoma por abajo hasta que ha subido 10rem
+  (`entry 0%` → `entry 10rem`), igual para un bloque alto que para uno bajo. Como va ligada al
+  scroll, al volver hacia arriba se deshace.
 - Una sola utilidad de Tailwind (`reveal`) en `global.css`, que se añade a cada bloque.
 
 ## Criterios
@@ -36,7 +37,7 @@ tiene ninguna animación. Se apila sobre el PR-14.
 | Un navegador con animaciones ligadas al scroll | se baja por la portada, un libro o el autor | cada bloque de la lista aparece con un fundido y sube a su sitio al entrar en pantalla |
 | El sistema | pide movimiento reducido | ningún bloque se anima; todo se ve directamente |
 | Un navegador sin soporte, o sin JavaScript | se abre cualquier página | todo el contenido se ve, sin animación |
-| La primera pantalla de cualquier página | se carga | se ve entera desde el principio |
+| Lo primero que se ve (cabecera, hero, entrada y premisa del libro, título del autor) | se carga la página | se ve entero desde el principio, sin animación |
 
 ## Pruebas
 
