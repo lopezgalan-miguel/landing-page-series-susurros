@@ -38,7 +38,9 @@ Hasta el PR-09, `site` vale `https://example.com`, un valor provisional. El PR-0
 
 ## ADR-009 · Analítica
 
-**Pendiente. Por defecto: Umami autoalojado, sin cookies.** Sin coste y, si cumple las condiciones de la guía de la AEPD para medición de audiencia, sin banner de consentimiento. Google Analytics obligaría a ponerlo.
+**Pendiente de Miguel. Por defecto: Umami autoalojado, sin cookies.** Sin coste y, si cumple las condiciones de la guía de la AEPD para medición de audiencia, sin banner de consentimiento. Google Analytics obligaría a ponerlo.
+
+El PR-07 aplica el defecto, sin esperar la decisión, con un script propio en lugar del de Umami: el de Umami se cargaría desde su servidor (una petición a otro dominio en todas las páginas) y las pruebas dependerían de una instancia. El script propio, empaquetado por Astro, envía la visita y los eventos al punto de envío de Umami y no carga nada ajeno. Si Miguel decide otra herramienta, se sustituye `lib/analytics.ts` y se corrige este ADR.
 
 ## ADR-010 · Despliegue
 

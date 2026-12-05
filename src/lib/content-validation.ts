@@ -4,7 +4,14 @@
 // libro exista: lo comprueba esta función.
 
 // Solo los campos que leen las validaciones; las entradas reales traen más.
-export type BookInput = { id: string; data: { number: number; details: { stories: number } } };
+export type BookInput = {
+  id: string;
+  data: {
+    number: number;
+    details: { stories: number };
+    attribution?: { card?: string; closing?: string };
+  };
+};
 export type StoryInput = { id: string; data: { book: { id: string }; order: number } };
 
 // Un error: las entradas implicadas (ids), el campo y un mensaje que los nombra.
@@ -120,3 +127,16 @@ export const assertValidContent = (
   const lines = issues.map((issue) => `- ${issue.message}`);
   throw new Error(`El contenido de books y stories no es válido:\n${lines.join('\n')}`);
 };
+
+// Etiquetas de Amazon Attribution que faltan: una por libro y posición sin etiqueta. No son un
+// error de contenido (la web funciona sin ellas): quien las llama avisa, no falla.
+export const missingAttribution = (books: readonly BookInput[]): ContentIssue[] =>
+  books.flatMap((book) =>
+    (['card', 'closing'] as const)
+      .filter((position) => !book.data.attribution?.[position])
+      .map((position) => ({
+        entries: [book.id],
+        field: `attribution.${position}`,
+        message: `El libro «${book.id}» no tiene etiqueta de Attribution en ${position}: el botón enlaza a la ficha sin etiqueta.`,
+      })),
+  );

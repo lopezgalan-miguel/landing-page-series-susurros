@@ -13,6 +13,9 @@ const amazonUrl = z
   .regex(/^https:\/\//);
 
 // ASIN: diez letras mayúsculas o cifras.
+// Etiqueta de Attribution: parámetros «clave=valor» unidos por «&», sin «?», «#» ni espacios.
+const tag = z.string().regex(/^[^\s?#&=]+=[^\s?#&=]+(&[^\s?#&=]+=[^\s?#&=]+)*$/);
+
 const asin = z.string().regex(/^[A-Z0-9]{10}$/);
 
 export const bookSchema = ({ image }: SchemaContext) =>
@@ -50,7 +53,7 @@ export const bookSchema = ({ image }: SchemaContext) =>
       .min(1),
     excerpt: webUrl,
     // Etiqueta de Amazon Attribution por posición del botón: tarjeta de la portada y cierre del libro.
-    attribution: z.strictObject({ card: text, closing: text }).partial().optional(),
+    attribution: z.strictObject({ card: tag, closing: tag }).partial().optional(),
     faq,
     links: z.array(link).optional(),
     seo: seoWithImage(image),

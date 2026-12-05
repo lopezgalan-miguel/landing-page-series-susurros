@@ -38,6 +38,32 @@ describe('amazonLink', () => {
   });
 });
 
+describe('amazonLink attribution', () => {
+  const editions = [{ format: 'kindle' as const, url: 'https://www.amazon.es/dp/A' }];
+  const tagged = {
+    title: 'Libro',
+    editions,
+    attribution: { card: 'maas=card1&tag=maas', closing: 'maas=closing1&tag=maas' },
+  };
+
+  it('adds the tag of each position, so card and closing give different URLs', () => {
+    expect(amazonLink(tagged, 'kindle', 'card')).toBe(
+      'https://www.amazon.es/dp/A?maas=card1&tag=maas',
+    );
+    expect(amazonLink(tagged, 'kindle', 'closing')).toBe(
+      'https://www.amazon.es/dp/A?maas=closing1&tag=maas',
+    );
+  });
+
+  it('returns the edition URL unchanged when the tag of that position is missing', () => {
+    expect(amazonLink({ title: 'Libro', editions }, 'kindle', 'card')).toBe(
+      'https://www.amazon.es/dp/A',
+    );
+    const onlyCard = { title: 'Libro', editions, attribution: { card: 'tag=maas' } };
+    expect(amazonLink(onlyCard, 'kindle', 'closing')).toBe('https://www.amazon.es/dp/A');
+  });
+});
+
 describe('rich text', () => {
   it('turns *text* into italics and keeps line breaks', () => {
     expect(richTextParts('Un *libro*\notro')).toEqual([

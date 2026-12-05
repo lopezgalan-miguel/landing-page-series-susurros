@@ -79,12 +79,12 @@ No se marca nada que no esté visible. Las valoraciones con estrellas solo se ma
 | Qué se mide | Con qué |
 | --- | --- |
 | Ventas, páginas leídas y regalías que vienen de la web | Amazon Attribution: una etiqueta por libro y por posición del botón |
-| Visitas, procedencia y clics | Analítica sin cookies: eventos `amazon_click` (libro, formato, posición) y `excerpt_click` |
+| Visitas, procedencia y clics | Analítica sin cookies: la visita y los eventos `amazon_click` (libro, formato, posición) y `excerpt_click` (libro) |
 | Búsquedas y posiciones | Google Search Console y Bing Webmaster Tools |
 | Visitas desde asistentes de IA | La analítica, por procedencia |
 | Cómo describen la serie los asistentes | Auditoría mensual de preguntas, fuera del código |
 
-Hasta el PR-07 la web no mide nada: no hay herramienta de analítica, no se conserva ningún dato de navegación y no se usan cookies, ni propias ni de terceros. La página de privacidad (PR-05) lo dice así, de forma provisional; el PR-07 la cierra cuando esté decidida la analítica (ADR-009). Los enlaces a Amazon y a la web del autor salen a sitios con sus propias políticas, y el alojamiento puede guardar registros técnicos de acceso.
+Desde el PR-07 la web mide con Umami autoalojado (ADR-009, aplicado su defecto). Un script propio envía la visita al cargar la página y los eventos al pulsar los botones, con un `POST` al punto de envío de Umami (`/api/send`), y solo cuando la página se sirve desde el host de `site`: en desarrollo, en `pnpm preview` y en cualquier otro host no se envía nada. No se usan cookies, `localStorage` ni `sessionStorage`, ni propias ni de terceros, y no se carga ningún script de otro dominio. La página de privacidad describe la herramienta, los datos y el plazo. Sin punto de envío o sin identificador del sitio no hay analítica. Los enlaces a Amazon y a la web del autor salen a sitios con sus propias políticas, y el alojamiento puede guardar registros técnicos de acceso.
 
 ## Rendimiento y accesibilidad
 
@@ -116,7 +116,8 @@ Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tare
 | --- | --- | --- |
 | Unidad | El contenido real cumple los esquemas y las validaciones entre entradas; fallan un enlace a Amazon fuera de amazon.es, una imagen que no existe, un relato sin libro o con `order` repetido y un texto de interfaz que falta. Las funciones de `lib/` con lógica: URL absolutas, enlaces a Amazon, cursiva, el otro libro. Reglas del repositorio: dominio solo en `astro.config`, `mockups/` fuera de git | `tests/unit/` con Vitest, sin compilar el proyecto |
 | e2e | Cada página responde, tiene su `h1`, sus secciones y su contenido completo; `seo.spec.ts`: Open Graph, tarjeta de X, JSON-LD (`WebSite`, `BreadcrumbList` salvo en la portada y en la 404, que solo lleva `WebSite`), sitemap, robots y `noindex` de la 404, y una auditoría de todas las páginas del sitemap (titulares sin saltos de nivel, imágenes como archivo con `alt`, `width` y `height`, enlaces internos y anclas sin romper); selector de libro, carrusel en móvil, navegación con `aria-current`, páginas legales enlazadas desde el pie, 404 y enlaces que llevan a su sitio | `tests/e2e/` con Playwright sobre el sitio compilado, a 390 y 1440 px con JavaScript; las pruebas marcadas `@no-js` corren además sin JavaScript |
-| Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
+| Comunes a cada página | Un solo `h1`, `lang="es"`, cabecera y pie, `title`, descripción, `canonical` a sí misma, sin desplazamiento horizontal, sin peticiones a otros dominios (fuera de producción: la analítica solo envía desde el host de `site`) y axe sin violaciones serias | `expectSoundPage` de `tests/e2e/support.ts` |
+| Analítica | Sirviendo el sitio bajo el host de `site` con las peticiones interceptadas: la visita se envía sin cookies; `amazon_click` lleva libro, formato y posición y `excerpt_click`, el libro; con el punto de envío bloqueado los botones siguen abriendo su destino; en `localhost` no sale ninguna petición; el JavaScript propio pesa menos de 10 KB comprimidos | `tests/e2e/analytics.spec.ts` |
 | Rendimiento | Presupuestos de esta página | Lighthouse CI (PR-08) |
 
 Qué no se prueba: valores CSS uno a uno contra el mockup (se revisa en QA, a 390 y 1440 px), cada caso de cada campo de un esquema, compilaciones reales dentro de las pruebas unitarias y los propios helpers de prueba.

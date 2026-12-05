@@ -4,14 +4,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { imageMetadata } from 'astro/assets/utils';
 import { z } from 'astro/zod';
-import { describe, expect, it } from 'vitest';
+import type { Loader, LoaderContext } from 'astro/loaders';
+import { describe, expect, it, vi } from 'vitest';
 import { bookSchema } from '../../src/lib/book-schema';
-import { validateContent } from '../../src/lib/content-validation';
+import { missingAttribution, validateContent } from '../../src/lib/content-validation';
 import { legalSchema } from '../../src/lib/legal-schema';
 import { plainText } from '../../src/lib/rich-text';
 import { seriesSchema } from '../../src/lib/series-schema';
 import { storySchema } from '../../src/lib/story-schema';
 import { uiSchema } from '../../src/lib/ui-schema';
+import { withContentValidation } from '../../src/lib/validated-loaders';
 import { root } from './support/project';
 import { parseMarkdown, parseYaml } from './support/yaml';
 
@@ -200,6 +202,14 @@ describe('content that must fail', () => {
     expect((await schema.safeParseAsync(data)).success).toBe(false);
   });
 
+  it('accepts an attribution tag made of query parameters and rejects a URL', async () => {
+    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } });
+    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([]);
+    expect(await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas'))).toEqual([
+      'attribution.card',
+    ]);
+  });
+
   it('rejects an image that does not exist', async () => {
     const data = book();
     data.cover = { image: '../../assets/books/no-existe.webp', alt: 'Portada' };
@@ -284,5 +294,45 @@ describe('content that must fail', () => {
     const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
     delete ui.notFound.homeLink;
     expect(uiSchema.safeParse(ui).success).toBe(false);
+  });
+});
+
+describe('missing attribution tags', () => {
+  it('reports the book and position of each tag that is missing', () => {
+    const book = (id: string, attribution?: { card?: string; closing?: string }) => ({
+      id,
+      data: { number: 1, details: { stories: 0 }, attribution },
+    });
+    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')]);
+    expect(found.map(({ entries, field }) => `${entries[0]} ${field}`).sort()).toEqual([
+      'a attribution.closing',
+      'b attribution.card',
+      'b attribution.closing',
+    ]);
+    expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true);
+  });
+
+  // La compilación avisa con el logger del loader y no falla: un aviso por etiqueta que falta.
+  it('warns once per missing tag while loading, without failing', async () => {
+    const tagged = books.map((entry, index) => ({
+      ...entry,
+      data: {
+        ...entry.data,
+        attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
+      },
+    }));
+    const warn = vi.fn();
+    const context = (values: unknown[]) =>
+      ({
+        store: { values: () => values },
+        logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      }) as unknown as LoaderContext;
+    const noop: Loader = { name: 'noop', load: async () => {} };
+    const loaders = withContentValidation({ books: noop, stories: noop });
+
+    await loaders.books.load(context(tagged));
+    await loaders.stories.load(context(stories));
+
+    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2);
   });
 });

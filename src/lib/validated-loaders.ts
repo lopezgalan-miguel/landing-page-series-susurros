@@ -1,5 +1,10 @@
 import type { Loader, LoaderContext } from 'astro/loaders';
-import { assertValidContent, type BookInput, type StoryInput } from './content-validation';
+import {
+  assertValidContent,
+  missingAttribution,
+  type BookInput,
+  type StoryInput,
+} from './content-validation';
 
 // Engancha las validaciones entre entradas (content-validation.ts) a la carga de las colecciones,
 // para que `astro build` falle aunque ninguna página use books ni stories (content-model.md,
@@ -20,14 +25,14 @@ export const withContentValidation = (loaders: {
 }): { books: Loader; stories: Loader } => {
   const stores: { books?: Store; stories?: Store } = {};
 
-  const validateIfLoaded = () => {
+  const validateIfLoaded = (logger: LoaderContext['logger']) => {
     const { books, stories } = stores;
     if (!books || !stories) return;
     // Los datos ya han pasado los esquemas de books y stories: tienen los campos que se validan.
-    assertValidContent(
-      books.values() as unknown as BookInput[],
-      stories.values() as unknown as StoryInput[],
-    );
+    const bookEntries = books.values() as unknown as BookInput[];
+    assertValidContent(bookEntries, stories.values() as unknown as StoryInput[]);
+    // Faltan etiquetas de Attribution: se avisa, no se falla.
+    for (const issue of missingAttribution(bookEntries)) logger.warn(issue.message);
   };
 
   const wrap = (collection: 'books' | 'stories', loader: Loader): Loader => ({
@@ -37,7 +42,7 @@ export const withContentValidation = (loaders: {
       stores[collection] = undefined;
       await loader.load(context);
       stores[collection] = context.store;
-      validateIfLoaded();
+      validateIfLoaded(context.logger);
     },
   });
 

@@ -25,9 +25,14 @@ test.describe('legal pages', () => {
     await expectSoundPage(page, '/aviso-legal/');
   });
 
-  test('the privacy page says there are no third-party cookies @no-js', async ({ page }) => {
+  test('the privacy page names the real tool, the retention period and no cookies @no-js', async ({
+    page,
+  }) => {
     expect((await page.goto('/privacidad/'))?.status()).toBe(200);
-    await expect(page.getByRole('main')).toContainText(/cookies/i);
+    const main = page.getByRole('main');
+    await expect(main).toContainText('Umami');
+    await expect(main).toContainText('25 meses');
+    await expect(main).toContainText(/no usa cookies propias/i);
     await expectSoundPage(page, '/privacidad/');
   });
 
