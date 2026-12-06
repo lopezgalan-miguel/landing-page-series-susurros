@@ -148,7 +148,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | `carousel` | Etiquetas accesibles de las flechas anterior y siguiente (`previous` y `next`); el contador son números y no lleva texto | PR-03 |
 | `bookDetails` | Titular de la ficha (`heading`: «Ficha del libro»), etiqueta de cada fila con el nombre del campo de `details` (`labels`: `genre`, `stories`, `pages`, `language` y `publicationDate`; las de páginas y fecha son obligatorias aunque hoy falte el dato) y nombres visibles de los idiomas por código (`languages`: `{ "es": "Español" }`, un mapa con claves ISO 639 en minúsculas y solo los idiomas que usa algún libro). Es la única clave con nombres de idioma: no son textos por idioma de la web, sino el nombre del idioma en que está escrito cada libro | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |
-| `story` | Textos de la página de relato: enlace al libro (plantilla con el título del libro), texto del botón del vídeo y título del reproductor | PR-10 |
+| `story` | Textos de la página de relato: enlace al libro (`bookLink`, plantilla con `{book}` una sola vez, donde va el título del libro), titular del fragmento (`excerptHeading`), texto del botón del vídeo y título del reproductor | PR-10 |
 
 Los PR siguientes añaden aquí los textos de interfaz que necesiten.
 

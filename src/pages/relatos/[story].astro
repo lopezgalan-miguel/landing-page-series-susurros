@@ -1,0 +1,105 @@
+---
+// Página de relato (frontend.md, «Página de relato»): una ruta por cada entrada de stories, tenga
+// o no fragmento. Un id que no está en la colección no genera ruta y el servidor da la 404. En
+// este orden: cabecera (título, imagen y sinopsis), fragmento de apertura si el relato tiene
+// cuerpo y enlace a su libro con el botón de Amazon. Sin textos propios: todo sale de la entrada
+// del relato, de la de su libro y de ui.json.
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro'
+import { getCollection, getEntry, render } from 'astro:content'
+import Base from '../../layouts/Base.astro'
+import AmazonButton from '../../components/AmazonButton.astro'
+import MediaBlock from '../../components/MediaBlock.astro'
+import RichText from '../../components/RichText.astro'
+import { homeLabel, ui } from '../../lib/ui'
+import { breadcrumbList, graph, webSite } from '../../lib/schema'
+
+export const getStaticPaths = (async () => {
+  const stories = await getCollection('stories')
+  return stories.map((story) => ({ params: { story: story.id }, props: { story } }))
+}) satisfies GetStaticPaths
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>
+
+const { story } = Astro.props as Props
+const { title, image, alt, synopsis, seo } = story.data
+const book = await getEntry('books', story.data.book.id)
+if (!book) throw new Error(`El relato «${story.id}» es de un libro que no existe.`)
+const [seriesEntry] = await getCollection('series')
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).')
+
+// Fragmento de apertura: el cuerpo del Markdown, solo si tiene texto.
+const Excerpt = story.body?.trim() ? (await render(story)).Content : null
+
+// Enlace al libro: la plantilla de ui.json, con el título del libro en cursiva donde va {book}.
+const [linkBefore = '', linkAfter = ''] = ui.story.bookLink.split('{book}')
+
+// JSON-LD (web.md, «Datos estructurados»): WebSite y las migas portada > libro > relato.
+const structuredData = [
+  graph(
+    webSite(seriesEntry.data, Astro.site),
+    breadcrumbList(
+      [
+        { name: homeLabel, path: '/' },
+        { name: book.data.title, path: `/${book.id}/` },
+        { name: title, path: `/relatos/${story.id}/` },
+      ],
+      Astro.site,
+    ),
+  ),
+]
+
+// No está en el mockup: márgenes y altura de la cabecera fija como la página de libro, columna de
+// 62rem como la lista de relatos y titulares en serif. Por debajo de 42rem la cabecera es una
+// tarjeta como las del carrusel. El fragmento lleva los estilos del cuerpo de las páginas legales.
+const section = 'mt-[clamp(2.25rem,5vw,4.5rem)] max-mobile:mt-[2rem]'
+const heading =
+  'mb-[clamp(1rem,2.2vw,1.6rem)] font-serif text-[clamp(2.1rem,3.35vw,3.1rem)] leading-[1.02] font-normal tracking-[-.018em] text-balance text-paper'
+const body = [
+  '[&_h3]:mt-[clamp(1.5rem,3vw,2.5rem)] [&_h3]:mb-[.65rem] [&_h3]:font-serif [&_h3]:text-[clamp(1.6rem,2.4vw,2.2rem)] [&_h3]:leading-[1.05] [&_h3]:font-normal [&_h3]:text-paper',
+  '[&_p]:mt-[.65rem] [&_p]:mb-0 [&_p]:max-w-prose [&_p]:text-[clamp(1rem,1.4vw,1.1rem)] [&_p]:text-pretty [&_p]:text-muted',
+].join(' ')
+// Enlace de texto de 44 px, como los del cierre del libro (.sample-link del mockup). Con display
+// flex, el texto va en un <span> para no perder los espacios alrededor de la cursiva.
+const bookLink =
+  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium text-rose underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current'
+---
+
+<Base title={seo.title} description={seo.description} structuredData={structuredData}>
+  <div class="px-gutter pt-[calc(var(--spacing-header)+clamp(2.75rem,6vw,5.5rem))] pb-[clamp(3.75rem,8vw,7rem)]">
+    <div class="mx-auto max-w-[62rem]">
+      <div class="max-mobile:border max-mobile:border-[#cea29c38] max-mobile:bg-[#150f11]">
+        <MediaBlock
+          variant="story"
+          image={image}
+          alt={alt}
+          heading={title}
+          headingLevel="h1"
+          text={synopsis}
+          priority
+        />
+      </div>
+      {Excerpt && (
+        <section class={section}>
+          <h2 class={heading}>{ui.story.excerptHeading}</h2>
+          <div class={body}>
+            <Excerpt />
+          </div>
+        </section>
+      )}
+      <div
+        class={`${section} flex flex-wrap items-center gap-[.35rem_1.1rem] border-t border-line pt-[clamp(1.5rem,3vw,2.25rem)] max-mobile:[&>:last-child]:w-full`}
+      >
+        <a class={bookLink} href={`/${book.id}/`}>
+          <span>
+            {linkBefore}
+            <em>
+              <RichText text={book.data.title} />
+            </em>
+            {linkAfter}
+          </span>
+        </a>
+        <AmazonButton book={book} position="story" />
+      </div>
+    </div>
+  </div>
+</Base>

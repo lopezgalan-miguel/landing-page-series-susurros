@@ -68,6 +68,10 @@
   "faq": {
     "heading": "Preguntas frecuentes"
   },
+  "story": {
+    "bookLink": "Forma parte de {book}",
+    "excerptHeading": "Fragmento de apertura"
+  },
   "legal": {
     "ownerHeading": "Titular",
     "ownerLabels": {

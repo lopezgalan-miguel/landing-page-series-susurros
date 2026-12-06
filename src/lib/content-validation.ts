@@ -3,13 +3,15 @@
 // con el libro del relato ya resuelto por reference() como { id }. reference() no comprueba que el
 // libro exista: lo comprueba esta función.
 
+import { positions, type Position } from './links'
+
 // Solo los campos que leen las validaciones; las entradas reales traen más.
 export type BookInput = {
   id: string
   data: {
     number: number
     details: { stories: number }
-    attribution?: { card?: string; closing?: string }
+    attribution?: { [position in Position]?: string }
   }
 }
 export type StoryInput = { id: string; data: { book: { id: string }; order: number } }
@@ -132,7 +134,7 @@ export const assertValidContent = (
 // error de contenido (la web funciona sin ellas): quien las llama avisa, no falla.
 export const missingAttribution = (books: readonly BookInput[]): ContentIssue[] =>
   books.flatMap((book) =>
-    (['card', 'closing'] as const)
+    positions
       .filter((position) => !book.data.attribution?.[position])
       .map((position) => ({
         entries: [book.id],

@@ -73,10 +73,12 @@ export const analyticsSettings = {
     process.env.PUBLIC_ANALYTICS_WEBSITE_ID || configDefault('PUBLIC_ANALYTICS_WEBSITE_ID'),
 }
 
-// Todas las páginas con `Base`: las indexables y la 404.
+// Todas las páginas con `Base`: las indexables, una de relato (de la misma plantilla que las
+// demás) y la 404.
 export const sitePages = [
   '/',
   ...books.map((book) => `/${book.slug}/`),
+  '/relatos/la-foto/',
   '/mic-llorente/',
   ...ui.footer.legalLinks.map((link: { href: string }) => link.href),
   '/no-existe/',

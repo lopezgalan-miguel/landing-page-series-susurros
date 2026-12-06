@@ -274,11 +274,18 @@ describe('content that must fail', () => {
   })
 
   it('accepts an attribution tag made of query parameters and rejects a URL', async () => {
-    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } })
-    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([])
-    expect(await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas'))).toEqual([
-      'attribution.card',
-    ])
+    // Las tres posiciones del botón: tarjeta de la portada, cierre del libro y página de relato.
+    for (const position of ['card', 'closing', 'story']) {
+      const withTag = (tag: string) => ({ ...book(), attribution: { [position]: tag } })
+      expect(
+        await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas')),
+        position,
+      ).toEqual([])
+      expect(
+        await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas')),
+        position,
+      ).toEqual([`attribution.${position}`])
+    }
   })
 
   it('rejects an image that does not exist', async () => {
@@ -393,15 +400,24 @@ describe('content that must fail', () => {
 
 describe('missing attribution tags', () => {
   it('reports the book and position of each tag that is missing', () => {
-    const book = (id: string, attribution?: { card?: string; closing?: string }) => ({
+    const book = (
+      id: string,
+      attribution?: { card?: string; closing?: string; story?: string },
+    ) => ({
       id,
       data: { number: 1, details: { stories: 0 }, attribution },
     })
-    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')])
+    const found = missingAttribution([
+      book('a', { card: 'tag=maas' }),
+      book('b'),
+      book('c', { card: 'tag=maas', closing: 'tag=maas', story: 'tag=maas' }),
+    ])
     expect(found.map(({ entries, field }) => `${entries[0]} ${field}`).sort()).toEqual([
       'a attribution.closing',
+      'a attribution.story',
       'b attribution.card',
       'b attribution.closing',
+      'b attribution.story',
     ])
     expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true)
   })
@@ -412,7 +428,10 @@ describe('missing attribution tags', () => {
       ...entry,
       data: {
         ...entry.data,
-        attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
+        attribution:
+          index === 0
+            ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas', story: 'maas=3&tag=maas' }
+            : {},
       },
     }))
     const warn = vi.fn()
@@ -427,6 +446,7 @@ describe('missing attribution tags', () => {
     await loaders.books.load(context(tagged))
     await loaders.stories.load(context(stories))
 
-    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2)
+    // Tres posiciones por libro: card, closing y story.
+    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 3)
   })
 })

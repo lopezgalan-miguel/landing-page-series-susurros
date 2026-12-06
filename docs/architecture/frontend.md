@@ -68,7 +68,7 @@ La portada provisional del PR-01 (con `ui.home`) se sustituye en el PR-04 por la
 | `Header` | La ruta actual | `Brand` y navegación de cuatro entradas, con la página actual marcada con `aria-current` desde el servidor |
 | `Footer` | Nada | `Brand` y enlaces legales, cada uno con su `href` de `ui.json` |
 | `LegalPage` | El id de una entrada de `legal`; un slot | `Base` con el título y la descripción de la entrada, el `h1` con el título, el slot y el cuerpo Markdown renderizado |
-| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto, `h3` o, solo en `hero` y `story`, `h1`), texto, `quote` (opcional, solo `premise`), `mobileImage` (opcional, solo `hero`) y `href` (opcional, solo `book` y `story`: el título es un enlace estirado a esa dirección); las acciones van en un slot | Imagen (`<picture>` compuesto con `getImage` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
+| `MediaBlock` | `variant`, imagen, `alt`, antetítulo, título, nivel de titular (`headingLevel`: `h2` por defecto, `h3` o, solo en `hero` y `story`, `h1`), texto, `quote` (opcional, solo `premise`), `mobileImage` (opcional, solo `hero`), `href` (opcional, solo `book` y `story`: el título es un enlace estirado a esa dirección) y `priority` (opcional, la cabecera de la página de relato: la imagen se pide ya, con prioridad, y el bloque no lleva `reveal`); las acciones van en un slot | Imagen (`<picture>` compuesto con `getImage` de `astro:assets`) y texto en la composición de su variante; el texto pasa por `rich-text.ts` |
 | `BookDetails` | Una entrada de `books` | Lista de definición con las filas de la ficha; una fila sin dato no se pinta |
 | `AmazonButton` | Libro, formato (opcional; sin él, la primera edición) y posición (obligatoria: `card`, `closing` o `story`) | Enlace a la edición (`.button` del mockup), en pestaña nueva con `rel="noopener"`, con la URL de `lib/links.ts` para ese formato, el texto `amazon.label` de `ui.json` y un nombre accesible que empieza por ese texto y sigue con el título del libro (WCAG 2.5.3). La posición se pasa a `lib/links.ts`, que añade la etiqueta de Attribution del libro para esa posición, y el enlace lleva `data-analytics-event="amazon_click"`, `data-analytics-book` (id de la entrada), `data-analytics-format` y `data-analytics-position` |
 | `Analytics` | Nada | Dentro de `Base`: el script que envía la visita al cargar y los eventos de los elementos con `data-analytics-event`. No pinta marcado |
@@ -101,12 +101,12 @@ Titulares sin saltos: `h1` del hero, `h2` de «Los libros», `h3` de cada tarjet
 
 `relatos/[story].astro` genera una ruta por entrada de `stories` (`getStaticPaths`), así que salen las 17 aunque un relato no tenga fragmento ni Short. `title` y descripción salen de `story.seo`, obligatorio; la imagen de Open Graph es la de la serie. En este orden:
 
-1. **Cabecera.** `MediaBlock` (`story`) con el título como `h1` y la imagen con prioridad (`loading="eager"`, `fetchpriority="high"`, sin `reveal`): es el LCP. En la lista del libro la variante sigue `lazy` y con `mobile:reveal`.
-2. **Fragmento.** El cuerpo del Markdown, renderizado con `render()` de `astro:content`; solo si existe.
+1. **Cabecera.** `MediaBlock` (`story`, con `priority`) con el título como `h1`, la imagen y la sinopsis, sin antetítulo. La imagen va con prioridad (`loading="eager"`, `fetchpriority="high"`, sin `reveal`): es el LCP. Fuera de la lista no hay `group` que alterne el lado: la imagen va a la izquierda. Por debajo de 42rem se apila como una tarjeta del carrusel (borde `#cea29c38` y fondo `#150f11`). En la lista del libro la variante sigue `lazy` y con `mobile:reveal`.
+2. **Fragmento.** El cuerpo del Markdown, renderizado con `render()` de `astro:content`, bajo un `h2` con el texto `story.excerptHeading` de `ui.json`; solo si el cuerpo tiene texto.
 3. **Vídeo.** `StoryVideo`, solo si el relato tiene `short`.
-4. **Enlace al libro.** Enlace a la página del libro con el texto de `story` de `ui.json` y `AmazonButton` con `position="story"`.
+4. **Enlace al libro.** Enlace a la página del libro con el texto `story.bookLink` de `ui.json`, una plantilla en la que `{book}` es el título del libro en cursiva, de 44 px de alto como los enlaces del cierre, y `AmazonButton` con `position="story"`, separados de lo anterior por la línea del tema.
 
-Titulares sin saltos: `h1` del título; los del fragmento, desde `h2`. Diseño fuera del mockup: se compone con los tokens del tema y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif`). 44 px de área táctil, foco visible y sin desplazamiento horizontal a 390 px.
+Titulares sin saltos: `h1` del título, `h2` del fragmento y, en su cuerpo, desde `h3`. Diseño fuera del mockup: se compone con los tokens del tema y las medidas de las secciones vecinas (`gutter`, `container`, `line`, `serif`). 44 px de área táctil, foco visible y sin desplazamiento horizontal a 390 px.
 
 ### Página del autor
 

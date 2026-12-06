@@ -6,7 +6,8 @@ export const mediaBlockVariants = ['hero', 'book', 'premise', 'story', 'closing'
 export type MediaBlockVariant = (typeof mediaBlockVariants)[number]
 
 // Niveles de titular que admite MediaBlock: h2 por defecto, h3 cuando va bajo otro h2 y h1 solo
-// en hero, el lema de la portada (frontend.md, «Titulares sin saltos»).
+// en hero, el lema de la portada, y en story, el título de la página de relato (frontend.md,
+// «Titulares sin saltos»).
 export type MediaBlockHeadingLevel = 'h1' | 'h2' | 'h3'
 
 // Anchos de referencia de las imágenes (px). Se usan los que quedan claramente por debajo del

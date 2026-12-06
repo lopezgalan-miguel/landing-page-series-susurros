@@ -12,6 +12,9 @@ const countTemplate = text
   .regex(/^[^{}]*\{count\}[^{}]*$/)
   .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u)
 
+// Plantilla con {book} una sola vez (donde va el título del libro) y alguna palabra más.
+const bookTemplate = text.regex(/^[^{}]*\{book\}[^{}]*$/).regex(/\p{L}.*\{book\}|\{book\}.*\p{L}/u)
+
 // Código de idioma como el de details.language en books (ISO 639: «es»), no un nombre.
 const languageCode = z.string().regex(/^[a-z]{2,3}$/)
 
@@ -72,6 +75,9 @@ export const uiSchema = z.strictObject({
   }),
   // Preguntas del libro (PR-03): titular de la sección.
   faq: z.strictObject({ heading: text }),
+  // Página de relato (PR-10): enlace a su libro, con el título donde va {book}, y titular del
+  // fragmento de apertura.
+  story: z.strictObject({ bookLink: bookTemplate, excerptHeading: text }),
   // Páginas legales (PR-05): titular del bloque del titular y etiqueta de cada dato de
   // series.owner.
   legal: z.strictObject({

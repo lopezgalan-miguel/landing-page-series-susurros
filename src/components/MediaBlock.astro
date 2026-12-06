@@ -30,10 +30,15 @@ interface Props {
   mobileImage?: ImageMetadata
   // Solo la usa book (spec 013): el título enlaza ahí y su ::after cubre la tarjeta entera.
   href?: string
+  // El bloque es la primera pantalla (la cabecera de la página de relato): la imagen se pide ya,
+  // con prioridad, y el bloque no aparece al hacer scroll (frontend.md, «Página de relato»).
+  priority?: boolean
 }
 
 interface Composition {
   root: string
+  // Aparición al hacer scroll (spec 015); '' si la variante no la lleva. priority la quita.
+  reveal: string
   visual: string
   // Marco del <picture>: la cubierta inclinada de book; las demás, un bloque sin más.
   picture: string
@@ -73,6 +78,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // capas: la figura queda por debajo del texto. Las acciones (botón y aviso) llegan en el slot;
   // el aviso se coloca al pie de la raíz, que es su contenedor posicionado.
   hero: {
+    reveal: '',
     root: 'relative isolate grid min-h-[max(44rem,100svh)] items-center overflow-clip px-gutter pt-[calc(var(--spacing-header)+3.5rem)] pb-[7.5rem] max-mobile:min-h-[max(36.25rem,100svh)] max-mobile:pt-[calc(var(--spacing-header)+2rem)] max-mobile:pb-[6.15rem]',
     visual:
       "absolute inset-0 -z-1 m-0 after:absolute after:inset-0 after:bg-[linear-gradient(90deg,#100b0c80,#110b0c49_38%,#100a0b00_69%),linear-gradient(180deg,#100c0d2b,#100c0d00_62%,#100c0db3_92%,var(--color-ink))] after:content-[''] max-mobile:after:bg-[linear-gradient(90deg,#0e090ac9,#10090a79_63%,#100a0b12),linear-gradient(180deg,#100c0d04_65%,#100c0dbb_88%,var(--color-ink))]",
@@ -104,7 +110,8 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // estirado del título, su reborde pasa a rojo al pasar el ratón o con el foco en ese enlace, y
   // cada acción queda por encima del enlace (z-2) con su propio destino.
   book: {
-    root: 'reveal group/book relative flex min-w-0 flex-col border border-[#cea29c38] bg-[#150f11] hover:border-[#a83947] has-[[data-card-link]:focus-visible]:border-[#a83947] motion-safe:transition-[border-color] motion-safe:duration-[.25s]',
+    reveal: 'reveal',
+    root: 'group/book relative flex min-w-0 flex-col border border-[#cea29c38] bg-[#150f11] hover:border-[#a83947] has-[[data-card-link]:focus-visible]:border-[#a83947] motion-safe:transition-[border-color] motion-safe:duration-[.25s]',
     visual:
       "relative isolate m-0 grid min-h-[clamp(15rem,20vw,21rem)] place-items-center overflow-hidden border-b border-line px-[1.25rem] py-[clamp(1.45rem,1.75vw,2.1rem)] [background:radial-gradient(ellipse_at_50%_58%,#75242b99,#2c1618a8_41%,#100c0dd6_82%),var(--books-background)_left_center/cover] group-even/book:[background:radial-gradient(ellipse_at_61%_53%,#68262cbd,#27171aca_45%,#110c10de_81%),var(--books-background)_right_center/cover] before:pointer-events-none before:absolute before:top-1/2 before:left-1/2 before:-z-1 before:aspect-square before:w-[min(71%,23rem)] before:-translate-1/2 before:rounded-full before:border before:border-[#d89a8840] before:shadow-[0_0_0_1.1rem_#d89a8810] before:content-[''] group-even/book:before:border-[#efabb549] group-even/book:before:shadow-[0_0_0_1.1rem_#efabb510] after:pointer-events-none after:absolute after:bottom-[8%] after:-z-1 after:h-[22%] after:w-[56%] after:rounded-full after:bg-[#090607a6] after:blur-[1rem] after:content-[''] max-mobile:min-h-[14.5rem] max-mobile:py-[1.1rem]",
     // .cover: la cubierta inclinada, con su sombra y el lomo (::after); al pasar el ratón por la
@@ -130,6 +137,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   },
   // .book-preface: imagen apaisada 97/60 junto al texto (1.25fr/1fr), apilada por debajo de 42rem.
   premise: {
+    reveal: '',
     root: 'mx-auto grid max-w-[62rem] grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.2vw,4rem)] pt-[clamp(.4rem,1.4vw,1.1rem)] pb-[clamp(2rem,4.4vw,4rem)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-[1.3rem] max-mobile:pb-[2.2rem]',
     visual: framedVisual,
     picture: 'block',
@@ -151,11 +159,13 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // .story-entry: imagen cuadrada y texto (.82fr/1fr). Desde 42rem, si el elemento que lo
   // contiene (el <li> de la lista, con la clase group) es par, la rejilla pasa a 1fr/.82fr y el
   // texto va primero solo a la vista (order): el HTML no cambia. El antetítulo es el número del
-  // relato (.story-number), decorativo. La lista pone las líneas, el relleno y el ancla.
+  // relato (.story-number), decorativo. La lista pone las líneas, el relleno y el ancla. En la
+  // cabecera de la página de relato no hay grupo que alterne: la imagen va a la izquierda.
   // Por debajo de 42rem es el contenido de una tarjeta del carrusel (el <li> pone el borde y el
   // fondo): imagen arriba sin marco ni sombra, con una línea debajo, y texto con relleno.
   story: {
-    root: 'mobile:reveal grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
+    reveal: 'mobile:reveal',
+    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
     visual: `${framedVisual} max-mobile:border-0 max-mobile:border-b max-mobile:border-line max-mobile:shadow-none`,
     picture: 'block',
     image: 'block aspect-square h-auto w-full object-cover',
@@ -178,7 +188,8 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // tarjeta y el titular, sin margen arriba. Las acciones son .book-actions: por debajo de 42rem
   // la tarjeta se apila (figura en 16/10) y la primera acción, el botón, ocupa toda la fila.
   closing: {
-    root: 'reveal mx-auto mt-[clamp(2.25rem,5vw,4.5rem)] grid max-w-[62rem] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border border-[#cea29c38] bg-[#150f11] max-mobile:mt-[2rem] max-mobile:grid-cols-[minmax(0,1fr)]',
+    reveal: 'reveal',
+    root: 'mx-auto mt-[clamp(2.25rem,5vw,4.5rem)] grid max-w-[62rem] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border border-[#cea29c38] bg-[#150f11] max-mobile:mt-[2rem] max-mobile:grid-cols-[minmax(0,1fr)]',
     visual:
       'relative m-0 min-h-[21rem] overflow-hidden border-r border-line bg-[#1e1316] max-mobile:aspect-[16/10] max-mobile:min-h-0 max-mobile:border-r-0 max-mobile:border-b',
     picture: 'block',
@@ -213,8 +224,11 @@ const {
   quote,
   mobileImage,
   href,
+  priority = false,
 } = Astro.props
 const composition = compositions[variant]
+const root = priority ? composition.root : `${composition.reveal} ${composition.root}`.trim()
+const loading = priority ? 'eager' : composition.loading
 const Heading = headingLevel
 const hasActions = Astro.slots.has('default')
 
@@ -242,14 +256,14 @@ const fallback = await getImage({
   format: 'webp',
   widths,
   sizes,
-  loading: composition.loading,
-  priority: composition.priority,
+  loading,
+  priority: priority || composition.priority,
   alt,
 })
 const imageAttributes = { srcset: fallback.srcSet.attribute, ...fallback.attributes }
 ---
 
-<div class={composition.root}>
+<div class={root}>
   <figure class={composition.visual}>
     <picture class={composition.picture}>
       {sources.map((source) => (
