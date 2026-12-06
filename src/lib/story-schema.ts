@@ -10,6 +10,9 @@ import { count, seoWithoutImage, text } from './schema-fields'
 // entre entradas, fuera de este esquema.
 type StoryContext = SchemaContext & { reference: typeof astroReference }
 
+// Identificador de un vídeo de YouTube: 11 caracteres de A-Z, a-z, 0-9, - y _.
+const youtubeId = z.string().regex(/^[A-Za-z0-9_-]{11}$/)
+
 export const storySchema = ({ image, reference }: StoryContext) =>
   z.strictObject({
     title: text,
@@ -18,10 +21,11 @@ export const storySchema = ({ image, reference }: StoryContext) =>
     synopsis: text,
     image: image(),
     alt: text,
-    // Identificador del vídeo de YouTube (v1): se omite si falta, nunca vacío ni null.
-    short: text.optional(),
-    // Opcional (v1); si está, con los límites de los buscadores y sin imagen.
-    seo: seoWithoutImage.optional(),
+    // Identificador del Short, nunca la URL: se omite si falta, nunca vacío ni null.
+    short: youtubeId.optional(),
+    // Obligatorio desde el PR-10: con los límites de los buscadores y sin imagen (la página de
+    // relato usa la de la serie).
+    seo: seoWithoutImage,
   })
 
 export type Story = z.infer<ReturnType<typeof storySchema>>

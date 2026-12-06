@@ -51,6 +51,7 @@ const entries = (collection: string, extension: string) =>
 
 const bookSchemaForTests = bookSchema({ image: imageFrom(contentDir('books')) })
 const seriesSchemaForTests = seriesSchema({ image: imageFrom(contentDir('series')) })
+const storySchemaForTests = storySchema({ image: imageFrom(contentDir('stories')), reference })
 
 const books = await Promise.all(
   entries('books', '.yaml').map(async ({ id, source }) => ({
@@ -61,13 +62,16 @@ const books = await Promise.all(
 const stories = await Promise.all(
   entries('stories', '.md').map(async ({ id, source }) => ({
     id,
-    data: await storySchema({ image: imageFrom(contentDir('stories')), reference }).parseAsync(
-      parseMarkdown(source).data,
-    ),
+    data: await storySchemaForTests.parseAsync(parseMarkdown(source).data),
   })),
 )
 
 const rawBook = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>
+const rawStory = (id: string) => {
+  const entry = entries('stories', '.md').find((story) => story.id === id)
+  if (!entry) throw new Error(`No existe el relato «${id}»`)
+  return parseMarkdown(entry.source).data as Record<string, unknown>
+}
 const rawSeries = () =>
   parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
     owner?: Record<string, unknown>
@@ -103,6 +107,36 @@ describe('real content', () => {
 
   it('passes the checks between entries', () => {
     expect(validateContent(books, stories)).toEqual([])
+  })
+
+  it('gives fifteen stories their YouTube Short and leaves la-mujer and la-hermana without one', () => {
+    // Tabla del plan 010: identificador de 11 caracteres, nunca la URL entera.
+    const shorts = Object.fromEntries(
+      [...stories].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, data }) => [id, data.short]),
+    )
+    expect(shorts).toEqual({
+      'carne-para-el-diablo': 'XOtcF8jUUVU',
+      'el-amor': 'ogVf7pF3Uog',
+      'el-cafe': 'Gx04FtwnJcA',
+      'el-manuscrito-perfecto': 'vc5Wpa3bMPI',
+      'el-peso-de-la-culpa': '-Tk2PzQqxPA',
+      'el-precio-del-exito': 'icLlqsZDFIk',
+      'el-restaurante': 'pfaHLOJvKlM',
+      'el-tren': 'XnFx4Dx5ryE',
+      'el-viaje': 'piB0B9pj_IY',
+      'hasta-que-la-muerte-nos-reclame': 'n7o3pTF8kVE',
+      'la-companera-de-piso': '_rs5xxF-zYM',
+      'la-foto': 'cACK2tbX4Bc',
+      'la-habitacion-301': '8bq4HzXDXGg',
+      'la-hermana': undefined,
+      'la-hora-de-comer': 'GT81Vt5PJes',
+      'la-mujer': undefined,
+      'la-ultima-pasajera': 'YCZmdavnYrI',
+    })
+    // Sin Short, el campo se omite: ni vacío ni null en el frontmatter.
+    for (const id of ['la-mujer', 'la-hermana']) {
+      expect(Object.keys(rawStory(id))).not.toContain('short')
+    }
   })
 
   it('has a valid series entry and valid interface texts', async () => {
@@ -152,15 +186,22 @@ describe('real content', () => {
       JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8')),
     )
     const authorDescription = series.author.phrase ?? series.author.bio ?? ''
-    // Portada, libros, autor, legales y 404: lo que cada página pone en <title> y en la descripción.
+    // Portada, libros, autor, legales, 404 y relatos: lo que cada página pone en <title> y en la
+    // descripción. Los relatos, de su seo: las 17 sinopsis pasan de 155 caracteres.
+    const storyPages = stories.map(({ data }) => ({
+      title: data.seo?.title,
+      description: data.seo?.description,
+    }))
     const pages = [
       { title: series.seo?.title, description: series.seo?.description },
       ...books.map(({ data }) => ({ title: data.seo?.title, description: data.seo?.description })),
       { title: series.author.name, description: plainText(authorDescription) },
       ...legal.map(({ title, description }) => ({ title, description })),
       { title: ui.notFound.title, description: ui.notFound.description },
+      ...storyPages,
     ]
-    expect(pages).toHaveLength(7)
+    expect(stories).toHaveLength(17)
+    expect(pages).toHaveLength(24)
     const normalized = (values: (string | undefined)[]) =>
       values.map((value) => value?.trim().toLocaleLowerCase('es'))
     const titles = normalized(pages.map(({ title }) => title))
@@ -178,6 +219,44 @@ describe('real content', () => {
       expect(description?.length).toBeLessThanOrEqual(155)
       expect(title).not.toMatch(/[*\n]/)
       expect(description).not.toMatch(/[*\n]/)
+    }
+  })
+
+  it('writes the seo of each story from its own title, its book and its synopsis', async () => {
+    const series = await seriesSchemaForTests.parseAsync(rawSeries())
+    const lower = (value: string) => value.toLocaleLowerCase('es')
+    const words = (value: string) => value.match(/[\p{L}\p{N}]+/gu) ?? []
+    const bookTitles = new Map(books.map(({ id, data }) => [id, data.title]))
+    expect(bookTitles.size).toBe(2)
+    for (const { id, data } of stories) {
+      const title = data.seo?.title ?? ''
+      const description = data.seo?.description ?? ''
+      const bookTitle = bookTitles.get(data.book.id) ?? ''
+      const otherBook = [...bookTitles.values()].find((book) => book !== bookTitle) ?? ''
+      // Título: el del relato y el de su libro, nunca el del otro libro. Los dos caben siempre en
+      // 60 caracteres (el más largo, «Hasta que la muerte nos reclame» y su libro, da 52).
+      expect(lower(title), id).toContain(lower(data.title))
+      expect(lower(title), id).toContain(lower(bookTitle))
+      expect(lower(title), id).not.toContain(lower(otherBook))
+      // Descripción resumida de la sinopsis, no la sinopsis ni un corte suyo: frase completa, sin
+      // puntos suspensivos de recorte.
+      expect(description, id).not.toBe(data.synopsis)
+      expect(description, id).toMatch(/[^.][.!?]$/u)
+      // Sale de su sinopsis (también la de «El viaje», que no coincide con su Short): comparte
+      // palabras con ella y no trae nombres propios que no estén en ella ni en los títulos.
+      const synopsisWords = new Set(
+        words(lower(plainText(data.synopsis))).filter((w) => w.length >= 5),
+      )
+      const shared = new Set(words(lower(description)).filter((word) => synopsisWords.has(word)))
+      expect(shared.size, `${id}: ${description}`).toBeGreaterThanOrEqual(3)
+      const known = new Set(
+        words([plainText(data.synopsis), data.title, bookTitle, series.author.name].join(' ')),
+      )
+      const invented = description
+        .split(/(?<=[.!?:…])\s+/u)
+        .flatMap((sentence) => words(sentence).slice(1))
+        .filter((word) => /^\p{Lu}\p{Ll}+$/u.test(word) && !known.has(word))
+      expect(invented, `${id}: ${description}`).toEqual([])
     }
   })
 })
@@ -240,6 +319,36 @@ describe('content that must fail', () => {
     const seriesWithout = (key: string) => without(rawSeries(), key)
     expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo'])
     expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo'])
+  })
+
+  it('rejects a story Short that is not a YouTube identifier and a story without seo', async () => {
+    const withShort = (short: unknown) => ({ ...rawStory('la-foto'), short })
+    // Control: identificadores válidos, también los que empiezan por - o _.
+    for (const short of ['cACK2tbX4Bc', '-Tk2PzQqxPA', '_rs5xxF-zYM']) {
+      expect(await issuePaths(storySchemaForTests, withShort(short))).toEqual([])
+    }
+    // La URL entera, uno de 10 y otro de 12 caracteres, un carácter no admitido, vacío y null.
+    for (const short of [
+      'https://www.youtube.com/shorts/cACK2tbX4Bc',
+      'youtu.be/cACK2tbX4Bc',
+      'cACK2tbX4B',
+      'cACK2tbX4Bcc',
+      'cACK2tbX4B!',
+      'cACK2 bX4Bc',
+      '',
+      null,
+    ]) {
+      expect(await issuePaths(storySchemaForTests, withShort(short))).toEqual(['short'])
+    }
+    // Sin seo, o con imagen de Open Graph (la página de relato usa la de la serie): falla en seo.
+    const { seo, ...withoutSeo } = rawStory('la-foto')
+    expect(await issuePaths(storySchemaForTests, withoutSeo)).toEqual(['seo'])
+    expect(
+      await issuePaths(storySchemaForTests, {
+        ...withoutSeo,
+        seo: { ...(seo as object), image: '../../assets/og/series.jpg' },
+      }),
+    ).toEqual(['seo'])
   })
 
   it('rejects an SEO image that does not measure exactly 1200 × 630', async () => {
