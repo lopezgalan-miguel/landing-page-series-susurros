@@ -1,5 +1,4 @@
-// Analítica sin cookies (ADR-009, defecto: Umami autoalojado). Funciones puras: no importan nada
-// de Astro ni tocan el navegador; el componente Analytics les pasa lo que lee de la página.
+// Analítica con Umami (ADR-009). Funciones puras: no tocan el navegador.
 
 export interface AnalyticsConfig {
   readonly endpoint: string;
@@ -26,10 +25,10 @@ export interface UmamiBody {
   };
 }
 
-/** Los `data-analytics-*` de un elemento (su `dataset`) u otro objeto con las mismas claves. */
+/** Los `data-analytics-*` de un elemento (su `dataset`). */
 export type AnalyticsDataset = Readonly<Record<string, string | undefined>>;
 
-// Cada campo de `data` y el `data-analytics-*` del que sale, en la forma de `dataset`.
+// Campo de `data` → clave de `dataset`.
 const datasetKeys = {
   book: 'analyticsBook',
   format: 'analyticsFormat',
@@ -38,7 +37,7 @@ const datasetKeys = {
 
 type Field = keyof typeof datasetKeys;
 
-// Eventos conocidos y los campos que envía cada uno. El libro es obligatorio en todos.
+// Eventos conocidos y sus campos. El libro es obligatorio.
 const events = new Map<string, readonly Field[]>([
   ['amazon_click', ['book', 'format', 'position']],
   ['excerpt_click', ['book']],
@@ -52,7 +51,7 @@ export function analyticsConfig(
   return endpoint && websiteId ? { endpoint, websiteId } : undefined;
 }
 
-/** Verdadero solo si `host` (con puerto, como `location.host`) es el host de `site`. */
+/** Si `host` (como `location.host`) es el de `site`. */
 export function isProductionHost(host: string, site?: string): boolean {
   if (!host || !site) return false;
   try {
@@ -66,7 +65,7 @@ export function visitBody(config: AnalyticsConfig, page: PageInfo): UmamiBody {
   return { type: 'event', payload: { website: config.websiteId, ...page } };
 }
 
-/** El evento de un elemento con `data-analytics-event`, o nada si no es conocido o le falta el libro. */
+/** El evento del elemento, o nada si no se conoce o le falta el libro. */
 export function eventBody(
   config: AnalyticsConfig,
   page: PageInfo,
