@@ -1,6 +1,6 @@
-import type { SchemaContext } from 'astro/content/config';
-import { z } from 'astro/zod';
-import { faq, link, seoWithImage, text } from './schema-fields';
+import type { SchemaContext } from 'astro/content/config'
+import { z } from 'astro/zod'
+import { faq, link, seoWithImage, text } from './schema-fields'
 
 // Esquema de la colección `series` (content-model.md). Sin importar datos, como el de books.
 // Estricto en cada nivel: una clave desconocida falla. Es una función del contexto de esquema
@@ -36,6 +36,6 @@ export const seriesSchema = ({ image }: SchemaContext) =>
     owner: z.strictObject({ name: text, taxId: text, address: text, email: text }),
     // Los mismos límites e imagen de Open Graph que en books.
     seo: seoWithImage(image),
-  });
+  })
 
-export type Series = z.infer<ReturnType<typeof seriesSchema>>;
+export type Series = z.infer<ReturnType<typeof seriesSchema>>

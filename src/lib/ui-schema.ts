@@ -1,19 +1,19 @@
-import { z } from 'astro/zod';
+import { z } from 'astro/zod'
 
 // Esquema de los textos de interfaz (ADR-017). Sin importar el JSON, para que
 // content.config.ts no cargue los datos. Estricto en cada nivel: una clave desconocida falla.
-const text = z.string().trim().min(1);
+const text = z.string().trim().min(1)
 
 // Ruta interna: empieza por «/» y no por «//» (que apuntaría a otro dominio).
-const internalPath = z.string().regex(/^\/(?!\/)/);
+const internalPath = z.string().regex(/^\/(?!\/)/)
 
 // Plantilla con {count} una sola vez (donde va el número) y alguna palabra que diga qué se cuenta.
 const countTemplate = text
   .regex(/^[^{}]*\{count\}[^{}]*$/)
-  .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u);
+  .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u)
 
 // Código de idioma como el de details.language en books (ISO 639: «es»), no un nombre.
-const languageCode = z.string().regex(/^[a-z]{2,3}$/);
+const languageCode = z.string().regex(/^[a-z]{2,3}$/)
 
 export const uiSchema = z.strictObject({
   skipLink: text,
@@ -78,6 +78,6 @@ export const uiSchema = z.strictObject({
     ownerHeading: text,
     ownerLabels: z.strictObject({ name: text, taxId: text, address: text, email: text }),
   }),
-});
+})
 
-export type Ui = z.infer<typeof uiSchema>;
+export type Ui = z.infer<typeof uiSchema>

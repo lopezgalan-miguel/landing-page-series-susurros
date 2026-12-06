@@ -3,16 +3,16 @@
 // La 404 no está: lleva noindex y queda fuera del sitemap.
 
 // Ruta de la página del autor (src/pages/mic-llorente.astro).
-export const authorPath = '/mic-llorente/';
+export const authorPath = '/mic-llorente/'
 
 interface SiteContent {
   // Ids de `books`: una página por libro, /<id>/.
-  bookIds: readonly string[];
+  bookIds: readonly string[]
   // Ids de `legal`: una página por entrada, /<id>/.
-  legalIds: readonly string[];
+  legalIds: readonly string[]
 }
 
 // Rutas con barra final, en el orden de la web: portada, libros, autor y legales.
-export function indexablePaths({ bookIds, legalIds }: SiteContent): string[] {
-  return ['/', ...bookIds.map((id) => `/${id}/`), authorPath, ...legalIds.map((id) => `/${id}/`)];
+export const indexablePaths = ({ bookIds, legalIds }: SiteContent): string[] => {
+  return ['/', ...bookIds.map((id) => `/${id}/`), authorPath, ...legalIds.map((id) => `/${id}/`)]
 }

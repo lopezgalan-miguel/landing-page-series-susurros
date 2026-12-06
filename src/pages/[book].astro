@@ -2,52 +2,52 @@
 // Página de libro (frontend.md, «Página de libro»): una ruta por cada entrada de books. Un id que
 // no está en la colección no genera ruta y el servidor da la 404. Sin textos propios: todo sale
 // de la entrada del libro y de ui.json.
-import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
-import { getCollection } from 'astro:content';
-import Base from '../layouts/Base.astro';
-import RichText from '../components/RichText.astro';
-import AmazonButton from '../components/AmazonButton.astro';
-import BookDetails from '../components/BookDetails.astro';
-import Faq from '../components/Faq.astro';
-import BookSwitcher from '../components/BookSwitcher.astro';
-import MediaBlock from '../components/MediaBlock.astro';
-import StoryCarousel from '../components/StoryCarousel.astro';
-import { otherBookOf } from '../lib/books';
-import { getStoriesByBook } from '../lib/stories';
-import { homeLabel, ui } from '../lib/ui';
-import { book as bookNode, breadcrumbList, graph, webSite } from '../lib/schema';
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro'
+import { getCollection } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import RichText from '../components/RichText.astro'
+import AmazonButton from '../components/AmazonButton.astro'
+import BookDetails from '../components/BookDetails.astro'
+import Faq from '../components/Faq.astro'
+import BookSwitcher from '../components/BookSwitcher.astro'
+import MediaBlock from '../components/MediaBlock.astro'
+import StoryCarousel from '../components/StoryCarousel.astro'
+import { otherBookOf } from '../lib/books'
+import { getStoriesByBook } from '../lib/stories'
+import { homeLabel, ui } from '../lib/ui'
+import { book as bookNode, breadcrumbList, graph, webSite } from '../lib/schema'
 
 export const getStaticPaths = (async () => {
-  const books = await getCollection('books');
-  return books.map((book) => ({ params: { book: book.id }, props: { book } }));
-}) satisfies GetStaticPaths;
+  const books = await getCollection('books')
+  return books.map((book) => ({ params: { book: book.id }, props: { book } }))
+}) satisfies GetStaticPaths
 
-type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+type Props = InferGetStaticPropsType<typeof getStaticPaths>
 
-const { book } = Astro.props as Props;
-const { title, summary, premise, closing, excerpt, seo } = book.data;
+const { book } = Astro.props as Props
+const { title, summary, premise, closing, excerpt, seo } = book.data
 // Ya ordenados por `order` (stories.ts).
-const stories = await getStoriesByBook(book.id);
+const stories = await getStoriesByBook(book.id)
 // Frase fija de la serie: la misma fuente que la portada. Si falta, no se pinta.
-const [seriesEntry] = await getCollection('series');
-if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
-const seriesPhrase = seriesEntry.data.description;
+const [seriesEntry] = await getCollection('series')
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).')
+const seriesPhrase = seriesEntry.data.description
 
 // Otro libro del cierre (frontend.md, «Acciones del cierre»): el siguiente de la serie por number
 // (bookActions.nextBook) o, desde el último, el primero (bookActions.previousBook).
-const other = otherBookOf(await getCollection('books'), book);
+const other = otherBookOf(await getCollection('books'), book)
 const otherPrefix =
-  other.direction === 'next' ? ui.bookActions.nextBook : ui.bookActions.previousBook;
+  other.direction === 'next' ? ui.bookActions.nextBook : ui.bookActions.previousBook
 // Enlaces de texto del cierre (.sample-link del mockup); el del otro libro va en rose
 // (.story-link). Con display flex, su texto va en un <span> para no perder el espacio antes del
 // título en cursiva.
 const textLink =
-  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current';
-const excerptLink = `${textLink} text-[#eac5be]`;
-const otherBookLink = `${textLink} text-rose`;
+  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current'
+const excerptLink = `${textLink} text-[#eac5be]`
+const otherBookLink = `${textLink} text-rose`
 
 // title, descripción e imagen de Open Graph: los de seo, obligatorio.
-const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
+const { title: pageTitle, description: pageDescription, image: pageImage } = seo
 
 // JSON-LD (web.md, «Datos estructurados»): WebSite, el libro y las migas portada > libro.
 const structuredData = [
@@ -62,7 +62,7 @@ const structuredData = [
       Astro.site,
     ),
   ),
-];
+]
 ---
 
 <Base

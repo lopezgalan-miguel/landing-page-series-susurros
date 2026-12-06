@@ -4,19 +4,19 @@
 // omitida o null) no se pinta, y tampoco la del idioma si ui.json no tiene nombre para su código.
 // Titular, etiquetas y nombres de los idiomas salen de ui.json (bookDetails); la fecha, con el
 // formato largo de la localización es.
-import type { CollectionEntry } from 'astro:content';
-import { ui } from '../lib/ui';
+import type { CollectionEntry } from 'astro:content'
+import { ui } from '../lib/ui'
 
 interface Props {
-  book: CollectionEntry<'books'>;
+  book: CollectionEntry<'books'>
 }
 
-const { details } = Astro.props.book.data;
-const { heading, labels, languages } = ui.bookDetails;
+const { details } = Astro.props.book.data
+const { heading, labels, languages } = ui.bookDetails
 
 // La fecha de YAML (2025-10-01) llega como medianoche en UTC: se formatea en UTC para que no
 // salga el día anterior en una zona al oeste.
-const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' });
+const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' })
 
 const rows = [
   { label: labels.genre, value: details.genre },
@@ -27,7 +27,7 @@ const rows = [
     label: labels.publicationDate,
     value: details.publicationDate == null ? undefined : dateFormat.format(details.publicationDate),
   },
-].filter((row): row is { label: string; value: string } => row.value !== undefined);
+].filter((row): row is { label: string; value: string } => row.value !== undefined)
 
 // No está en el mockup (frontend.md, «Faq y ficha»): 62rem de ancho y separación de arriba como el
 // cierre, titular en serif como los de las secciones, etiquetas en el rosa y el peso del
