@@ -5,9 +5,9 @@
 // Por debajo de 42rem el nombre pasa a sr-only (sigue en el árbol de accesibilidad) y solo se ve el
 // cuadro. El aria-label empieza por el texto visible, iniciales y nombre (WCAG 2.5.3). El {' '} entre los
 // dos span es necesario: axe une los nodos de texto y, sin él, leería las dos palabras como una.
-import { ui } from '../lib/ui';
+import { ui } from '../lib/ui'
 
-const { name, initials, label } = ui.brand;
+const { name, initials, label } = ui.brand
 ---
 
 <a

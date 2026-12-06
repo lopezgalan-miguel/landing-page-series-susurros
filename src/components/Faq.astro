@@ -3,14 +3,14 @@
 // pregunta es un h3 con su respuesta debajo, siempre visible (sin acordeón: todo el contenido está
 // en el HTML). Con la lista vacía no pinta nada, ni titular ni contenedor. Las respuestas pasan por
 // RichText (*…* es <em>, \n es <br>).
-import RichText from './RichText.astro';
-import { ui } from '../lib/ui';
+import RichText from './RichText.astro'
+import { ui } from '../lib/ui'
 
 interface Props {
-  items: { question: string; answer: string }[];
+  items: { question: string; answer: string }[]
 }
 
-const { items } = Astro.props;
+const { items } = Astro.props
 
 // No está en el mockup: 62rem de ancho y separación de arriba como la ficha, titular en serif,
 // preguntas en serif más pequeñas y filas separadas por la línea del tema.

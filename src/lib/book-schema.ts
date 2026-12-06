@@ -1,6 +1,6 @@
-import type { SchemaContext } from 'astro/content/config';
-import { z } from 'astro/zod';
-import { count, faq, link, seoWithImage, text, webUrl } from './schema-fields';
+import type { SchemaContext } from 'astro/content/config'
+import { z } from 'astro/zod'
+import { count, faq, link, seoWithImage, text, webUrl } from './schema-fields'
 
 // Esquema de la colección `books` (content-model.md). Sin importar datos, para que
 // content.config.ts no cargue las entradas. Estricto en cada nivel: una clave desconocida falla.
@@ -10,13 +10,13 @@ import { count, faq, link, seoWithImage, text, webUrl } from './schema-fields';
 // ya analizado, así que no valen dominios que solo lo contengan (amazon.es.evil.com).
 const amazonUrl = z
   .url({ protocol: /^https$/, hostname: /^(www\.)?amazon\.es$/ })
-  .regex(/^https:\/\//);
+  .regex(/^https:\/\//)
 
 // ASIN: diez letras mayúsculas o cifras.
 // Etiqueta de Attribution: parámetros «clave=valor» unidos por «&», sin «?», «#» ni espacios.
-const tag = z.string().regex(/^[^\s?#&=]+=[^\s?#&=]+(&[^\s?#&=]+=[^\s?#&=]+)*$/);
+const tag = z.string().regex(/^[^\s?#&=]+=[^\s?#&=]+(&[^\s?#&=]+=[^\s?#&=]+)*$/)
 
-const asin = z.string().regex(/^[A-Z0-9]{10}$/);
+const asin = z.string().regex(/^[A-Z0-9]{10}$/)
 
 export const bookSchema = ({ image }: SchemaContext) =>
   z.strictObject({
@@ -57,6 +57,6 @@ export const bookSchema = ({ image }: SchemaContext) =>
     faq,
     links: z.array(link).optional(),
     seo: seoWithImage(image),
-  });
+  })
 
-export type Book = z.infer<ReturnType<typeof bookSchema>>;
+export type Book = z.infer<ReturnType<typeof bookSchema>>

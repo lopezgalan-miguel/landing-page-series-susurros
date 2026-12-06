@@ -3,24 +3,24 @@
 // entrada de `legal`, h1 con el título, el slot (el aviso
 // legal pone ahí el bloque del titular) y el cuerpo Markdown renderizado. Sin textos propios: todo
 // sale de la entrada y de ui.json.
-import { getCollection, getEntry, render } from 'astro:content';
-import Base from '../layouts/Base.astro';
-import { homeLabel } from '../lib/ui';
-import { breadcrumbList, graph, webSite } from '../lib/schema';
+import { getCollection, getEntry, render } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import { homeLabel } from '../lib/ui'
+import { breadcrumbList, graph, webSite } from '../lib/schema'
 
 interface Props {
-  id: string;
+  id: string
 }
 
-const { id } = Astro.props;
-const entry = await getEntry('legal', id);
-if (!entry) throw new Error(`Falta la entrada «${id}» de la colección legal.`);
-const { title, description } = entry.data;
-const { Content } = await render(entry);
+const { id } = Astro.props
+const entry = await getEntry('legal', id)
+if (!entry) throw new Error(`Falta la entrada «${id}» de la colección legal.`)
+const { title, description } = entry.data
+const { Content } = await render(entry)
 
 // JSON-LD (web.md, «Datos estructurados»): WebSite y las migas portada > página legal.
-const [seriesEntry] = await getCollection('series');
-if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const [seriesEntry] = await getCollection('series')
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).')
 const structuredData = [
   graph(
     webSite(seriesEntry.data, Astro.site),
@@ -32,7 +32,7 @@ const structuredData = [
       Astro.site,
     ),
   ),
-];
+]
 
 // No está en el mockup: márgenes, cabecera fija, columna de 62rem y titulares en serif como la
 // página del autor (mic-llorente.astro). El cuerpo Markdown no lleva clases: se le dan desde el
@@ -45,7 +45,7 @@ const body = [
   '[&_p]:mt-[.65rem] [&_p]:mb-0 [&_p]:max-w-prose [&_p]:text-[clamp(1rem,1.4vw,1.1rem)] [&_p]:text-pretty [&_p]:text-muted',
   '[&_ul]:mt-[.65rem] [&_ul]:mb-0 [&_ul]:max-w-prose [&_ul]:list-disc [&_ul]:pl-[1.25rem] [&_ul]:text-[clamp(1rem,1.4vw,1.1rem)] [&_ul]:text-muted',
   '[&_a]:text-paper [&_a]:underline [&_a]:decoration-[#d7a9a285] [&_a]:underline-offset-[.28em] [&_a:hover]:text-[#fff3ed] [&_a:hover]:decoration-current',
-].join(' ');
+].join(' ')
 ---
 
 <Base title={title} description={description} structuredData={structuredData}>

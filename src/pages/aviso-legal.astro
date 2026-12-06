@@ -2,19 +2,19 @@
 // Aviso legal (frontend.md, «Páginas legales»): la entrada `aviso-legal` de `legal` y, antes del
 // cuerpo, el bloque del titular con los datos de series.owner, su única fuente, y las etiquetas de
 // ui.json (legal).
-import { getCollection } from 'astro:content';
-import LegalPage from '../components/LegalPage.astro';
-import { ui } from '../lib/ui';
+import { getCollection } from 'astro:content'
+import LegalPage from '../components/LegalPage.astro'
+import { ui } from '../lib/ui'
 
-const [seriesEntry] = await getCollection('series');
-if (!seriesEntry) throw new Error('Falta la entrada de la colección series.');
-const { owner } = seriesEntry.data;
-const { ownerHeading, ownerLabels } = ui.legal;
+const [seriesEntry] = await getCollection('series')
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series.')
+const { owner } = seriesEntry.data
+const { ownerHeading, ownerLabels } = ui.legal
 
 const rows = (['name', 'taxId', 'address', 'email'] as const).map((field) => ({
   label: ownerLabels[field],
   value: owner[field],
-}));
+}))
 
 // Como la ficha del libro (BookDetails): titular en serif, etiquetas en el rosa y filas separadas
 // por la línea del tema. Los marcadores son largos: el dato parte línea en su columna.

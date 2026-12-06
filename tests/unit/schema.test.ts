@@ -1,18 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import {
-  book,
-  bookSeries,
-  breadcrumbList,
-  graph,
-  profilePage,
-  webSite,
-} from '../../src/lib/schema';
+import { describe, expect, it } from 'vitest'
+import { book, bookSeries, breadcrumbList, graph, profilePage, webSite } from '../../src/lib/schema'
 
 // Generadores de JSON-LD (web.md, «Datos estructurados»). Reciben los datos de las entradas (los
 // libros con su id, que es su URL) y `site`; devuelven nodos de schema.org con URL absolutas y
 // textos sin marcas. Un dato que no está en la colección no aparece.
 
-const site = 'https://uno.test/';
+const site = 'https://uno.test/'
 
 // Serie con todos los datos de la fase 0.
 const fullSeries = {
@@ -26,7 +19,7 @@ const fullSeries = {
       { name: 'Goodreads', url: 'https://www.goodreads.com/author/show/1' },
     ],
   },
-};
+}
 
 const fullBook = {
   id: 'susurros-de-terror',
@@ -51,7 +44,7 @@ const fullBook = {
     ],
     links: [{ name: 'Goodreads', url: 'https://www.goodreads.com/book/show/1' }],
   },
-};
+}
 
 const secondBook = {
   id: 'lamentos-de-terror',
@@ -64,7 +57,7 @@ const secondBook = {
       { format: 'hardcover' as const, asin: 'B0HN65S3HJ', url: 'https://amazon.es/dp/B0HN65S3HJ' },
     ],
   },
-};
+}
 
 // Serie y libro con los datos que faltan hoy: sin nombre de la serie, descripción, biografía,
 // ISBN, páginas, fecha ni enlaces; los nullish del esquema llegan como null o sin la clave.
@@ -75,7 +68,7 @@ const partialSeries = {
     phrase: 'Mic Llorente es el autor de *Susurros de terror*.',
     profiles: [] as { name: string; url: string }[],
   },
-};
+}
 
 const partialBook = {
   id: 'lamentos-de-terror',
@@ -93,13 +86,13 @@ const partialBook = {
       },
     ],
   },
-};
+}
 
 // Serie y libro con las claves opcionales ausentes (no null): sin nombre, descripción, frase,
 // biografía, páginas, fecha, ISBN ni enlaces.
 const bareSeries = {
   author: { name: 'Mic Llorente', profiles: [] as { name: string; url: string }[] },
-};
+}
 
 const bareBook = {
   id: 'lamentos-de-terror',
@@ -116,25 +109,25 @@ const bareBook = {
       },
     ],
   },
-};
+}
 
 // Recorre el JSON-LD y devuelve las rutas de los valores vacíos: undefined, null, cadena vacía
 // (o solo espacios) y listas u objetos vacíos.
 const emptyValues = (value: unknown, path = '$'): string[] => {
-  if (value === undefined || value === null) return [path];
-  if (typeof value === 'string') return value.trim() === '' ? [path] : [];
+  if (value === undefined || value === null) return [path]
+  if (typeof value === 'string') return value.trim() === '' ? [path] : []
   if (Array.isArray(value))
     return value.length === 0
       ? [path]
-      : value.flatMap((item, index) => emptyValues(item, `${path}[${index}]`));
+      : value.flatMap((item, index) => emptyValues(item, `${path}[${index}]`))
   if (typeof value === 'object') {
-    const entries = Object.entries(value);
+    const entries = Object.entries(value)
     return entries.length === 0
       ? [path]
-      : entries.flatMap(([key, item]) => emptyValues(item, `${path}.${key}`));
+      : entries.flatMap(([key, item]) => emptyValues(item, `${path}.${key}`))
   }
-  return [];
-};
+  return []
+}
 
 describe('JSON-LD generators', () => {
   it('builds Book and BookSeries from complete data, with absolute URLs and plain text', () => {
@@ -170,7 +163,7 @@ describe('JSON-LD generators', () => {
         'https://www.amazon.es/dp/B0FVQFTXS7',
         'https://www.goodreads.com/book/show/1',
       ],
-    });
+    })
 
     expect(book(secondBook, fullSeries, site).workExample).toEqual([
       {
@@ -179,22 +172,22 @@ describe('JSON-LD generators', () => {
         url: 'https://amazon.es/dp/B0HN65S3HJ',
         inLanguage: 'es',
       },
-    ]);
+    ])
 
     // La posición y el idioma salen de cada libro, no son fijos.
     const english = book(
       { ...secondBook, data: { ...secondBook.data, details: { language: 'en' } } },
       fullSeries,
       site,
-    );
+    )
     expect(english).toMatchObject({
       position: 2,
       inLanguage: 'en',
       workExample: [{ inLanguage: 'en' }],
-    });
+    })
 
     // Los libros llegan desordenados: hasPart los lista por number, sin reordenar la lista recibida.
-    const unordered = [secondBook, fullBook];
+    const unordered = [secondBook, fullBook]
     expect(bookSeries(fullSeries, unordered, site)).toEqual({
       '@type': 'BookSeries',
       name: 'Voces de Samhain',
@@ -215,29 +208,26 @@ describe('JSON-LD generators', () => {
           position: 2,
         },
       ],
-    });
-    expect(unordered.map((entry) => entry.id)).toEqual([
-      'lamentos-de-terror',
-      'susurros-de-terror',
-    ]);
+    })
+    expect(unordered.map((entry) => entry.id)).toEqual(['lamentos-de-terror', 'susurros-de-terror'])
 
     expect(webSite(fullSeries, site)).toEqual({
       '@type': 'WebSite',
       name: 'Voces de Samhain',
       url: 'https://uno.test/',
       inLanguage: 'es',
-    });
-  });
+    })
+  })
 
   it('leaves out every missing datum instead of writing it empty', () => {
-    const series = partialSeries;
+    const series = partialSeries
     const jsonLd = graph(
       webSite(series, site),
       bookSeries(series, [partialBook], site),
       book(partialBook, series, site),
       profilePage(series, site),
       breadcrumbList([{ name: 'Lamentos de terror', path: '/lamentos-de-terror/' }], site),
-    );
+    )
 
     // Un único objeto con @context y los nodos tal cual, en el orden recibido.
     expect(jsonLd).toEqual({
@@ -249,27 +239,27 @@ describe('JSON-LD generators', () => {
         profilePage(series, site),
         breadcrumbList([{ name: 'Lamentos de terror', path: '/lamentos-de-terror/' }], site),
       ],
-    });
-    expect(emptyValues(jsonLd)).toEqual([]);
+    })
+    expect(emptyValues(jsonLd)).toEqual([])
 
-    const serialized = JSON.stringify(jsonLd);
+    const serialized = JSON.stringify(jsonLd)
     for (const key of ['isbn', 'numberOfPages', 'datePublished', 'dateModified', 'aggregateRating'])
-      expect(serialized).not.toContain(`"${key}"`);
-    expect(serialized).not.toContain('null');
+      expect(serialized).not.toContain(`"${key}"`)
+    expect(serialized).not.toContain('null')
 
     // Sin nombre de la serie, WebSite y BookSeries salen sin name; sin perfiles, Person sin sameAs.
     expect(webSite(series, site)).toEqual({
       '@type': 'WebSite',
       url: 'https://uno.test/',
       inLanguage: 'es',
-    });
-    expect(bookSeries(series, [partialBook], site)).not.toHaveProperty('name');
-    expect(bookSeries(series, [partialBook], site)).not.toHaveProperty('description');
-    expect(profilePage(series, site).mainEntity).not.toHaveProperty('sameAs');
+    })
+    expect(bookSeries(series, [partialBook], site)).not.toHaveProperty('name')
+    expect(bookSeries(series, [partialBook], site)).not.toHaveProperty('description')
+    expect(profilePage(series, site).mainEntity).not.toHaveProperty('sameAs')
 
     // Sin links, sameAs del libro solo lleva Amazon; la edición, sin isbn.
-    const partial = book(partialBook, series, site);
-    expect(partial.sameAs).toEqual(['https://www.amazon.es/dp/B0HN65S3HJ']);
+    const partial = book(partialBook, series, site)
+    expect(partial.sameAs).toEqual(['https://www.amazon.es/dp/B0HN65S3HJ'])
     expect(partial.workExample).toEqual([
       {
         '@type': 'Book',
@@ -277,12 +267,12 @@ describe('JSON-LD generators', () => {
         url: 'https://www.amazon.es/dp/B0HN65S3HJ',
         inLanguage: 'es',
       },
-    ]);
+    ])
     expect(
       book({ ...partialBook, data: { ...partialBook.data, links: [] } }, series, site).sameAs,
-    ).toEqual(['https://www.amazon.es/dp/B0HN65S3HJ']);
-    expect(partial.position).toBe(2);
-  });
+    ).toEqual(['https://www.amazon.es/dp/B0HN65S3HJ'])
+    expect(partial.position).toBe(2)
+  })
 
   it('leaves out optional keys that are absent, not only those that are null', () => {
     const jsonLd = graph(
@@ -290,40 +280,40 @@ describe('JSON-LD generators', () => {
       bookSeries(bareSeries, [bareBook], site),
       book(bareBook, bareSeries, site),
       profilePage(bareSeries, site),
-    );
-    expect(emptyValues(jsonLd)).toEqual([]);
+    )
+    expect(emptyValues(jsonLd)).toEqual([])
 
     expect(webSite(bareSeries, site)).toEqual({
       '@type': 'WebSite',
       url: 'https://uno.test/',
       inLanguage: 'es',
-    });
-    expect(book(bareBook, bareSeries, site)).not.toHaveProperty('numberOfPages');
-    expect(book(bareBook, bareSeries, site)).not.toHaveProperty('datePublished');
+    })
+    expect(book(bareBook, bareSeries, site)).not.toHaveProperty('numberOfPages')
+    expect(book(bareBook, bareSeries, site)).not.toHaveProperty('datePublished')
 
     // Sin frase ni biografía, Person no lleva description; con solo la biografía, la lleva de ella.
     expect(profilePage(bareSeries, site).mainEntity).toEqual({
       '@type': 'Person',
       name: 'Mic Llorente',
       url: 'https://uno.test/mic-llorente/',
-    });
-    const withBio = { author: { ...bareSeries.author, bio: 'Escribe *terror*\ndesde niño.' } };
+    })
+    const withBio = { author: { ...bareSeries.author, bio: 'Escribe *terror*\ndesde niño.' } }
     expect(profilePage(withBio, site).mainEntity).toHaveProperty(
       'description',
       'Escribe terror desde niño.',
-    );
-  });
+    )
+  })
 
   it('builds ProfilePage with Person sameAs and numbered breadcrumbs on the given site', () => {
-    const profile = profilePage(fullSeries, site);
-    expect(profile['@type']).toBe('ProfilePage');
+    const profile = profilePage(fullSeries, site)
+    expect(profile['@type']).toBe('ProfilePage')
     expect(profile.mainEntity).toEqual({
       '@type': 'Person',
       name: 'Mic Llorente',
       url: 'https://uno.test/mic-llorente/',
       description: 'Mic Llorente es el autor de Susurros de terror.',
       sameAs: ['https://autor.test/', 'https://www.goodreads.com/author/show/1'],
-    });
+    })
 
     expect(
       breadcrumbList(
@@ -344,6 +334,6 @@ describe('JSON-LD generators', () => {
           item: 'https://otro.test/susurros-de-terror/',
         },
       ],
-    });
-  });
-});
+    })
+  })
+})

@@ -1,13 +1,10 @@
 ---
-// Analítica sin cookies (frontend.md, «Comportamiento · Analítica»; ADR-009). No pinta marcado:
-// solo el script, empaquetado por Astro, que envía la visita al cargar y el evento al pulsar un
-// elemento con data-analytics-event. Solo actúa si hay punto de
-// envío e identificador del sitio y la página se sirve desde el host de `site`; en dev, preview u
-// otro host no envía nada. No usa cookies ni almacenamiento y no carga nada de otro dominio.
+// Analítica con Umami, sin cookies (ADR-009). Envía la visita al cargar y un evento al pulsar
+// un elemento con data-analytics-event. Solo actúa en el host de `site`.
 ---
 
 <script>
-  import { PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID } from 'astro:env/client';
+  import { PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID } from 'astro:env/client'
   import {
     analyticsConfig,
     eventBody,
@@ -16,12 +13,11 @@
     type AnalyticsConfig,
     type PageInfo,
     type UmamiBody,
-  } from '../lib/analytics';
+  } from '../lib/analytics'
 
-  const config = analyticsConfig(PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID);
+  const config = analyticsConfig(PUBLIC_ANALYTICS_ENDPOINT, PUBLIC_ANALYTICS_WEBSITE_ID)
 
-  // Lo mismo que lee el script de Umami: la URL lleva la consulta (los utm_*) y el referrer, la
-  // procedencia.
+  // Los mismos datos que envía el script de Umami.
   const pageInfo = (): PageInfo => ({
     hostname: location.hostname,
     language: navigator.language,
@@ -29,10 +25,10 @@
     screen: `${screen.width}x${screen.height}`,
     title: document.title,
     url: `${location.pathname}${location.search}`,
-  });
+  })
 
-  // Sin esperar la respuesta: un envío fallido o bloqueado no cambia nada en la página.
-  function send({ endpoint }: AnalyticsConfig, body: UmamiBody) {
+  // No espera respuesta: si el envío falla, la página no cambia.
+  const send = ({ endpoint }: AnalyticsConfig, body: UmamiBody) => {
     try {
       fetch(endpoint, {
         method: 'POST',
@@ -40,27 +36,28 @@
         body: JSON.stringify(body),
         keepalive: true,
         credentials: 'omit',
-      }).catch(() => {});
+      }).catch(() => {})
     } catch {
-      // Sin analítica, la página sigue igual.
+      // Se ignora.
     }
   }
 
-  // Pulsar un enlace es el clic (ratón, Intro o con Ctrl o Cmd) o el botón central (auxclick);
-  // el derecho abre el menú contextual y no cuenta. Se leen los data-analytics-* en el momento
-  // del clic y nunca se cancela ni se detiene: el enlace abre su destino como sin script.
-  function track(config: AnalyticsConfig, event: MouseEvent) {
-    if (event.type === 'auxclick' && event.button !== 1) return;
-    const target = event.target instanceof Element ? event.target : null;
-    const element = target?.closest<HTMLElement>('[data-analytics-event]');
-    const body = element && eventBody(config, pageInfo(), element.dataset);
-    if (body) send(config, body);
+  // Cuenta el clic y el botón central, no el derecho. Nunca cancela el clic.
+  const track = (config: AnalyticsConfig, event: MouseEvent) => {
+    if (event.type === 'auxclick' && event.button !== 1) return
+
+    const target = event.target instanceof Element ? event.target : null
+    const element = target?.closest<HTMLElement>('[data-analytics-event]')
+    const body = element && eventBody(config, pageInfo(), element.dataset)
+
+    if (body) send(config, body)
   }
 
   if (config && isProductionHost(location.host, import.meta.env.SITE)) {
-    send(config, visitBody(config, pageInfo()));
+    send(config, visitBody(config, pageInfo()))
+
     for (const type of ['click', 'auxclick'] as const) {
-      document.addEventListener(type, (event) => track(config, event));
+      document.addEventListener(type, (event) => track(config, event))
     }
   }
 </script>

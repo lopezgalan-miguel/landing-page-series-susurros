@@ -1,6 +1,6 @@
 // @ts-check
-import { defineConfig, envField } from 'astro/config';
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig, envField } from 'astro/config'
+import tailwindcss from '@tailwindcss/vite'
 
 // https://docs.astro.build/en/reference/configuration-reference/
 export default defineConfig({
@@ -8,9 +8,7 @@ export default defineConfig({
   site: 'https://example.com',
   output: 'static',
   env: {
-    // Analítica (ADR-009): datos de despliegue públicos, no secretos. Se pueden sustituir con
-    // variables de entorno al compilar. Provisionales hasta que exista la instancia de Umami: un
-    // host reservado .invalid y el UUID de ceros.
+    // Analítica (ADR-009): públicos, no secretos. Provisionales hasta tener Umami en el VPS.
     schema: {
       PUBLIC_ANALYTICS_ENDPOINT: envField.string({
         context: 'client',
@@ -29,4 +27,4 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-});
+})

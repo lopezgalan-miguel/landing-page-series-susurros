@@ -1,47 +1,47 @@
 ---
 // Portada de la serie (frontend.md, «Portada de la serie»): hero con el lema como único h1 y la
 // sección «Los libros». Sin textos propios: todo sale de la entrada de `series` y de ui.json.
-import { getCollection } from 'astro:content';
-import Base from '../layouts/Base.astro';
-import MediaBlock from '../components/MediaBlock.astro';
-import RichText from '../components/RichText.astro';
-import AmazonButton from '../components/AmazonButton.astro';
-import Faq from '../components/Faq.astro';
-import { ui } from '../lib/ui';
-import { bookSeries, graph, webSite } from '../lib/schema';
+import { getCollection } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import MediaBlock from '../components/MediaBlock.astro'
+import RichText from '../components/RichText.astro'
+import AmazonButton from '../components/AmazonButton.astro'
+import Faq from '../components/Faq.astro'
+import { ui } from '../lib/ui'
+import { bookSeries, graph, webSite } from '../lib/schema'
 
 // La colección tiene una sola entrada (serie.yaml).
-const [entry] = await getCollection('series');
-if (!entry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
-const { hero, description, booksBackground, seo, author, faq } = entry.data;
+const [entry] = await getCollection('series')
+if (!entry) throw new Error('Falta la entrada de la colección series (src/content/series/).')
+const { hero, description, booksBackground, seo, author, faq } = entry.data
 
 // Las dos tarjetas, por su número en la serie.
-const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number);
+const books = (await getCollection('books')).sort((a, b) => a.data.number - b.data.number)
 
 // title, descripción e imagen de Open Graph (frontend.md, «Título y descripción»): los de seo,
 // obligatorio.
-const { title: pageTitle, description: pageDescription, image: pageImage } = seo;
+const { title: pageTitle, description: pageDescription, image: pageImage } = seo
 
 // JSON-LD (web.md, «Datos estructurados»): WebSite y la serie con sus libros. Sin migas.
 const structuredData = [
   graph(webSite(entry.data, Astro.site), bookSeries(entry.data, books, Astro.site)),
-];
+]
 
 // Ancla de la sección de libros: destino del botón y del aviso del hero.
-const booksId = 'libros';
-const booksHeadingId = 'libros-titulo';
+const booksId = 'libros'
+const booksHeadingId = 'libros-titulo'
 
 // Fondo de la sección y de las tarjetas (frontend.md, «Fondo de la tarjeta de libro»): el original
 // de gallery, resuelto una vez y expuesto como propiedad CSS; la sección lo pinta en su ::before y
 // cada tarjeta, en su .book-display. Una sola URL: se descarga una vez.
-const booksBackgroundStyle = `--books-background: url("${booksBackground.src}")`;
+const booksBackgroundStyle = `--books-background: url("${booksBackground.src}")`
 
 // Enlaces de texto de la tarjeta (.sample-link del mockup); el de los relatos va en rose
 // (.story-link).
 const textLink =
-  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current';
-const excerptLink = `${textLink} text-[#eac5be]`;
-const storiesLink = `${textLink} text-rose`;
+  'flex min-h-[2.75rem] items-center text-[.875rem] font-medium underline decoration-[#d7a9a285] underline-offset-[.28em] hover:text-[#fff3ed] hover:decoration-current'
+const excerptLink = `${textLink} text-[#eac5be]`
+const storiesLink = `${textLink} text-rose`
 ---
 
 <Base
