@@ -81,7 +81,7 @@ El nombre del archivo es el ancla en su libro y la URL de su página (`/relatos/
 | `order` | Posición dentro del libro | Sin repetir dentro del mismo libro |
 | `synopsis` | Una primera mirada, sin destripes | Obligatorio |
 | `image` y `alt` | Imagen cuadrada y su texto alternativo | Obligatorios |
-| `short` | Identificador del Short de YouTube | Opcional; 11 caracteres de `A-Z`, `a-z`, `0-9`, `-` y `_` (no vale una URL). Lo tienen 15 relatos; «La mujer» y «La hermana» no, y su página sale sin vídeo |
+| `short` | Identificador del Short de YouTube | Opcional; 11 caracteres de `A-Z`, `a-z`, `0-9`, `-` y `_` (no vale una URL). Lo tienen 15 relatos; «El viaje» y «La hermana» no, y su página sale sin vídeo |
 | Cuerpo | Fragmento de apertura | Opcional; no condiciona la página: sin cuerpo la página se genera igual y no pinta el fragmento. Hoy ningún relato lo tiene |
 | `seo` | Título y descripción | Obligatorio desde el PR-10: título de 1 a 60 caracteres y descripción de 1 a 155, sin imagen de Open Graph (la página usa la de la serie). Las 17 sinopsis pasan de 155 caracteres y no valen como descripción. Valores provisionales, escritos por un agente a partir de la sinopsis, que revisa Miguel; no se repiten con los de ninguna otra página |
 
@@ -169,7 +169,7 @@ Campo a campo:
 - **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
 - **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio` y `short` de `stories`. El `seo` de `books` y de `series` es obligatorio desde el PR-06.
 
-- El `seo` de `stories` es obligatorio desde el PR-10, con valores provisionales que revisa Miguel. Pendientes de Miguel: los fragmentos de apertura (ningún relato tiene cuerpo), la sinopsis de «El viaje» (no coincide con su Short) y las etiquetas de Attribution de la posición `story`.
+- El `seo` de `stories` es obligatorio desde el PR-10, con valores provisionales que revisa Miguel. Pendientes de Miguel: los fragmentos de apertura (ningún relato tiene cuerpo) y las etiquetas de Attribution de la posición `story`.
 - `series.name` (el mockup no tiene nombre de serie), y `author.bio` (biografía). `series.owner` ya no se omite: es obligatorio desde el PR-05 y entra con marcadores «Pendiente: …» hasta que la fase 0 dé los datos reales. `series.description` y `author.phrase` tienen valor provisional del mockup en el PR-04 y siguen pendientes de la fase 0.
 - `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `books.links` (Goodreads).
 

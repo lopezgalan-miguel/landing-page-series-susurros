@@ -109,7 +109,7 @@ describe('real content', () => {
     expect(validateContent(books, stories)).toEqual([])
   })
 
-  it('gives fifteen stories their YouTube Short and leaves la-mujer and la-hermana without one', () => {
+  it('gives fifteen stories their YouTube Short and leaves el-viaje and la-hermana without one', () => {
     // Tabla del plan 010: identificador de 11 caracteres, nunca la URL entera.
     const shorts = Object.fromEntries(
       [...stories].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, data }) => [id, data.short]),
@@ -123,20 +123,123 @@ describe('real content', () => {
       'el-precio-del-exito': 'icLlqsZDFIk',
       'el-restaurante': 'pfaHLOJvKlM',
       'el-tren': 'XnFx4Dx5ryE',
-      'el-viaje': 'piB0B9pj_IY',
+      'el-viaje': undefined,
       'hasta-que-la-muerte-nos-reclame': 'n7o3pTF8kVE',
       'la-companera-de-piso': '_rs5xxF-zYM',
       'la-foto': 'cACK2tbX4Bc',
       'la-habitacion-301': '8bq4HzXDXGg',
       'la-hermana': undefined,
       'la-hora-de-comer': 'GT81Vt5PJes',
-      'la-mujer': undefined,
+      'la-mujer': 'piB0B9pj_IY',
       'la-ultima-pasajera': 'YCZmdavnYrI',
     })
     // Sin Short, el campo se omite: ni vacío ni null en el frontmatter.
-    for (const id of ['la-mujer', 'la-hermana']) {
+    for (const id of ['el-viaje', 'la-hermana']) {
       expect(Object.keys(rawStory(id))).not.toContain('short')
     }
+  })
+
+  it('gives the receptionist Short piB0B9pj_IY to la-mujer, of Lamentos de terror, and to no other story', () => {
+    // En YouTube se titula «La recepcionista cambió de rostro por un segundo | Lamentos de terror»:
+    // el único relato con una recepcionista es «La mujer» (su imagen), no «El viaje», de Susurros.
+    const owners = stories.filter(({ data }) => data.short === 'piB0B9pj_IY')
+    expect(owners.map(({ id }) => id)).toEqual(['la-mujer'])
+    const [laMujer] = owners
+    expect(laMujer?.data.book.id).toBe('lamentos-de-terror')
+    // La recepcionista está en su imagen (el texto alternativo puede cambiar de redacción).
+    expect(laMujer?.data.alt).toMatch(/recepcionista/iu)
+    expect(rawStory('la-mujer').short).toBe('piB0B9pj_IY')
+
+    // «El viaje» se queda sin vídeo: ni el de otro relato ni un campo vacío.
+    const elViaje = stories.find(({ id }) => id === 'el-viaje')
+    expect(elViaje?.data.book.id).toBe('susurros-de-terror')
+    expect(elViaje?.data.short).toBeUndefined()
+
+    // Ningún Short está en dos relatos: cada página enlaza un vídeo distinto.
+    const all = stories.flatMap(({ data }) => (data.short ? [data.short] : []))
+    expect(all).toHaveLength(15)
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('keeps the Short table of spec 010 equal to the content', () => {
+    // La especificación manda (CLAUDE.md): su tabla «Relato | Short» y el contenido dicen lo mismo,
+    // y la frase de los relatos sin Short nombra los dos que no lo tienen.
+    const spec = readFileSync(path.join(root, 'docs/specs/010-relatos.md'), 'utf8')
+    const table = Object.fromEntries(
+      [...spec.matchAll(/^\| `([a-z0-9-]+)` \| `([A-Za-z0-9_-]{11})` \|$/gmu)].map(
+        ([, id, short]) => [id, short],
+      ),
+    )
+    const content = Object.fromEntries(
+      stories.flatMap(({ id, data }) => (data.short ? [[id, data.short]] : [])),
+    )
+    expect(Object.keys(table)).toHaveLength(15)
+    expect(table).toEqual(content)
+    expect(table['la-mujer']).toBe('piB0B9pj_IY')
+    expect(table).not.toHaveProperty('el-viaje')
+  })
+
+  it('pairs Shorts and stories in every document as the content does', () => {
+    // El emparejamiento erróneo (el Short de la recepcionista en «El viaje») estaba copiado en la
+    // especificación, el plan del PR, docs/plan.md, content-model.md y el README. La documentación
+    // es la verdad (CLAUDE.md): ninguna puede seguir diciéndolo.
+    const architecture = readdirSync(path.join(root, 'docs/architecture'))
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => `docs/architecture/${file}`)
+    const documents = [
+      'README.md',
+      'docs/plan.md',
+      'docs/specs/010-relatos.md',
+      'docs/plans/010-relatos.md',
+      ...architecture,
+    ].map((file) => ({ file, text: readFileSync(path.join(root, file), 'utf8') }))
+
+    const shortOf = Object.fromEntries(stories.map(({ id, data }) => [id, data.short]))
+    const titles = stories.map(({ data }) => `«${plainText(data.title)}»`)
+    const withoutShort = stories
+      .filter(({ data }) => !data.short)
+      .map(({ data }) => `«${plainText(data.title)}»`)
+      .sort()
+    expect(withoutShort).toEqual(['«El viaje»', '«La hermana»'])
+
+    // Frases: las líneas que siguen un elemento de lista (sangradas) van con él; las filas de tabla
+    // no se juntan.
+    const sentencesOf = (text: string) =>
+      text
+        .replace(/\*\*/g, '')
+        .replace(/\n[ \t]+(?=[^\s|])/g, ' ')
+        .split(/(?<=[.!?])\s+|\n/u)
+
+    let rows = 0
+    let ownerSentences = 0
+    for (const { file, text } of documents) {
+      // (1) Toda fila «| `relato` | `Short` |» de una tabla es la del contenido.
+      for (const [, id, short] of text.matchAll(
+        /^[ \t]*\| `([a-z0-9-]+)` \| `([A-Za-z0-9_-]{11})` \|[ \t]*$/gmu,
+      )) {
+        rows++
+        expect(shortOf[id ?? ''], `${file}: fila de ${id}`).toBe(short)
+      }
+
+      // (2) Un relato sin Short no tiene «su Short» (p. ej. «la sinopsis de «El viaje» no coincide
+      // con su Short»).
+      for (const title of withoutShort)
+        expect(text, `${file}: ${title} con «su Short»`).not.toMatch(
+          new RegExp(`${title}[^«]{0,80}?\\bsu Short\\b`, 'u'),
+        )
+
+      // (3) La frase que dice qué relatos no tienen vídeo nombra exactamente esos dos.
+      for (const sentence of sentencesOf(text)) {
+        if (!sentence.includes('«La hermana»') || !/short|vídeo/iu.test(sentence)) continue
+        ownerSentences++
+        const named = titles.filter((title) => sentence.includes(title)).sort()
+        expect(named, `${file}: ${sentence}`).toEqual(withoutShort)
+      }
+    }
+    // Las comprobaciones no pasan en vacío: la tabla de la especificación (y la del plan) y al menos
+    // la frase de la especificación.
+    expect(rows).toBeGreaterThanOrEqual(15)
+    expect(ownerSentences).toBeGreaterThanOrEqual(1)
   })
 
   it('has a valid series entry and valid interface texts', async () => {
@@ -242,8 +345,8 @@ describe('real content', () => {
       // puntos suspensivos de recorte.
       expect(description, id).not.toBe(data.synopsis)
       expect(description, id).toMatch(/[^.][.!?]$/u)
-      // Sale de su sinopsis (también la de «El viaje», que no coincide con su Short): comparte
-      // palabras con ella y no trae nombres propios que no estén en ella ni en los títulos.
+      // Sale de su sinopsis: comparte palabras con ella y no trae nombres propios que no estén en
+      // ella ni en los títulos.
       const synopsisWords = new Set(
         words(lower(plainText(data.synopsis))).filter((w) => w.length >= 5),
       )

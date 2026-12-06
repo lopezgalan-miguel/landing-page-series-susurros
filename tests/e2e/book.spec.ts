@@ -171,9 +171,11 @@ test.describe('story cards lead to their page', () => {
   }
 
   test('pressing the image or the synopsis of a card opens its story @no-js', async ({ page }) => {
-    // «La foto», con Short, primera de Susurros; «La mujer», sin Short, la última de Lamentos.
+    // «La foto», con Short, primera de Susurros; «El viaje», sin Short, la novena de Susurros;
+    // «La mujer», la última de Lamentos.
     const cases = [
       { book: books[0], story: 'la-foto', target: 'img' },
+      { book: books[0], story: 'el-viaje', target: 'p:not([aria-hidden])' },
       { book: books[1], story: 'la-mujer', target: 'p:not([aria-hidden])' },
     ]
     for (const { book, story, target } of cases) {

@@ -18,7 +18,7 @@ Implementa el PR-10 de `docs/plan.md`. Es de la v1.
 
 ## Requisito
 
-Identificador del Short de 15 relatos, del canal de YouTube `@MicLlorenteEscritor`. «La mujer» y «La hermana» no tienen Short: sus páginas salen sin vídeo. El fragmento de apertura es opcional y no condiciona la página.
+Identificador del Short de 15 relatos, del canal de YouTube `@MicLlorenteEscritor`. «El viaje» y «La hermana» no tienen Short: sus páginas salen sin vídeo. El fragmento de apertura es opcional y no condiciona la página.
 
 | Relato | Short |
 | --- | --- |
@@ -31,14 +31,14 @@ Identificador del Short de 15 relatos, del canal de YouTube `@MicLlorenteEscrito
 | `el-amor` | `ogVf7pF3Uog` |
 | `el-cafe` | `Gx04FtwnJcA` |
 | `la-hora-de-comer` | `GT81Vt5PJes` |
-| `el-viaje` | `piB0B9pj_IY` |
 | `el-manuscrito-perfecto` | `vc5Wpa3bMPI` |
 | `carne-para-el-diablo` | `XOtcF8jUUVU` |
 | `el-precio-del-exito` | `icLlqsZDFIk` |
 | `el-peso-de-la-culpa` | `-Tk2PzQqxPA` |
 | `la-ultima-pasajera` | `YCZmdavnYrI` |
+| `la-mujer` | `piB0B9pj_IY` |
 
-La sinopsis de «El viaje» no coincide con su Short: no se cambia y la revisa Miguel.
+El Short `piB0B9pj_IY` («La recepcionista cambió de rostro por un segundo | Lamentos de terror») es el de «La mujer», cuya imagen es la recepcionista; no el de «El viaje», de *Susurros de terror*. La sinopsis, la imagen y el texto alternativo de «El viaje» no se tocan.
 
 ## Pruebas
 

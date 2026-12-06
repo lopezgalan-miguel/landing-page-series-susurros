@@ -36,16 +36,17 @@ con dos generadores puros nuevos en `lib/schema.ts`. El sitemap sale de `lib/sit
    | `el-amor` | `ogVf7pF3Uog` |
    | `el-cafe` | `Gx04FtwnJcA` |
    | `la-hora-de-comer` | `GT81Vt5PJes` |
-   | `el-viaje` | `piB0B9pj_IY` |
    | `el-manuscrito-perfecto` | `vc5Wpa3bMPI` |
    | `carne-para-el-diablo` | `XOtcF8jUUVU` |
    | `el-precio-del-exito` | `icLlqsZDFIk` |
    | `el-peso-de-la-culpa` | `-Tk2PzQqxPA` |
    | `la-ultima-pasajera` | `YCZmdavnYrI` |
+   | `la-mujer` | `piB0B9pj_IY` |
 
-   «La mujer» y «La hermana» no tienen Short: sus páginas salen sin vídeo.
-3. **«El viaje».** Su sinopsis no coincide con su Short. No se cambia: se anota en el PR para que
-   la revise Miguel. Tampoco se cambian su imagen ni su texto alternativo.
+   «El viaje» y «La hermana» no tienen Short: sus páginas salen sin vídeo.
+3. **«El viaje».** El Short `piB0B9pj_IY` (el de la recepcionista, de *Lamentos de terror*) es el
+   de «La mujer», no el suyo, y se queda sin vídeo. No se cambian su sinopsis, su imagen ni su
+   texto alternativo.
 
 ## Restricciones globales
 
@@ -101,7 +102,7 @@ con dos generadores puros nuevos en `lib/schema.ts`. El sitemap sale de `lib/sit
 - [ ] **Paso 1: especificación.** El criterio del relato sin fragmento pasa a «Un relato | no tiene
   fragmento | su página se genera sin él y su tarjeta enlaza a ella». El primer criterio dice
   «fragmento de apertura y vídeo, si los tiene». «Requisito» pasa a ser la tabla de Shorts de este
-  plan y la nota de «El viaje».
+  plan y la nota sobre el Short de la recepcionista.
 - [ ] **Paso 2: `content-model.md`.** `stories`: `short` (11 caracteres de `A-Z`, `a-z`, `0-9`, `-`
   y `_`), cuerpo opcional que no condiciona la página y `seo` obligatorio desde el PR-10.
   `books.attribution`: posición `story`. `ui.json`: clave `story`.
@@ -121,7 +122,7 @@ con dos generadores puros nuevos en `lib/schema.ts`. El sitemap sale de `lib/sit
 - Modificar: `src/content/stories/*.md` (15 con `short`; los 17 con `seo`)
 - Prueba: `tests/unit/content.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** (a) El contenido real: 15 relatos con `short`, «La mujer» y
+- [ ] **Paso 1: pruebas que fallan.** (a) El contenido real: 15 relatos con `short`, «El viaje» y
   «La hermana» sin él; la prueba de títulos y descripciones sin repetir incluye las 17 páginas de
   relato. (b) El esquema rechaza un `short` que no es un identificador (una URL entera) y un relato
   sin `seo`.
@@ -159,7 +160,7 @@ con dos generadores puros nuevos en `lib/schema.ts`. El sitemap sale de `lib/sit
 - [ ] **Paso 1: pruebas que fallan.** (a) En `/relatos/la-foto/`, sin pulsar, no hay `iframe` ni
   peticiones a otros dominios; hay una imagen con un enlace al Short (`@no-js`). Al pulsar, con las
   peticiones a YouTube interceptadas, aparece el `iframe` de `youtube-nocookie.com` con su
-  identificador. (b) `/relatos/la-mujer/` no tiene vídeo.
+  identificador. (b) `/relatos/el-viaje/` no tiene vídeo.
 - [ ] **Paso 2: implementar.** `lib/video.ts`: URL del Short y del reproductor a partir del
   identificador. `StoryVideo`: figura 9:16 con la imagen del relato y el enlace (pestaña nueva,
   `rel="noopener"`, 44 px, nombre accesible de `ui.json`); el script cambia la fachada por el
@@ -187,7 +188,7 @@ con dos generadores puros nuevos en `lib/schema.ts`. El sitemap sale de `lib/sit
 
 - [ ] **Paso 1: pruebas que fallan.** Unidad: `shortStory` con vídeo (enlazado a su libro, URL
   absolutas, texto sin marcas) y sin vídeo (ninguna clave vacía). e2e: `/relatos/la-foto/` sirve
-  `ShortStory`, `VideoObject` y migas de tres niveles; `/relatos/la-mujer/`, sin `VideoObject`.
+  `ShortStory`, `VideoObject` y migas de tres niveles; `/relatos/el-viaje/`, sin `VideoObject`.
 - [ ] **Paso 2: implementar.**
 - [ ] **Paso 3: commit.** `PR-10: JSON-LD de relato: ShortStory y VideoObject`.
 

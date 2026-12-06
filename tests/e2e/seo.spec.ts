@@ -677,8 +677,8 @@ test.describe('structured data', () => {
 
   // Todas las páginas de relato, no solo la de arriba: cada una con su ShortStory, su libro y sus
   // migas, y con VideoObject solo si su entrada tiene Short, con el Short y la imagen de ese relato
-  // (no los de otro). Recorre también los Short cuyo id empieza por «-» o «_» y «La mujer», sin
-  // Short y con cursiva en la sinopsis, que el JSON-LD da sin asteriscos.
+  // (no los de otro). Recorre también los Short cuyo id empieza por «-» o «_», «El viaje», sin
+  // Short, y «La mujer», con cursiva en la sinopsis, que el JSON-LD da sin asteriscos.
   test('every story page serves its own ShortStory, and a VideoObject only when it has a Short @no-js', async ({
     page,
   }) => {
@@ -737,7 +737,8 @@ test.describe('structured data', () => {
 
     // Las dos ramas se recorren, y cada vídeo tiene su propia miniatura.
     expect(withShort.length, withShort.join(' | ')).toBeGreaterThan(0)
-    expect(withoutShort).toContain('la-mujer')
+    expect(withoutShort.sort()).toEqual(['el-viaje', 'la-hermana'])
+    expect(withShort).toContain('la-mujer')
     expect(topLevel(contentFile('stories/la-mujer.md'), 'synopsis')).toContain(
       '*Susurros de terror*',
     )

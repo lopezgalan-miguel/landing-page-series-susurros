@@ -216,12 +216,12 @@ test.describe('story pages', () => {
       'el-amor': 'ogVf7pF3Uog',
       'el-cafe': 'Gx04FtwnJcA',
       'la-hora-de-comer': 'GT81Vt5PJes',
-      'el-viaje': 'piB0B9pj_IY',
       'el-manuscrito-perfecto': 'vc5Wpa3bMPI',
       'carne-para-el-diablo': 'XOtcF8jUUVU',
       'el-precio-del-exito': 'icLlqsZDFIk',
       'el-peso-de-la-culpa': '-Tk2PzQqxPA',
       'la-ultima-pasajera': 'YCZmdavnYrI',
+      'la-mujer': 'piB0B9pj_IY',
     })
 
     for (const story of stories) {
@@ -485,9 +485,11 @@ test.describe('story video', () => {
       (url) => url.hostname !== 'localhost',
       (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' }),
     )
-    // Otros relatos además de la-foto: «El viaje» y dos identificadores que empiezan por guion y
-    // por guion bajo. Cada uno, su reproductor: ni el de la-foto ni uno mal escrito.
-    for (const id of ['el-viaje', 'el-peso-de-la-culpa', 'la-companera-de-piso']) {
+    // Otros relatos además de la-foto: «La mujer» (el Short de la recepcionista, de Lamentos de
+    // terror) y dos identificadores que empiezan por guion y por guion bajo. Cada uno, su
+    // reproductor: ni el de la-foto ni uno mal escrito.
+    expect(shorts['la-mujer']).toBe('piB0B9pj_IY')
+    for (const id of ['la-mujer', 'el-peso-de-la-culpa', 'la-companera-de-piso']) {
       const short = shorts[id]
       expect(short, id).toBeDefined()
       if (!short) continue
@@ -495,6 +497,17 @@ test.describe('story video', () => {
       expect((await page.goto(storyPath))?.status(), storyPath).toBe(200)
       const main = page.getByRole('main')
       await expect(shortLinkOf(main), storyPath).toHaveAttribute('href', shortUrl(short))
+      // La fachada es de este relato: su imagen (la recepcionista, en «La mujer») y su título en el
+      // nombre del enlace, no los de otro relato.
+      const story = stories.find((entry) => entry.id === id)
+      expect(story, storyPath).toBeDefined()
+      await expect(shortLinkOf(main), storyPath).toHaveAccessibleName(
+        new RegExp(escapeRegExp(story?.title ?? id)),
+      )
+      const poster = shortFigureOf(main).locator('img')
+      await expect(poster, storyPath).toHaveCount(1)
+      const posterSrc = await poster.evaluate((img) => (img as HTMLImageElement).currentSrc)
+      expect(new URL(posterSrc).pathname, storyPath).toMatch(new RegExp(`^/_astro/${id}\\.`))
       await shortLinkOf(main).click()
       const player = main.locator('iframe')
       await expect(player, storyPath).toHaveCount(1)
@@ -524,7 +537,7 @@ test.describe('story video', () => {
   test('a story without a Short has its page without video @no-js', async ({ page }) => {
     // Los dos relatos sin Short (spec 010, «Requisito»).
     const withoutShort = stories.filter(({ id }) => !shorts[id]).map(({ id }) => id)
-    expect(withoutShort.sort()).toEqual(['la-hermana', 'la-mujer'])
+    expect(withoutShort.sort()).toEqual(['el-viaje', 'la-hermana'])
 
     const foreign = foreignRequests(page)
     for (const id of withoutShort) {

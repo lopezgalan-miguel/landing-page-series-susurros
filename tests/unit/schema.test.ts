@@ -365,11 +365,11 @@ const storyWithShort = {
 }
 
 const storyWithoutShort = {
-  id: 'la-mujer',
+  id: 'la-hermana',
   data: {
-    title: 'La mujer',
-    order: 7,
-    synopsis: 'Una mujer lee *Susurros de terror*\nen un avión.',
+    title: 'La hermana',
+    order: 1,
+    synopsis: 'Joaquín enseña a *su hermana*\na hablar otra vez.',
   },
 }
 
@@ -413,11 +413,11 @@ describe('story JSON-LD', () => {
     // la descripción del vídeo, del relato que se le pasa. El título del libro también va sin marcas.
     const english = shortStory(
       {
-        id: 'el-viaje',
+        id: 'la-mujer',
         data: {
-          title: 'El *viaje*',
-          order: 5,
-          synopsis: 'Un camino\nde *noche*.',
+          title: 'La *mujer*',
+          order: 7,
+          synopsis: 'Un vuelo\ncon *turbulencias*.',
           short: 'piB0B9pj_IY',
         },
       },
@@ -427,14 +427,14 @@ describe('story JSON-LD', () => {
       },
       fullSeries,
       'https://otro.test/base/',
-      { id: 'piB0B9pj_IY', thumbnail: '/_astro/el-viaje.Zz99.webp' },
+      { id: 'piB0B9pj_IY', thumbnail: '/_astro/la-mujer.Zz99.webp' },
     )
     expect(english).toMatchObject({
-      name: 'El viaje',
-      url: 'https://otro.test/relatos/el-viaje/',
-      description: 'Un camino de noche.',
+      name: 'La mujer',
+      url: 'https://otro.test/relatos/la-mujer/',
+      description: 'Un vuelo con turbulencias.',
       inLanguage: 'en',
-      position: 5,
+      position: 7,
       author: { url: 'https://otro.test/mic-llorente/' },
       isPartOf: {
         '@type': 'Book',
@@ -442,9 +442,9 @@ describe('story JSON-LD', () => {
         url: 'https://otro.test/lamentos-de-terror/',
       },
       video: {
-        name: 'El viaje',
-        description: 'Un camino de noche.',
-        thumbnailUrl: 'https://otro.test/_astro/el-viaje.Zz99.webp',
+        name: 'La mujer',
+        description: 'Un vuelo con turbulencias.',
+        thumbnailUrl: 'https://otro.test/_astro/la-mujer.Zz99.webp',
         embedUrl: playerUrl('piB0B9pj_IY'),
         url: 'https://www.youtube.com/shorts/piB0B9pj_IY',
       },
@@ -454,12 +454,12 @@ describe('story JSON-LD', () => {
   it('leaves out every video key and empty value when the story has no Short', () => {
     const expected = {
       '@type': 'ShortStory',
-      name: 'La mujer',
-      url: 'https://uno.test/relatos/la-mujer/',
-      description: 'Una mujer lee Susurros de terror en un avión.',
+      name: 'La hermana',
+      url: 'https://uno.test/relatos/la-hermana/',
+      description: 'Joaquín enseña a su hermana a hablar otra vez.',
       author: { '@type': 'Person', name: 'Mic Llorente', url: 'https://uno.test/mic-llorente/' },
       inLanguage: 'es',
-      position: 7,
+      position: 1,
       isPartOf: {
         '@type': 'Book',
         name: 'Lamentos de terror',
@@ -480,7 +480,7 @@ describe('story JSON-LD', () => {
         [
           { name: 'Inicio', path: '/' },
           { name: 'Lamentos de terror', path: '/lamentos-de-terror/' },
-          { name: 'La mujer', path: '/relatos/la-mujer/' },
+          { name: 'La hermana', path: '/relatos/la-hermana/' },
         ],
         site,
       ),
@@ -511,8 +511,8 @@ describe('story JSON-LD', () => {
         {
           '@type': 'ListItem',
           position: 3,
-          name: 'La mujer',
-          item: 'https://uno.test/relatos/la-mujer/',
+          name: 'La hermana',
+          item: 'https://uno.test/relatos/la-hermana/',
         },
       ],
     })
