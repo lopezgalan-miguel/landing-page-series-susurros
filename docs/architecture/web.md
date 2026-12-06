@@ -32,7 +32,7 @@
 | Un solo `h1` y jerarquía de titulares sin saltos | Prueba sobre `dist/` |
 | `canonical` absoluto que apunta a la propia página | Prueba sobre `dist/` |
 | `lang="es"` en todas las páginas | Prueba sobre `dist/` |
-| Un único `sitemap.xml`, generado por un endpoint propio (no `sitemap-index.xml`), con todas las URL indexables y sin la 404 | Prueba sobre `dist/` |
+| Un único `sitemap.xml`, generado por un endpoint propio (no `sitemap-index.xml`), con todas las URL indexables, incluidas las 17 páginas de relato, y sin la 404 | Prueba sobre `dist/` |
 | La 404 lleva `noindex` y queda fuera del sitemap | Prueba sobre `dist/` |
 | `robots.txt` con el enlace al sitemap y los bots permitidos | Prueba sobre `dist/` |
 | Un único host: 301 de `http` a `https` y de `www` a sin `www` | Comprobación tras desplegar |
@@ -70,7 +70,7 @@ Un bloque JSON-LD por página, generado desde las colecciones.
 | El autor | `ProfilePage` y `Person` con `sameAs` |
 | Relato | `ShortStory` con `isPartOf` al libro y, si el relato tiene Short, `VideoObject` (sin `uploadDate`: el dato no está en la colección). Migas de tres niveles: Inicio, libro y relato |
 
-Un dato que no está en la colección no aparece en el JSON-LD: no se inventa ni se deja vacío (ninguna clave con `null`, cadena vacía o `undefined`). Hoy faltan, y por tanto se omiten, el nombre de la serie, la biografía del autor, las páginas, la fecha de publicación, el ISBN de las ediciones y los enlaces a Goodreads. La imagen de cada página es la de `seo.image`; el autor, las legales y la 404 usan la de la serie.
+Un dato que no está en la colección no aparece en el JSON-LD: no se inventa ni se deja vacío (ninguna clave con `null`, cadena vacía o `undefined`). Hoy faltan, y por tanto se omiten, el nombre de la serie, la biografía del autor, las páginas, la fecha de publicación, el ISBN de las ediciones y los enlaces a Goodreads. La imagen de cada página es la de `seo.image`; el autor, las legales, los relatos (que no tienen `seo.image`) y la 404 usan la de la serie.
 
 No se marca nada que no esté visible. Las valoraciones con estrellas solo se marcan si son reseñas reales mostradas en la página.
 
