@@ -27,7 +27,7 @@ Los datos de la medición se conservan 25 meses como máximo. Pasado ese plazo s
 
 ## Cookies
 
-Este sitio web no usa cookies propias. Tampoco usa cookies de terceros.
+Este sitio web no usa cookies propias. Tampoco usa cookies de terceros, salvo las que pueda poner el reproductor de YouTube si se pulsa un vídeo (ver «Sitios de terceros»).
 
 ## Enlaces a Amazon
 
@@ -36,6 +36,8 @@ Los enlaces a Amazon pueden llevar una etiqueta de Amazon Attribution. Esa etiqu
 ## Sitios de terceros
 
 Los enlaces a [Amazon](https://www.amazon.es/) y a la [web del autor](https://micllorente.com/) llevan a sitios ajenos, con sus propias políticas de privacidad y de cookies. Conviene leerlas al visitarlos.
+
+Las páginas de relato muestran el vídeo del relato como una imagen con un botón. Antes de pulsarlo no se envía nada a YouTube. Al pulsarlo se carga el reproductor de YouTube, un servicio de Google, desde youtube-nocookie.com, y desde ese momento se aplica la [política de privacidad de Google](https://policies.google.com/privacy).
 
 ## Alojamiento
 

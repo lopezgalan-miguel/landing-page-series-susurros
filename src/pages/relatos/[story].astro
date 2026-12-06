@@ -2,14 +2,15 @@
 // Página de relato (frontend.md, «Página de relato»): una ruta por cada entrada de stories, tenga
 // o no fragmento. Un id que no está en la colección no genera ruta y el servidor da la 404. En
 // este orden: cabecera (título, imagen y sinopsis), fragmento de apertura si el relato tiene
-// cuerpo y enlace a su libro con el botón de Amazon. Sin textos propios: todo sale de la entrada
-// del relato, de la de su libro y de ui.json.
+// cuerpo, vídeo si tiene Short y enlace a su libro con el botón de Amazon. Sin textos propios:
+// todo sale de la entrada del relato, de la de su libro y de ui.json.
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro'
 import { getCollection, getEntry, render } from 'astro:content'
 import Base from '../../layouts/Base.astro'
 import AmazonButton from '../../components/AmazonButton.astro'
 import MediaBlock from '../../components/MediaBlock.astro'
 import RichText from '../../components/RichText.astro'
+import StoryVideo from '../../components/StoryVideo.astro'
 import { homeLabel, ui } from '../../lib/ui'
 import { breadcrumbList, graph, webSite } from '../../lib/schema'
 
@@ -21,7 +22,7 @@ export const getStaticPaths = (async () => {
 type Props = InferGetStaticPropsType<typeof getStaticPaths>
 
 const { story } = Astro.props as Props
-const { title, image, alt, synopsis, seo } = story.data
+const { title, image, alt, synopsis, short, seo } = story.data
 const book = await getEntry('books', story.data.book.id)
 if (!book) throw new Error(`El relato «${story.id}» es de un libro que no existe.`)
 const [seriesEntry] = await getCollection('series')
@@ -85,6 +86,11 @@ const bookLink =
             <Excerpt />
           </div>
         </section>
+      )}
+      {short && (
+        <div class={section}>
+          <StoryVideo short={short} title={title} image={image} />
+        </div>
       )}
       <div
         class={`${section} flex flex-wrap items-center gap-[.35rem_1.1rem] border-t border-line pt-[clamp(1.5rem,3vw,2.25rem)] max-mobile:[&>:last-child]:w-full`}

@@ -75,6 +75,10 @@ const bookLinkOf = (main: Locator, book: (typeof books)[number]) =>
 // relato y un enlace al Short; al pulsar, el reproductor de youtube-nocookie.com.
 const shortUrl = (id: string) => `https://www.youtube.com/shorts/${id}`
 const shortLinkOf = (main: Locator) => main.locator('a[href^="https://www.youtube.com/shorts/"]')
+// La figura que contiene el enlace al Short. El selector va entero en CSS (:has): un localizador
+// en `has` se evalúa dentro de la figura, así que no puede partir de main.
+const shortFigureOf = (main: Locator) =>
+  main.locator('figure:has(a[href^="https://www.youtube.com/shorts/"])')
 
 // Textos del vídeo en ui.json: las claves de story que no son las de la tarea 3, con sus huecos
 // ({…}, como {story}) rellenos con el título del relato. Un texto vale si es exactamente uno de
@@ -309,7 +313,7 @@ test.describe('story video', () => {
 
     // Una figura con la imagen del relato (astro:assets, de /_astro/), nunca una miniatura de
     // YouTube, en vertical 9:16 y recortada sin deformarse.
-    const figure = main.locator('figure', { has: link })
+    const figure = shortFigureOf(main)
     await expect(figure).toHaveCount(1)
     const poster = figure.locator('img')
     await expect(poster).toHaveCount(1)
@@ -370,13 +374,18 @@ test.describe('story video', () => {
     })
 
     expect((await page.goto(path))?.status()).toBe(200)
-    await page.waitForLoadState('networkidle')
-    expect(foreign, 'antes de pulsar').toEqual([])
-
     const main = page.getByRole('main')
     const link = shortLinkOf(main)
     await expect(link).toHaveCount(1)
-    const figure = main.locator('figure', { has: link })
+    const figure = shortFigureOf(main)
+
+    // Con JavaScript tampoco se carga nada antes de pulsar, ni siquiera con el vídeo a la vista
+    // (un iframe diferido se pediría aquí).
+    await figure.scrollIntoViewIfNeeded()
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('iframe'), 'antes de pulsar').toHaveCount(0)
+    expect(foreign, 'antes de pulsar').toEqual([])
+
     const facade = await figure.locator('img').boundingBox()
     expect(facade, 'imagen de la fachada').not.toBeNull()
 
@@ -469,6 +478,47 @@ test.describe('story video', () => {
     await expect(player).toBeVisible()
     expect(await popup, 'sin pestaña nueva').toBeNull()
     expect(new URL((await player.getAttribute('src')) ?? '').pathname).toBe('/embed/cACK2tbX4Bc')
+  })
+
+  test('each story plays its own Short when pressed', async ({ page, context }) => {
+    await context.route(
+      (url) => url.hostname !== 'localhost',
+      (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    // Otros relatos además de la-foto: «El viaje» y dos identificadores que empiezan por guion y
+    // por guion bajo. Cada uno, su reproductor: ni el de la-foto ni uno mal escrito.
+    for (const id of ['el-viaje', 'el-peso-de-la-culpa', 'la-companera-de-piso']) {
+      const short = shorts[id]
+      expect(short, id).toBeDefined()
+      if (!short) continue
+      const storyPath = `/relatos/${id}/`
+      expect((await page.goto(storyPath))?.status(), storyPath).toBe(200)
+      const main = page.getByRole('main')
+      await expect(shortLinkOf(main), storyPath).toHaveAttribute('href', shortUrl(short))
+      await shortLinkOf(main).click()
+      const player = main.locator('iframe')
+      await expect(player, storyPath).toHaveCount(1)
+      const src = new URL((await player.getAttribute('src')) ?? '')
+      expect(src.origin, storyPath).toBe('https://www.youtube-nocookie.com')
+      expect(src.pathname, storyPath).toBe(`/embed/${short}`)
+    }
+  })
+
+  test('with reduced motion the video does not animate', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(path)
+    const figure = shortFigureOf(page.getByRole('main'))
+    await expect(figure).toHaveCount(1)
+    await shortLinkOf(page.getByRole('main')).hover()
+    const moving = await figure.evaluate(
+      (root) =>
+        [root, ...root.querySelectorAll('*')].filter((el) => {
+          const style = getComputedStyle(el)
+          const timed = (value: string) => value.split(',').some((part) => parseFloat(part) !== 0)
+          return timed(style.transitionDuration) || timed(style.animationDuration)
+        }).length,
+    )
+    expect(moving).toBe(0)
   })
 
   test('a story without a Short has its page without video @no-js', async ({ page }) => {
