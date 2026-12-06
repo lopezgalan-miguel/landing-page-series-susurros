@@ -33,6 +33,16 @@ const stories = readdirSync(storiesDir)
     ...frontmatterOf(readFileSync(new URL(file, storiesDir), 'utf8')),
   }))
 
+// Identificador del Short de cada relato (`short`, opcional; puede ir entre comillas simples porque
+// algunos empiezan por guion o guion bajo). Sin Short, undefined.
+const shorts: Record<string, string | undefined> = Object.fromEntries(
+  stories.map(({ id }) => {
+    const source = readFileSync(new URL(`${id}.md`, storiesDir), 'utf8')
+    const block = /^---\n([\s\S]*?)\n---/.exec(source)?.[1] ?? ''
+    return [id, /^short:[ \t]*'?([A-Za-z0-9_-]{11})'?[ \t]*$/m.exec(block)?.[1]]
+  }),
+)
+
 // Un campo vacío haría pasar las pruebas sin comprobar nada (un alt vacío casa con cualquier
 // imagen sin nombre): si la lectura del frontmatter falla, la prueba falla aquí.
 const expectReadable = (story: (typeof stories)[number]) => {
@@ -60,6 +70,41 @@ const precedes = async (a: Locator, b: Locator) => {
 // título del libro.
 const bookLinkOf = (main: Locator, book: (typeof books)[number]) =>
   main.locator(`a[href="/${book.slug}/"]`).filter({ hasText: book.title })
+
+// Vídeo del relato (frontend.md, «Vídeo del relato»): sin pulsar, una fachada con la imagen del
+// relato y un enlace al Short; al pulsar, el reproductor de youtube-nocookie.com.
+const shortUrl = (id: string) => `https://www.youtube.com/shorts/${id}`
+const shortLinkOf = (main: Locator) => main.locator('a[href^="https://www.youtube.com/shorts/"]')
+
+// Textos del vídeo en ui.json: las claves de story que no son las de la tarea 3, con sus huecos
+// ({…}, como {story}) rellenos con el título del relato. Un texto vale si es exactamente uno de
+// ellos: ni trozos sueltos ni añadidos escritos en la plantilla.
+const videoTexts = (storyTitle: string) =>
+  Object.entries(ui.story as Record<string, unknown>)
+    .filter(
+      ([key, value]) => !['bookLink', 'excerptHeading'].includes(key) && typeof value === 'string',
+    )
+    .map(([, value]) => (value as string).replace(/\{[^}]+\}/g, storyTitle).trim())
+    .filter((text) => /\S/.test(text))
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const oneOf = (texts: string[]) => new RegExp(`^(?:${texts.map(escapeRegExp).join('|')})$`)
+
+// Un contorno de foco que se ve: con estilo, grosor y un color que no es transparente.
+const hasVisibleOutline = (element: Locator) =>
+  element.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const color = style.outlineColor.replace(/\s/g, '')
+    const transparent = color === 'transparent' || /^rgba\(\d+,\d+,\d+,0(\.0+)?\)$/.test(color)
+    return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 && !transparent
+  })
+
+// Proporción vertical de los Shorts: 9:16, con un 2 % de margen por el redondeo de los píxeles.
+const expectPortrait = (box: { width: number; height: number } | null, label: string) => {
+  expect(box, label).not.toBeNull()
+  if (!box) return
+  expect(box.width / box.height, label).toBeGreaterThan((9 / 16) * 0.98)
+  expect(box.width / box.height, label).toBeLessThan((9 / 16) * 1.02)
+}
 
 test.describe('story page', () => {
   const story = stories.find(({ id }) => id === 'la-foto')
@@ -153,6 +198,28 @@ test.describe('story pages', () => {
     expect(stories).toHaveLength(books.reduce((total, book) => total + book.stories, 0))
     expect(stories).toHaveLength(17)
 
+    // Los Shorts del contenido son los de la tabla de la especificación (spec 010, «Requisito»):
+    // una errata en un identificador enlazaría otro vídeo.
+    expect(
+      Object.fromEntries(Object.entries(shorts).filter(([, short]) => short !== undefined)),
+    ).toEqual({
+      'la-foto': 'cACK2tbX4Bc',
+      'el-restaurante': 'pfaHLOJvKlM',
+      'la-habitacion-301': '8bq4HzXDXGg',
+      'el-tren': 'XnFx4Dx5ryE',
+      'hasta-que-la-muerte-nos-reclame': 'n7o3pTF8kVE',
+      'la-companera-de-piso': '_rs5xxF-zYM',
+      'el-amor': 'ogVf7pF3Uog',
+      'el-cafe': 'Gx04FtwnJcA',
+      'la-hora-de-comer': 'GT81Vt5PJes',
+      'el-viaje': 'piB0B9pj_IY',
+      'el-manuscrito-perfecto': 'vc5Wpa3bMPI',
+      'carne-para-el-diablo': 'XOtcF8jUUVU',
+      'el-precio-del-exito': 'icLlqsZDFIk',
+      'el-peso-de-la-culpa': '-Tk2PzQqxPA',
+      'la-ultima-pasajera': 'YCZmdavnYrI',
+    })
+
     for (const story of stories) {
       expectReadable(story)
       const path = `/relatos/${story.id}/`
@@ -186,9 +253,243 @@ test.describe('story pages', () => {
         main.getByRole('link', { name: `${ui.amazon.label} ${book.title}`, exact: true }),
         path,
       ).toHaveAttribute('data-analytics-book', story.book)
+
+      // Su Short, no el de otro relato; sin Short, ningún vídeo.
+      const short = shorts[story.id]
+      const video = main.locator('a[href*="youtube.com/"], iframe')
+      if (short) {
+        await expect(video, path).toHaveCount(1)
+        await expect(video, path).toHaveAttribute('href', shortUrl(short))
+      } else await expect(video, path).toHaveCount(0)
     }
 
     // Un id que no es un relato no genera página.
     expect((await page.goto('/relatos/no-existe/'))?.status()).toBe(404)
+  })
+})
+
+test.describe('story video', () => {
+  const story = stories.find(({ id }) => id === 'la-foto')
+  const path = '/relatos/la-foto/'
+
+  test('before it is pressed, the video is the story image with a link to the Short and nothing from YouTube @no-js', async ({
+    page,
+  }, { project }) => {
+    expect(story, 'src/content/stories/la-foto.md').toBeDefined()
+    if (!story) return
+    expect(shorts['la-foto']).toBe('cACK2tbX4Bc')
+    const book = books.find(({ slug }) => slug === story.book)
+    if (!book) throw new Error(`libro de la-foto: ${story.book}`)
+
+    const foreign = foreignRequests(page)
+    expect((await page.goto(path))?.status()).toBe(200)
+    await page.waitForLoadState('networkidle')
+    const main = page.getByRole('main')
+
+    // Un solo enlace, al Short del relato, en pestaña nueva.
+    const link = shortLinkOf(main)
+    await expect(link).toHaveCount(1)
+    await expect(link).toHaveAttribute('href', 'https://www.youtube.com/shorts/cACK2tbX4Bc')
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /(^|\s)noopener(\s|$)/)
+    await expect(link).toBeVisible()
+
+    // Nombre accesible de ui.json con el título del relato: no basta el título solo, y es
+    // exactamente una plantilla de ui.story con el título en su hueco.
+    const names = videoTexts(story.title).filter(
+      (text) => text.includes(story.title) && text !== story.title,
+    )
+    expect(names, 'una plantilla nueva de ui.story con el título del relato').not.toEqual([])
+    await expect(link).toHaveAccessibleName(oneOf(names))
+
+    // Área táctil de 44 px como mínimo.
+    const linkBox = await link.boundingBox()
+    expect(linkBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(linkBox?.width ?? 0).toBeGreaterThanOrEqual(44)
+
+    // Una figura con la imagen del relato (astro:assets, de /_astro/), nunca una miniatura de
+    // YouTube, en vertical 9:16 y recortada sin deformarse.
+    const figure = main.locator('figure', { has: link })
+    await expect(figure).toHaveCount(1)
+    const poster = figure.locator('img')
+    await expect(poster).toHaveCount(1)
+    await expect(poster).toBeVisible()
+    const src = await poster.evaluate((img) => (img as HTMLImageElement).currentSrc)
+    expect(new URL(src).hostname).toBe('localhost')
+    expect(new URL(src).pathname).toMatch(/^\/_astro\/la-foto\./)
+    await expect(poster).toHaveCSS('object-fit', 'cover')
+    expectPortrait(await poster.boundingBox(), 'imagen de la fachada')
+    await expect(
+      page.locator('img[src*="ytimg"], img[src*="youtube"], img[srcset*="ytimg"]'),
+    ).toHaveCount(0)
+
+    // Nada de YouTube cargado: ni iframe ni peticiones a otros dominios.
+    await expect(page.locator('iframe')).toHaveCount(0)
+    expect(foreign).toEqual([])
+
+    // Ancho contenido: no ocupa la pantalla a 1440 px ni se sale a 390 px.
+    const viewport = page.viewportSize()
+    const figureBox = await figure.boundingBox()
+    expect(figureBox).not.toBeNull()
+    if (viewport && figureBox) {
+      expect(figureBox.x).toBeGreaterThanOrEqual(0)
+      expect(figureBox.x + figureBox.width).toBeLessThanOrEqual(viewport.width)
+      if (project.name === 'desktop') {
+        expect(figureBox.width).toBeLessThan(viewport.width / 2)
+        expect(figureBox.height).toBeLessThanOrEqual(viewport.height)
+      }
+    }
+
+    // Entre la cabecera (y el fragmento, si lo hay) y el enlace al libro.
+    const synopsis = main.getByText(story.synopsis, { exact: true })
+    expect(await precedes(synopsis, link), 'sinopsis antes que el vídeo').toBe(true)
+    expect(
+      await precedes(link, bookLinkOf(main, book).first()),
+      'vídeo antes que el enlace al libro',
+    ).toBe(true)
+
+    await expectSoundPage(page, path)
+  })
+
+  test('pressing the video swaps the facade for the youtube-nocookie player in place', async ({
+    page,
+    context,
+  }) => {
+    expect(story).toBeDefined()
+    if (!story) return
+    const book = books.find(({ slug }) => slug === story.book)
+    if (!book) throw new Error(`libro de la-foto: ${story.book}`)
+
+    // Nada sale a la red: lo que no es localhost se contesta con una página vacía y se anota.
+    const foreign: string[] = []
+    await context.route('**/*', (route) => {
+      const url = route.request().url()
+      if (new URL(url).hostname === 'localhost') return route.continue()
+      foreign.push(url)
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' })
+    })
+
+    expect((await page.goto(path))?.status()).toBe(200)
+    await page.waitForLoadState('networkidle')
+    expect(foreign, 'antes de pulsar').toEqual([])
+
+    const main = page.getByRole('main')
+    const link = shortLinkOf(main)
+    await expect(link).toHaveCount(1)
+    const figure = main.locator('figure', { has: link })
+    const facade = await figure.locator('img').boundingBox()
+    expect(facade, 'imagen de la fachada').not.toBeNull()
+
+    // El clic no abre el Short en otra pestaña ni deja la página: cambia la fachada.
+    const popup = context.waitForEvent('page', { timeout: 2_000 }).catch(() => null)
+    await link.click()
+
+    const player = main.locator('iframe')
+    await expect(player).toHaveCount(1)
+    await expect(player).toBeVisible()
+    expect(await popup, 'sin pestaña nueva').toBeNull()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await expect(shortLinkOf(main)).toHaveCount(0)
+    await expect(figure).toHaveCount(0)
+    // La imagen de la fachada se va: solo queda a la vista la de la cabecera.
+    await expect(main.locator('img:visible')).toHaveCount(1)
+
+    // En el sitio de la fachada: entre la sinopsis y el enlace al libro, con su ancho y en su
+    // columna (la página no salta).
+    const synopsis = main.getByText(story.synopsis, { exact: true })
+    expect(await precedes(synopsis, player), 'sinopsis antes que el reproductor').toBe(true)
+    expect(
+      await precedes(player, bookLinkOf(main, book).first()),
+      'reproductor antes que el enlace al libro',
+    ).toBe(true)
+    const playerBox = await player.boundingBox()
+    if (facade && playerBox) {
+      expect(Math.abs(playerBox.x - facade.x), 'misma columna que la fachada').toBeLessThanOrEqual(
+        2,
+      )
+      expect(Math.abs(playerBox.width - facade.width), 'mismo ancho').toBeLessThanOrEqual(2)
+    }
+
+    // El reproductor sin cookies, con el identificador del relato y en marcha.
+    const src = new URL((await player.getAttribute('src')) ?? '')
+    expect(src.origin).toBe('https://www.youtube-nocookie.com')
+    expect(src.pathname).toBe('/embed/cACK2tbX4Bc')
+    expect(src.searchParams.get('autoplay')).toBe('1')
+    await expect(player).toHaveAttribute('allow', /(^|[;\s])autoplay([;\s]|$)/)
+    const allow = (await player.getAttribute('allow')) ?? ''
+    const fullscreen =
+      /(^|[;\s])fullscreen([;\s]|$)/.test(allow) ||
+      (await player.getAttribute('allowfullscreen')) !== null
+    expect(fullscreen, 'pantalla completa').toBe(true)
+
+    // Título de ui.json para el iframe: exactamente una plantilla de ui.story (con el título del
+    // relato en su hueco, si lo tiene).
+    const titles = videoTexts(story.title)
+    expect(titles, 'textos del vídeo en ui.story').not.toEqual([])
+    await expect(player).toHaveAttribute('title', oneOf(titles))
+
+    // Vertical y dentro de la pantalla.
+    expectPortrait(await player.boundingBox(), 'reproductor')
+    const viewport = page.viewportSize()
+    const box = await player.boundingBox()
+    if (viewport && box) expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+
+    // Solo se ha pedido el reproductor de youtube-nocookie.com: nada de youtube.com.
+    await expect
+      .poll(() => foreign.some((url) => new URL(url).hostname === 'www.youtube-nocookie.com'))
+      .toBe(true)
+    expect(foreign.filter((url) => new URL(url).hostname.endsWith('youtube.com'))).toEqual([])
+  })
+
+  test('the video link takes the keyboard focus with a visible ring and plays with Enter', async ({
+    page,
+    context,
+  }) => {
+    await context.route(
+      (url) => url.hostname !== 'localhost',
+      (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    await page.goto(path)
+    const link = shortLinkOf(page.getByRole('main'))
+    await expect(link).toHaveCount(1)
+
+    let reached = false
+    for (let i = 0; i < 80 && !reached; i++) {
+      await page.keyboard.press('Tab')
+      reached = await link.evaluate((el) => el === document.activeElement)
+    }
+    expect(reached, 'Tab llega al enlace del vídeo').toBe(true)
+    expect(await hasVisibleOutline(link), 'contorno de foco visible').toBe(true)
+
+    // Enter hace lo mismo que el clic: el reproductor aquí, sin pestaña nueva.
+    const popup = context.waitForEvent('page', { timeout: 2_000 }).catch(() => null)
+    await page.keyboard.press('Enter')
+    const player = page.getByRole('main').locator('iframe')
+    await expect(player).toHaveCount(1)
+    await expect(player).toBeVisible()
+    expect(await popup, 'sin pestaña nueva').toBeNull()
+    expect(new URL((await player.getAttribute('src')) ?? '').pathname).toBe('/embed/cACK2tbX4Bc')
+  })
+
+  test('a story without a Short has its page without video @no-js', async ({ page }) => {
+    // Los dos relatos sin Short (spec 010, «Requisito»).
+    const withoutShort = stories.filter(({ id }) => !shorts[id]).map(({ id }) => id)
+    expect(withoutShort.sort()).toEqual(['la-hermana', 'la-mujer'])
+
+    const foreign = foreignRequests(page)
+    for (const id of withoutShort) {
+      const story = stories.find((entry) => entry.id === id)
+      const path = `/relatos/${id}/`
+      expect((await page.goto(path))?.status(), path).toBe(200)
+      await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(story?.title ?? '')
+      const main = page.getByRole('main')
+      await expect(main.locator('a[href*="youtube"]'), path).toHaveCount(0)
+      await expect(page.locator('iframe'), path).toHaveCount(0)
+      // Solo la imagen de la cabecera: ninguna fachada vacía.
+      await expect(main.locator('img'), path).toHaveCount(1)
+      await expect(main.locator('figure'), path).toHaveCount(1)
+    }
+    expect(foreign).toEqual([])
+    await expectSoundPage(page, `/relatos/${withoutShort.at(-1)}/`)
   })
 })

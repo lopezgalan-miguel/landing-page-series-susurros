@@ -121,7 +121,7 @@ const structuredData = [
         {stories.map(({ id, data }) => (
           <li
             id={id}
-            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b max-mobile:snap-start max-mobile:border max-mobile:border-[#cea29c38] max-mobile:bg-[#150f11] max-mobile:py-0"
+            class="group scroll-mt-header border-t border-line py-[clamp(1.65rem,3.75vw,3.75rem)] last:border-b max-mobile:snap-start max-mobile:border max-mobile:border-[#cea29c38] max-mobile:bg-[#150f11] max-mobile:py-0 max-mobile:hover:border-[#a83947] max-mobile:has-[[data-card-link]:focus-visible]:border-[#a83947] motion-safe:max-mobile:transition-[border-color] motion-safe:max-mobile:duration-[.25s]"
           >
             <MediaBlock
               variant="story"
@@ -130,6 +130,7 @@ const structuredData = [
               eyebrow={String(data.order).padStart(2, '0')}
               heading={data.title}
               text={data.synopsis}
+              href={`/relatos/${id}/`}
             />
           </li>
         ))}

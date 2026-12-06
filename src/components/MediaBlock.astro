@@ -28,7 +28,8 @@ interface Props {
   quote?: string
   // Solo la sirve hero, por debajo de 42rem (frontend.md, «Imagen de móvil del hero»).
   mobileImage?: ImageMetadata
-  // Solo la usa book (spec 013): el título enlaza ahí y su ::after cubre la tarjeta entera.
+  // La usan book (spec 013) y story (spec 010): el título enlaza ahí y su ::after cubre la tarjeta
+  // entera, que es el contenedor posicionado.
   href?: string
   // El bloque es la primera pantalla (la cabecera de la página de relato): la imagen se pide ya,
   // con prioridad, y el bloque no aparece al hacer scroll (frontend.md, «Página de relato»).
@@ -160,12 +161,13 @@ const compositions: Record<MediaBlockVariant, Composition> = {
   // contiene (el <li> de la lista, con la clase group) es par, la rejilla pasa a 1fr/.82fr y el
   // texto va primero solo a la vista (order): el HTML no cambia. El antetítulo es el número del
   // relato (.story-number), decorativo. La lista pone las líneas, el relleno y el ancla. En la
-  // cabecera de la página de relato no hay grupo que alterne: la imagen va a la izquierda.
+  // cabecera de la página de relato no hay grupo que alterne: la imagen va a la izquierda. Con href,
+  // el título enlaza a la página del relato y su ::after cubre la tarjeta (la raíz es relative).
   // Por debajo de 42rem es el contenido de una tarjeta del carrusel (el <li> pone el borde y el
   // fondo): imagen arriba sin marco ni sombra, con una línea debajo, y texto con relleno.
   story: {
     reveal: 'mobile:reveal',
-    root: 'grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
+    root: 'relative grid grid-cols-[minmax(0,.82fr)_minmax(0,1fr)] items-center gap-[clamp(1.5rem,4.6vw,4.5rem)] mobile:group-even:grid-cols-[minmax(0,1fr)_minmax(0,.82fr)] max-mobile:grid-cols-[minmax(0,1fr)] max-mobile:gap-0',
     visual: `${framedVisual} max-mobile:border-0 max-mobile:border-b max-mobile:border-line max-mobile:shadow-none`,
     picture: 'block',
     image: 'block aspect-square h-auto w-full object-cover',
