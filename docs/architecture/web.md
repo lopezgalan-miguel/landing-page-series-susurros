@@ -128,6 +128,6 @@ Solo comportamiento visible y reglas críticas (ADR-018). Pocas pruebas por tare
 
 Qué no se prueba: valores CSS uno a uno contra el mockup (se revisa en QA, a 390 y 1440 px), cada caso de cada campo de un esquema, compilaciones reales dentro de las pruebas unitarias y los propios helpers de prueba.
 
-Playwright arranca `astro preview --ignore-lock`: sin esa opción, Astro 7 pasa el servidor a segundo plano cuando lo lanza un agente de IA, Playwright cree que ha terminado y el servidor queda huérfano. Cada prueba tiene 30 s y la ejecución entera, 10 min.
+Playwright arranca `astro preview --ignore-lock` en el puerto 4390, propio de las e2e: el 4321 es el de `astro dev` y, con un servidor de desarrollo abierto, las e2e no llegarían a arrancar (nunca reutilizan otro servidor, van siempre contra el `dist/` recién compilado). Sin `--ignore-lock`, Astro 7 pasa el servidor a segundo plano cuando lo lanza un agente de IA, Playwright cree que ha terminado y el servidor queda huérfano. Cada prueba tiene 30 s y la ejecución entera, 10 min.
 
 Los archivos de prueba y los títulos de `describe` e `it` van en inglés (ADR-015). Las URL que visitan las pruebas son las públicas, en castellano.

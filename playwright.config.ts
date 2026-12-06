@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const port = 4321
+// Puerto propio de las e2e: el 4321 es el de `astro dev` y puede estar ocupado por él.
+const port = 4390
 const mobile = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } }
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }
 
