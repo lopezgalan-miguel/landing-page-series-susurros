@@ -14,7 +14,7 @@ Cada decisión tiene un estado: **Aceptada** o **Pendiente**. Una pendiente llev
 
 **Aceptada.** La landing va en su propio dominio, el gratuito de Hostinger. El dominio solo aparece en `site` de `astro.config`; canonical, sitemap, Open Graph y JSON-LD se derivan de ahí. Si cambia, se actualiza ese valor y las URL antiguas se redirigen con 301 durante al menos un año. micllorente.com cambiará de dominio más adelante y queda fuera de este proyecto.
 
-Hasta el PR-09, `site` vale `https://example.com`, un valor provisional. El PR-09 lo sustituye por el dominio real sin tocar ninguna plantilla.
+Mientras no haya dominio, `site` vale `https://susurros.189-105-35-123.sslip.io`, una dirección temporal que apunta al VPS (ADR-010) y que el servidor sirve con `noindex`, como cualquier entorno de prueba. Con el dominio definitivo se cambia ese valor, sin tocar ninguna plantilla, y se quita el `noindex`.
 
 ## ADR-004 · Todo el contenido en colecciones
 
@@ -46,7 +46,9 @@ El PR-07 aplicó esta opción, entonces por defecto, con un script propio en lug
 
 ## ADR-010 · Despliegue
 
-**Pendiente del plan de Hostinger. Por defecto: GitHub Actions compila y sube `dist/` por FTP o SFTP.** Hostinger sirve sitios estáticos en todos los planes con hPanel. Su despliegue desde Git está documentado para aplicaciones Node.js y pide plan Business o Cloud.
+**Aceptada.** La web se publica en el VPS de Hostinger del autor, no en un plan de hosting compartido: el VPS ya existe, lo comparten otras webs y no exige un plan aparte. GitHub Actions ejecuta la CI, compila y envía `dist/` por SSH en un único paquete, con una clave que solo puede ejecutar la orden de despliegue del servidor: publicar, revertir y ver el estado. Cada publicación va a una carpeta nueva y el sitio cambia a ella de golpe, así que nunca se sirve una mezcla de dos versiones, desaparece lo que ya no está en `dist/` y se puede volver a la anterior. Caddy sirve los archivos con HTTPS automático.
+
+La configuración del servidor (Caddy y la orden de despliegue) vive en el VPS y no en este repositorio: el repositorio es público y esa configuración es común a todas las webs del VPS.
 
 ## ADR-011 · Ramas
 

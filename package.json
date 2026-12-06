@@ -16,7 +16,8 @@
     "typecheck": "astro check",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "lighthouse": "lhci autorun"
+    "lighthouse": "lhci autorun",
+    "check:deploy": "node scripts/check-deploy.mjs"
   },
   "dependencies": {
     "astro": "7.4.13"
