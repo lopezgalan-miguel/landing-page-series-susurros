@@ -7,65 +7,65 @@
 // como el Picture de astro:assets; se compone aquí con getImage porque Picture no admite un
 // <source media> para la imagen de móvil del hero. Las acciones, si las hay, van en el slot. El
 // fondo de book es una propiedad CSS (--books-background) que pone quien contiene las tarjetas.
-import type { ImageMetadata } from 'astro';
-import { getImage } from 'astro:assets';
-import RichText from './RichText.astro';
+import type { ImageMetadata } from 'astro'
+import { getImage } from 'astro:assets'
+import RichText from './RichText.astro'
 import {
   imageWidthsFor,
   type MediaBlockHeadingLevel,
   type MediaBlockVariant,
-} from '../lib/media-block';
+} from '../lib/media-block'
 
 interface Props {
-  variant: MediaBlockVariant;
-  image: ImageMetadata;
-  alt: string;
-  eyebrow?: string;
-  heading: string;
-  headingLevel?: MediaBlockHeadingLevel;
-  text: string;
+  variant: MediaBlockVariant
+  image: ImageMetadata
+  alt: string
+  eyebrow?: string
+  heading: string
+  headingLevel?: MediaBlockHeadingLevel
+  text: string
   // Solo la pinta premise (frontend.md, «Cita de la premisa»).
-  quote?: string;
+  quote?: string
   // Solo la sirve hero, por debajo de 42rem (frontend.md, «Imagen de móvil del hero»).
-  mobileImage?: ImageMetadata;
+  mobileImage?: ImageMetadata
   // Solo la usa book (spec 013): el título enlaza ahí y su ::after cubre la tarjeta entera.
-  href?: string;
+  href?: string
 }
 
 interface Composition {
-  root: string;
-  visual: string;
+  root: string
+  visual: string
   // Marco del <picture>: la cubierta inclinada de book; las demás, un bloque sin más.
-  picture: string;
-  image: string;
+  picture: string
+  image: string
   // Ancho con que se pinta la imagen, para que el navegador elija el archivo del srcset.
-  sizes: string;
-  loading: 'eager' | 'lazy';
+  sizes: string
+  loading: 'eager' | 'lazy'
   // true: la imagen se pide antes que las demás (fetchpriority alta); solo la primera pantalla.
-  priority: boolean;
+  priority: boolean
   // Corte en que se sirve mobileImage en lugar de la imagen; null: la variante la ignora.
-  mobileMedia: string | null;
-  copy: string;
-  eyebrow: string;
+  mobileMedia: string | null
+  copy: string
+  eyebrow: string
   // true: el antetítulo es decorativo (el número de story) y va con aria-hidden.
-  eyebrowHidden: boolean;
-  heading: string;
-  text: string;
+  eyebrowHidden: boolean
+  heading: string
+  text: string
   // null: la variante no pinta la cita.
-  quote: string | null;
-  actions: string;
+  quote: string | null
+  actions: string
 }
 
 // Antetítulo con línea (.eyebrow.eyebrow-line del mockup), común a las variantes que lo usan.
 const eyebrowLine =
-  "flex items-center gap-[.7rem] text-[.75rem] leading-[1.35] font-semibold tracking-[.18em] text-rose uppercase before:h-px before:w-[1.45rem] before:bg-current before:content-['']";
+  "flex items-center gap-[.7rem] text-[.75rem] leading-[1.35] font-semibold tracking-[.18em] text-rose uppercase before:h-px before:w-[1.45rem] before:bg-current before:content-['']"
 
 // Marco de la imagen (.preface-visual y .story-visual del mockup).
 const framedVisual =
-  'm-0 overflow-hidden border border-[#d3948738] bg-[#1e1316] shadow-[0_1.1rem_2.8rem_#08050669]';
+  'm-0 overflow-hidden border border-[#d3948738] bg-[#1e1316] shadow-[0_1.1rem_2.8rem_#08050669]'
 
 // Por debajo de 42rem la imagen ocupa el ancho de la página menos los márgenes.
-const mobileSizes = '(width < 42rem) calc(100vw - 2.5rem)';
+const mobileSizes = '(width < 42rem) calc(100vw - 2.5rem)'
 
 const compositions: Record<MediaBlockVariant, Composition> = {
   // .hero: la imagen es el fondo de toda la primera pantalla (.hero-scene, con la sombra de
@@ -200,7 +200,7 @@ const compositions: Record<MediaBlockVariant, Composition> = {
     actions:
       'flex flex-wrap items-center gap-[.35rem_1.1rem] pt-[1.35rem] max-mobile:justify-between max-mobile:gap-[.2rem_1rem] max-mobile:[&>:first-child]:mb-[.35rem] max-mobile:[&>:first-child]:w-full max-mobile:[&>:first-child]:basis-full',
   },
-};
+}
 
 const {
   variant,
@@ -213,30 +213,30 @@ const {
   quote,
   mobileImage,
   href,
-} = Astro.props;
-const composition = compositions[variant];
-const Heading = headingLevel;
-const hasActions = Astro.slots.has('default');
+} = Astro.props
+const composition = compositions[variant]
+const Heading = headingLevel
+const hasActions = Astro.slots.has('default')
 
-const formats = ['avif', 'webp'] as const;
-const { sizes } = composition;
+const formats = ['avif', 'webp'] as const
+const { sizes } = composition
 
 // Un <source> por formato; con media, solo se usa en ese corte.
 const sourcesOf = (src: ImageMetadata, widths: number[], media?: string) =>
   Promise.all(
     formats.map(async (format) => {
-      const { srcSet } = await getImage({ src, format, widths, sizes });
-      return { media, srcset: srcSet.attribute, type: `image/${format}`, sizes };
+      const { srcSet } = await getImage({ src, format, widths, sizes })
+      return { media, srcset: srcSet.attribute, type: `image/${format}`, sizes }
     }),
-  );
+  )
 
 // La imagen de móvil va primero: el navegador usa el primer <source> que cumple su media.
 const mobileSources =
   mobileImage && composition.mobileMedia !== null
     ? await sourcesOf(mobileImage, [mobileImage.width], composition.mobileMedia)
-    : [];
-const widths = imageWidthsFor(image.width);
-const sources = [...mobileSources, ...(await sourcesOf(image, widths))];
+    : []
+const widths = imageWidthsFor(image.width)
+const sources = [...mobileSources, ...(await sourcesOf(image, widths))]
 const fallback = await getImage({
   src: image,
   format: 'webp',
@@ -245,8 +245,8 @@ const fallback = await getImage({
   loading: composition.loading,
   priority: composition.priority,
   alt,
-});
-const imageAttributes = { srcset: fallback.srcSet.attribute, ...fallback.attributes };
+})
+const imageAttributes = { srcset: fallback.srcSet.attribute, ...fallback.attributes }
 ---
 
 <div class={composition.root}>

@@ -3,22 +3,22 @@
 // página y marca su entrada con aria-current="page". Medidas de .site-header, .header-inner y
 // .site-nav del mockup. Sin JavaScript se ve con el degradado; el script solo añade el fondo
 // opaco al bajar (atributo data-scrolled, estilos en las clases data-scrolled:).
-import Brand from './Brand.astro';
-import { ui } from '../lib/ui';
+import Brand from './Brand.astro'
+import { ui } from '../lib/ui'
 
 interface Props {
-  currentPath: string;
+  currentPath: string
 }
 
-const { currentPath } = Astro.props;
+const { currentPath } = Astro.props
 
 // «/prueba» y «/prueba/» son la misma página; «/» no es prefijo de ninguna otra.
-const normalize = (path: string) => path.replace(/\/+$/, '') || '/';
-const current = normalize(currentPath);
+const normalize = (path: string) => path.replace(/\/+$/, '') || '/'
+const current = normalize(currentPath)
 const items = ui.nav.items.map((item) => ({
   ...item,
   isCurrent: normalize(item.href) === current,
-}));
+}))
 ---
 
 <header
@@ -46,25 +46,25 @@ const items = ui.nav.items.map((item) => ({
 
 <script>
   // Mejora con JavaScript: fondo opaco y línea inferior al bajar más de 40 px, como el mockup.
-  const header = document.querySelector<HTMLElement>('[data-header]');
+  const header = document.querySelector<HTMLElement>('[data-header]')
 
   if (header) {
-    let scheduled = false;
+    let scheduled = false
 
     const update = () => {
-      header.toggleAttribute('data-scrolled', window.scrollY > 40);
-      scheduled = false;
-    };
+      header.toggleAttribute('data-scrolled', window.scrollY > 40)
+      scheduled = false
+    }
 
     const scheduleUpdate = () => {
-      if (scheduled) return;
-      scheduled = true;
-      requestAnimationFrame(update);
-    };
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(update)
+    }
 
-    update();
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    update()
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
     // Al volver con el botón de atrás la página puede abrirse ya desplazada.
-    window.addEventListener('pageshow', update);
+    window.addEventListener('pageshow', update)
   }
 </script>

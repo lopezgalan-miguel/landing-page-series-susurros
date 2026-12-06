@@ -26,7 +26,7 @@ Alcance realista: una web nueva de un libro autopublicado puede dominar las bús
 | Pruebas | Vitest, Playwright sobre el sitio compilado, axe y Lighthouse CI |
 | Alojamiento | VPS de Hostinger: Caddy sirve los archivos de `dist/` |
 | Despliegue | GitHub Actions compila y publica en cada merge a `main` |
-| Medición | Analítica sin cookies y Amazon Attribution |
+| Medición | Umami autoalojado en el VPS, sin cookies, y Amazon Attribution |
 
 ## Qué queda fuera
 

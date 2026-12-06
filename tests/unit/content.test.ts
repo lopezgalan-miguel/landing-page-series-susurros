@@ -1,26 +1,26 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { imageMetadata } from 'astro/assets/utils';
-import { z } from 'astro/zod';
-import type { Loader, LoaderContext } from 'astro/loaders';
-import { describe, expect, it, vi } from 'vitest';
-import { bookSchema } from '../../src/lib/book-schema';
-import { missingAttribution, validateContent } from '../../src/lib/content-validation';
-import { legalSchema } from '../../src/lib/legal-schema';
-import { plainText } from '../../src/lib/rich-text';
-import { seriesSchema } from '../../src/lib/series-schema';
-import { storySchema } from '../../src/lib/story-schema';
-import { uiSchema } from '../../src/lib/ui-schema';
-import { withContentValidation } from '../../src/lib/validated-loaders';
-import { root } from './support/project';
-import { parseMarkdown, parseYaml } from './support/yaml';
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { imageMetadata } from 'astro/assets/utils'
+import { z } from 'astro/zod'
+import type { Loader, LoaderContext } from 'astro/loaders'
+import { describe, expect, it, vi } from 'vitest'
+import { bookSchema } from '../../src/lib/book-schema'
+import { missingAttribution, validateContent } from '../../src/lib/content-validation'
+import { legalSchema } from '../../src/lib/legal-schema'
+import { plainText } from '../../src/lib/rich-text'
+import { seriesSchema } from '../../src/lib/series-schema'
+import { storySchema } from '../../src/lib/story-schema'
+import { uiSchema } from '../../src/lib/ui-schema'
+import { withContentValidation } from '../../src/lib/validated-loaders'
+import { root } from './support/project'
+import { parseMarkdown, parseYaml } from './support/yaml'
 
 // Reglas críticas del contenido: el contenido real cumple los esquemas y las validaciones entre
 // entradas, y los errores que más importan hacen fallar la compilación.
 
-type Context = Parameters<typeof storySchema>[0];
+type Context = Parameters<typeof storySchema>[0]
 
 // image() simulado, como el de Astro: la ruta tiene que apuntar a un archivo que exista y devuelve
 // sus metadatos (src, width, height y format), leídos con la misma función que usa la compilación.
@@ -28,36 +28,36 @@ type Context = Parameters<typeof storySchema>[0];
 const imageFrom = (dir: string) =>
   (() =>
     z.string().transform(async (src, context) => {
-      const file = path.resolve(dir, src);
+      const file = path.resolve(dir, src)
       if (!existsSync(file)) {
-        context.addIssue({ code: 'custom', message: 'la imagen no existe', fatal: true });
-        return z.NEVER;
+        context.addIssue({ code: 'custom', message: 'la imagen no existe', fatal: true })
+        return z.NEVER
       }
-      return { src: file, ...(await imageMetadata(readFileSync(file), file)) };
-    })) as unknown as Context['image'];
+      return { src: file, ...(await imageMetadata(readFileSync(file), file)) }
+    })) as unknown as Context['image']
 
 // reference() simulado: convierte el id en { id, collection }, como Astro.
 const reference = ((collection: string) =>
-  z.string().transform((id) => ({ id, collection }))) as unknown as Context['reference'];
+  z.string().transform((id) => ({ id, collection }))) as unknown as Context['reference']
 
-const contentDir = (collection: string) => path.join(root, 'src/content', collection);
+const contentDir = (collection: string) => path.join(root, 'src/content', collection)
 const entries = (collection: string, extension: string) =>
   readdirSync(contentDir(collection))
     .filter((file) => file.endsWith(extension))
     .map((file) => ({
       id: path.basename(file, extension),
       source: readFileSync(path.join(contentDir(collection), file), 'utf8'),
-    }));
+    }))
 
-const bookSchemaForTests = bookSchema({ image: imageFrom(contentDir('books')) });
-const seriesSchemaForTests = seriesSchema({ image: imageFrom(contentDir('series')) });
+const bookSchemaForTests = bookSchema({ image: imageFrom(contentDir('books')) })
+const seriesSchemaForTests = seriesSchema({ image: imageFrom(contentDir('series')) })
 
 const books = await Promise.all(
   entries('books', '.yaml').map(async ({ id, source }) => ({
     id,
     data: await bookSchemaForTests.parseAsync(parseYaml(source)),
   })),
-);
+)
 const stories = await Promise.all(
   entries('stories', '.md').map(async ({ id, source }) => ({
     id,
@@ -65,63 +65,63 @@ const stories = await Promise.all(
       parseMarkdown(source).data,
     ),
   })),
-);
+)
 
-const rawBook = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>;
+const rawBook = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>
 const rawSeries = () =>
   parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
-    owner?: Record<string, unknown>;
-    author: Record<string, unknown>;
-  };
+    owner?: Record<string, unknown>
+    author: Record<string, unknown>
+  }
 
 // Rutas de los errores de un análisis fallido («seo.image», «author.updated»…).
 const issuePaths = async (schema: z.ZodType, data: unknown) => {
-  const result = await schema.safeParseAsync(data);
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
-};
+  const result = await schema.safeParseAsync(data)
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'))
+}
 
 // PNG mínimo (firma y cabecera IHDR) con las medidas pedidas: basta para leer sus metadatos.
-const tempDir = mkdtempSync(path.join(tmpdir(), 'og-'));
+const tempDir = mkdtempSync(path.join(tmpdir(), 'og-'))
 const pngOfSize = (width: number, height: number) => {
-  const header = Buffer.alloc(33);
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0);
-  header.writeUInt32BE(13, 8);
-  header.write('IHDR', 12, 'latin1');
-  header.writeUInt32BE(width, 16);
-  header.writeUInt32BE(height, 20);
-  header.set([8, 6, 0, 0, 0], 24);
-  const file = path.join(tempDir, `${width}x${height}.png`);
-  writeFileSync(file, header);
-  return file;
-};
+  const header = Buffer.alloc(33)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0)
+  header.writeUInt32BE(13, 8)
+  header.write('IHDR', 12, 'latin1')
+  header.writeUInt32BE(width, 16)
+  header.writeUInt32BE(height, 20)
+  header.set([8, 6, 0, 0, 0], 24)
+  const file = path.join(tempDir, `${width}x${height}.png`)
+  writeFileSync(file, header)
+  return file
+}
 
 describe('real content', () => {
   it('has the two books and their stories', () => {
-    expect(books.map(({ id }) => id).sort()).toEqual(['lamentos-de-terror', 'susurros-de-terror']);
-    expect(stories.length).toBe(books.reduce((sum, book) => sum + book.data.details.stories, 0));
-  });
+    expect(books.map(({ id }) => id).sort()).toEqual(['lamentos-de-terror', 'susurros-de-terror'])
+    expect(stories.length).toBe(books.reduce((sum, book) => sum + book.data.details.stories, 0))
+  })
 
   it('passes the checks between entries', () => {
-    expect(validateContent(books, stories)).toEqual([]);
-  });
+    expect(validateContent(books, stories)).toEqual([])
+  })
 
   it('has a valid series entry and valid interface texts', async () => {
-    const [series] = entries('series', '.yaml');
-    await expect(seriesSchemaForTests.parseAsync(parseYaml(series.source))).resolves.toBeDefined();
-    const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
-    expect(() => uiSchema.parse(ui)).not.toThrow();
-  });
+    const [series] = entries('series', '.yaml')
+    await expect(seriesSchemaForTests.parseAsync(parseYaml(series.source))).resolves.toBeDefined()
+    const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'))
+    expect(() => uiSchema.parse(ui)).not.toThrow()
+  })
 
   it('gives the series and each book an SEO image of 1200 × 630 and an update date', async () => {
-    const series = await seriesSchemaForTests.parseAsync(rawSeries());
+    const series = await seriesSchemaForTests.parseAsync(rawSeries())
     const withSeo = [
       { id: 'series', data: series },
       ...[...books].sort((a, b) => a.id.localeCompare(b.id)),
-    ];
+    ]
     // Cada página con imagen propia tiene su archivo en src/assets/og/, con su nombre.
     expect(
       withSeo.map(({ data }) => {
-        const image = data.seo?.image;
+        const image = data.seo?.image
         return (
           image && {
             file: path.relative(root, image.src),
@@ -129,29 +129,29 @@ describe('real content', () => {
             width: image.width,
             height: image.height,
           }
-        );
+        )
       }),
     ).toEqual([
       { file: 'src/assets/og/series.jpg', format: 'jpg', width: 1200, height: 630 },
       { file: 'src/assets/og/lamentos-de-terror.jpg', format: 'jpg', width: 1200, height: 630 },
       { file: 'src/assets/og/susurros-de-terror.jpg', format: 'jpg', width: 1200, height: 630 },
-    ]);
+    ])
     // Imagen propia: tres archivos distintos, no la misma imagen copiada con tres nombres.
     const hashes = withSeo.map(({ data }) =>
       createHash('sha256').update(readFileSync(data.seo.image.src)).digest('hex'),
-    );
-    expect(new Set(hashes).size).toBe(withSeo.length);
-  });
+    )
+    expect(new Set(hashes).size).toBe(withSeo.length)
+  })
 
   it('does not repeat a title or a description between pages', async () => {
-    const series = await seriesSchemaForTests.parseAsync(rawSeries());
+    const series = await seriesSchemaForTests.parseAsync(rawSeries())
     const legal = entries('legal', '.md').map(({ source }) =>
       legalSchema.parse(parseMarkdown(source).data),
-    );
+    )
     const ui = uiSchema.parse(
       JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8')),
-    );
-    const authorDescription = series.author.phrase ?? series.author.bio ?? '';
+    )
+    const authorDescription = series.author.phrase ?? series.author.bio ?? ''
     // Portada, libros, autor, legales y 404: lo que cada página pone en <title> y en la descripción.
     const pages = [
       { title: series.seo?.title, description: series.seo?.description },
@@ -159,66 +159,66 @@ describe('real content', () => {
       { title: series.author.name, description: plainText(authorDescription) },
       ...legal.map(({ title, description }) => ({ title, description })),
       { title: ui.notFound.title, description: ui.notFound.description },
-    ];
-    expect(pages).toHaveLength(7);
+    ]
+    expect(pages).toHaveLength(7)
     const normalized = (values: (string | undefined)[]) =>
-      values.map((value) => value?.trim().toLocaleLowerCase('es'));
-    const titles = normalized(pages.map(({ title }) => title));
-    const descriptions = normalized(pages.map(({ description }) => description));
-    expect(titles).not.toContain(undefined);
-    expect(descriptions).not.toContain(undefined);
-    expect(new Set(titles).size).toBe(titles.length);
-    expect(new Set(descriptions).size).toBe(descriptions.length);
+      values.map((value) => value?.trim().toLocaleLowerCase('es'))
+    const titles = normalized(pages.map(({ title }) => title))
+    const descriptions = normalized(pages.map(({ description }) => description))
+    expect(titles).not.toContain(undefined)
+    expect(descriptions).not.toContain(undefined)
+    expect(new Set(titles).size).toBe(titles.length)
+    expect(new Set(descriptions).size).toBe(descriptions.length)
     // Límites de los buscadores en todas las páginas, no solo en las que validan con seo, y texto
     // plano: ni marcas de cursiva (*…*) ni saltos de línea en <title> ni en la descripción.
     for (const { title, description } of pages) {
-      expect(title?.trim().length).toBeGreaterThan(0);
-      expect(title?.length).toBeLessThanOrEqual(60);
-      expect(description?.trim().length).toBeGreaterThan(0);
-      expect(description?.length).toBeLessThanOrEqual(155);
-      expect(title).not.toMatch(/[*\n]/);
-      expect(description).not.toMatch(/[*\n]/);
+      expect(title?.trim().length).toBeGreaterThan(0)
+      expect(title?.length).toBeLessThanOrEqual(60)
+      expect(description?.trim().length).toBeGreaterThan(0)
+      expect(description?.length).toBeLessThanOrEqual(155)
+      expect(title).not.toMatch(/[*\n]/)
+      expect(description).not.toMatch(/[*\n]/)
     }
-  });
-});
+  })
+})
 
 describe('content that must fail', () => {
-  const book = rawBook;
-  const schema = bookSchemaForTests;
+  const book = rawBook
+  const schema = bookSchemaForTests
 
   it('rejects an Amazon link outside amazon.es', async () => {
-    const data = book();
+    const data = book()
     data.editions = [
       { format: 'kindle', asin: 'B0FVQFTXS6', url: 'https://www.amazon.com/dp/B0FVQFTXS6' },
-    ];
-    expect((await schema.safeParseAsync(data)).success).toBe(false);
-  });
+    ]
+    expect((await schema.safeParseAsync(data)).success).toBe(false)
+  })
 
   it('accepts an attribution tag made of query parameters and rejects a URL', async () => {
-    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } });
-    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([]);
+    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } })
+    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([])
     expect(await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas'))).toEqual([
       'attribution.card',
-    ]);
-  });
+    ])
+  })
 
   it('rejects an image that does not exist', async () => {
-    const data = book();
-    data.cover = { image: '../../assets/books/no-existe.webp', alt: 'Portada' };
-    expect((await schema.safeParseAsync(data)).success).toBe(false);
-  });
+    const data = book()
+    data.cover = { image: '../../assets/books/no-existe.webp', alt: 'Portada' }
+    expect((await schema.safeParseAsync(data)).success).toBe(false)
+  })
 
   it('rejects a story whose book does not exist or whose order is repeated', () => {
-    const [first, second] = stories;
+    const [first, second] = stories
     const broken = [
       { ...first, data: { ...first.data, book: { id: 'no-existe' } } },
       { ...second, data: { ...second.data, order: 99 } },
       ...stories.slice(2),
-    ];
-    const fields = validateContent(books, broken).map((issue) => issue.field);
-    expect(fields).toContain('book');
-    expect(fields).toContain('order');
-  });
+    ]
+    const fields = validateContent(books, broken).map((issue) => issue.field)
+    expect(fields).toContain('book')
+    expect(fields).toContain('order')
+  })
 
   it('rejects a series entry without the owner data', async () => {
     // La serie real tiene que traer los cuatro datos del titular: si no, esta prueba no prueba nada.
@@ -227,28 +227,28 @@ describe('content that must fail', () => {
       'email',
       'name',
       'taxId',
-    ]);
-    const withoutOwner = rawSeries();
-    delete withoutOwner.owner;
-    expect((await seriesSchemaForTests.safeParseAsync(withoutOwner)).success).toBe(false);
-  });
+    ])
+    const withoutOwner = rawSeries()
+    delete withoutOwner.owner
+    expect((await seriesSchemaForTests.safeParseAsync(withoutOwner)).success).toBe(false)
+  })
 
   it('rejects a book or a series entry without seo', async () => {
     const without = (data: Record<string, unknown>, key: string) =>
-      Object.fromEntries(Object.entries(data).filter(([name]) => name !== key));
-    const bookWithout = (key: string) => without(book(), key);
-    const seriesWithout = (key: string) => without(rawSeries(), key);
-    expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo']);
-    expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo']);
-  });
+      Object.fromEntries(Object.entries(data).filter(([name]) => name !== key))
+    const bookWithout = (key: string) => without(book(), key)
+    const seriesWithout = (key: string) => without(rawSeries(), key)
+    expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo'])
+    expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo'])
+  })
 
   it('rejects an SEO image that does not measure exactly 1200 × 630', async () => {
     const withSeoImage = (image: string) => ({
       ...book(),
       seo: { title: 'Título de prueba', description: 'Descripción de prueba', image },
-    });
+    })
     // Control: la misma entrada con una imagen de 1200 × 630 sí cumple el esquema.
-    expect(await issuePaths(schema, withSeoImage(pngOfSize(1200, 630)))).toEqual([]);
+    expect(await issuePaths(schema, withSeoImage(pngOfSize(1200, 630)))).toEqual([])
     // Sin imagen, la portada (640 × 1025), una más alta y una más ancha: todas fallan en seo.
     for (const data of [
       { ...book(), seo: { title: 'Título de prueba', description: 'Descripción de prueba' } },
@@ -257,45 +257,45 @@ describe('content that must fail', () => {
       withSeoImage(pngOfSize(1201, 630)),
       withSeoImage(pngOfSize(2400, 1260)),
     ]) {
-      const paths = await issuePaths(schema, data);
-      expect(paths).toEqual([expect.stringMatching(/^seo(\.image)?$/)]);
+      const paths = await issuePaths(schema, data)
+      expect(paths).toEqual([expect.stringMatching(/^seo(\.image)?$/)])
     }
     // La serie valida igual: la regla vale para todo seo con imagen, no solo para los libros.
-    const seriesSeo = { title: 'Título de prueba', description: 'Descripción de prueba' };
+    const seriesSeo = { title: 'Título de prueba', description: 'Descripción de prueba' }
     expect(
       await issuePaths(seriesSchemaForTests, {
         ...rawSeries(),
         seo: { ...seriesSeo, image: pngOfSize(1200, 630) },
       }),
-    ).toEqual([]);
+    ).toEqual([])
     for (const seo of [seriesSeo, { ...seriesSeo, image: pngOfSize(1200, 631) }]) {
       expect(await issuePaths(seriesSchemaForTests, { ...rawSeries(), seo })).toEqual([
         expect.stringMatching(/^seo(\.image)?$/),
-      ]);
+      ])
     }
-  });
+  })
 
   it('rejects interface texts with a missing key', () => {
-    const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'));
-    delete ui.notFound.homeLink;
-    expect(uiSchema.safeParse(ui).success).toBe(false);
-  });
-});
+    const ui = JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8'))
+    delete ui.notFound.homeLink
+    expect(uiSchema.safeParse(ui).success).toBe(false)
+  })
+})
 
 describe('missing attribution tags', () => {
   it('reports the book and position of each tag that is missing', () => {
     const book = (id: string, attribution?: { card?: string; closing?: string }) => ({
       id,
       data: { number: 1, details: { stories: 0 }, attribution },
-    });
-    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')]);
+    })
+    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')])
     expect(found.map(({ entries, field }) => `${entries[0]} ${field}`).sort()).toEqual([
       'a attribution.closing',
       'b attribution.card',
       'b attribution.closing',
-    ]);
-    expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true);
-  });
+    ])
+    expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true)
+  })
 
   // La compilación avisa con el logger del loader y no falla: un aviso por etiqueta que falta.
   it('warns once per missing tag while loading, without failing', async () => {
@@ -305,19 +305,19 @@ describe('missing attribution tags', () => {
         ...entry.data,
         attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
       },
-    }));
-    const warn = vi.fn();
+    }))
+    const warn = vi.fn()
     const context = (values: unknown[]) =>
       ({
         store: { values: () => values },
         logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
-      }) as unknown as LoaderContext;
-    const noop: Loader = { name: 'noop', load: async () => {} };
-    const loaders = withContentValidation({ books: noop, stories: noop });
+      }) as unknown as LoaderContext
+    const noop: Loader = { name: 'noop', load: async () => {} }
+    const loaders = withContentValidation({ books: noop, stories: noop })
 
-    await loaders.books.load(context(tagged));
-    await loaders.stories.load(context(stories));
+    await loaders.books.load(context(tagged))
+    await loaders.stories.load(context(stories))
 
-    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2);
-  });
-});
+    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2)
+  })
+})

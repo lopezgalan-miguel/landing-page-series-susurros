@@ -1,8 +1,8 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test'
 
-const port = 4321;
-const mobile = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } };
-const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } };
+const port = 4321
+const mobile = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } }
+const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }
 
 // e2e sobre el sitio compilado: `pnpm preview` sirve dist/, así que antes hay que compilar.
 // Todo corre a 390 y 1440 px con JavaScript; las pruebas marcadas @no-js corren además sin él.
@@ -33,4 +33,4 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60_000,
   },
-});
+})

@@ -3,37 +3,37 @@
 // canonical, Open Graph, tarjeta de X, JSON-LD y noindex. Sin textos propios: todo llega por props
 // o sale de la entrada de `series`. Las URL absolutas se derivan de `site` con absoluteUrl: el
 // dominio no se escribe aquí.
-import type { ImageMetadata } from 'astro';
-import { getCollection } from 'astro:content';
-import { absoluteUrl } from '../lib/urls';
+import type { ImageMetadata } from 'astro'
+import { getCollection } from 'astro:content'
+import { absoluteUrl } from '../lib/urls'
 
 interface Props {
-  title: string;
-  description: string;
+  title: string
+  description: string
   // Imagen de Open Graph de 1200 × 630. Sin ella, la de la serie (autor, legales y 404).
-  image?: ImageMetadata;
+  image?: ImageMetadata
   // Objetos JSON-LD de la página, en un solo bloque.
-  structuredData?: object[];
+  structuredData?: object[]
   // true: la página no se indexa (404).
-  noindex?: boolean;
+  noindex?: boolean
 }
 
-const { title, description, image, structuredData = [], noindex = false } = Astro.props;
+const { title, description, image, structuredData = [], noindex = false } = Astro.props
 
-const [seriesEntry] = await getCollection('series');
-if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).');
+const [seriesEntry] = await getCollection('series')
+if (!seriesEntry) throw new Error('Falta la entrada de la colección series (src/content/series/).')
 // og:site_name solo si la serie tiene nombre: un dato que no está en la colección no se pinta.
-const { seo: seriesSeo, name: siteName } = seriesEntry.data;
+const { seo: seriesSeo, name: siteName } = seriesEntry.data
 
-const canonical = absoluteUrl(Astro.url.pathname, Astro.site);
+const canonical = absoluteUrl(Astro.url.pathname, Astro.site)
 // La imagen es el archivo que emite Astro (image.src, con extensión y sin barra final), con el
 // origen de `site`.
-const ogImage = image ?? seriesSeo.image;
-const ogImageUrl = new URL(ogImage.src, canonical).href;
+const ogImage = image ?? seriesSeo.image
+const ogImageUrl = new URL(ogImage.src, canonical).href
 
 // JSON-LD dentro de <script>: se escapa «<» para que ningún texto cierre el bloque.
 const jsonLd =
-  structuredData.length > 0 ? JSON.stringify(structuredData).replace(/</g, '\\u003c') : undefined;
+  structuredData.length > 0 ? JSON.stringify(structuredData).replace(/</g, '\\u003c') : undefined
 ---
 
 <title>{title}</title>

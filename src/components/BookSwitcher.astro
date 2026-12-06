@@ -3,23 +3,23 @@
 // number, con su título y su número de relatos; el del libro actual lleva aria-current="page".
 // Es el .story-tabs/.story-tab del mockup, pero sin JavaScript ni roles de pestaña (ADR-002):
 // cada enlace carga la página del otro libro. Textos de interfaz desde ui.json (bookSwitcher).
-import { getCollection, type CollectionEntry } from 'astro:content';
-import RichText from './RichText.astro';
-import { ui } from '../lib/ui';
+import { getCollection, type CollectionEntry } from 'astro:content'
+import RichText from './RichText.astro'
+import { ui } from '../lib/ui'
 
 interface Props {
-  book: CollectionEntry<'books'>;
+  book: CollectionEntry<'books'>
 }
 
-const { book: current } = Astro.props;
+const { book: current } = Astro.props
 
-const books = [...(await getCollection('books'))].sort((a, b) => a.data.number - b.data.number);
+const books = [...(await getCollection('books'))].sort((a, b) => a.data.number - b.data.number)
 const links = books.map(({ id, data }) => ({
   href: `/${id}/`,
   title: data.title,
   storyCount: ui.bookSwitcher.storyCount.replace('{count}', String(data.details.stories)),
   isCurrent: id === current.id,
-}));
+}))
 // Medidas de .story-tabs: dos columnas, 41rem como máximo, línea inferior y otra central (::before).
 ---
 
