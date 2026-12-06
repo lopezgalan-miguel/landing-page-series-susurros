@@ -129,6 +129,9 @@ const buttonClass =
     previous.addEventListener('click', () => move(-1))
     next.addEventListener('click', () => move(1))
     list.addEventListener('scroll', scheduleSync, { passive: true })
+    // Tab por los enlaces de las tarjetas desplaza la lista: el estado de las flechas se pone al
+    // día en el momento, sin esperar al fotograma, para que el Tab siguiente ya vea el definitivo.
+    list.addEventListener('focusin', sync)
     window.addEventListener('resize', scheduleSync)
 
     sync()

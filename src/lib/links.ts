@@ -4,13 +4,17 @@
 
 export type Format = 'kindle' | 'paperback' | 'hardcover'
 
+// Dónde va el botón: tarjeta de la portada, cierre del libro y página de relato. Cada posición
+// tiene su etiqueta de Attribution (content-model.md, «attribution»).
+export const positions = ['card', 'closing', 'story'] as const
+
+export type Position = (typeof positions)[number]
+
 interface LinkableBook {
   title: string
   editions: readonly { format: Format; url: string }[]
-  attribution?: { card?: string | undefined; closing?: string | undefined } | undefined
+  attribution?: { [position in Position]?: string | undefined } | undefined
 }
-
-export type Position = 'card' | 'closing'
 
 export const amazonLink = (book: LinkableBook, format?: Format, position?: Position): string => {
   const edition =

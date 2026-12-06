@@ -52,8 +52,9 @@ export const bookSchema = ({ image }: SchemaContext) =>
       )
       .min(1),
     excerpt: webUrl,
-    // Etiqueta de Amazon Attribution por posición del botón: tarjeta de la portada y cierre del libro.
-    attribution: z.strictObject({ card: tag, closing: tag }).partial().optional(),
+    // Etiqueta de Amazon Attribution por posición del botón: tarjeta de la portada, cierre del
+    // libro y página de relato.
+    attribution: z.strictObject({ card: tag, closing: tag, story: tag }).partial().optional(),
     faq,
     links: z.array(link).optional(),
     seo: seoWithImage(image),

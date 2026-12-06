@@ -51,6 +51,7 @@ const entries = (collection: string, extension: string) =>
 
 const bookSchemaForTests = bookSchema({ image: imageFrom(contentDir('books')) })
 const seriesSchemaForTests = seriesSchema({ image: imageFrom(contentDir('series')) })
+const storySchemaForTests = storySchema({ image: imageFrom(contentDir('stories')), reference })
 
 const books = await Promise.all(
   entries('books', '.yaml').map(async ({ id, source }) => ({
@@ -61,13 +62,16 @@ const books = await Promise.all(
 const stories = await Promise.all(
   entries('stories', '.md').map(async ({ id, source }) => ({
     id,
-    data: await storySchema({ image: imageFrom(contentDir('stories')), reference }).parseAsync(
-      parseMarkdown(source).data,
-    ),
+    data: await storySchemaForTests.parseAsync(parseMarkdown(source).data),
   })),
 )
 
 const rawBook = () => parseYaml(entries('books', '.yaml')[0].source) as Record<string, unknown>
+const rawStory = (id: string) => {
+  const entry = entries('stories', '.md').find((story) => story.id === id)
+  if (!entry) throw new Error(`No existe el relato «${id}»`)
+  return parseMarkdown(entry.source).data as Record<string, unknown>
+}
 const rawSeries = () =>
   parseYaml(entries('series', '.yaml')[0].source) as Record<string, unknown> & {
     owner?: Record<string, unknown>
@@ -103,6 +107,139 @@ describe('real content', () => {
 
   it('passes the checks between entries', () => {
     expect(validateContent(books, stories)).toEqual([])
+  })
+
+  it('gives fifteen stories their YouTube Short and leaves el-viaje and la-hermana without one', () => {
+    // Tabla del plan 010: identificador de 11 caracteres, nunca la URL entera.
+    const shorts = Object.fromEntries(
+      [...stories].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, data }) => [id, data.short]),
+    )
+    expect(shorts).toEqual({
+      'carne-para-el-diablo': 'XOtcF8jUUVU',
+      'el-amor': 'ogVf7pF3Uog',
+      'el-cafe': 'Gx04FtwnJcA',
+      'el-manuscrito-perfecto': 'vc5Wpa3bMPI',
+      'el-peso-de-la-culpa': '-Tk2PzQqxPA',
+      'el-precio-del-exito': 'icLlqsZDFIk',
+      'el-restaurante': 'pfaHLOJvKlM',
+      'el-tren': 'XnFx4Dx5ryE',
+      'el-viaje': undefined,
+      'hasta-que-la-muerte-nos-reclame': 'n7o3pTF8kVE',
+      'la-companera-de-piso': '_rs5xxF-zYM',
+      'la-foto': 'cACK2tbX4Bc',
+      'la-habitacion-301': '8bq4HzXDXGg',
+      'la-hermana': undefined,
+      'la-hora-de-comer': 'GT81Vt5PJes',
+      'la-mujer': 'piB0B9pj_IY',
+      'la-ultima-pasajera': 'YCZmdavnYrI',
+    })
+    // Sin Short, el campo se omite: ni vacío ni null en el frontmatter.
+    for (const id of ['el-viaje', 'la-hermana']) {
+      expect(Object.keys(rawStory(id))).not.toContain('short')
+    }
+  })
+
+  it('gives the receptionist Short piB0B9pj_IY to la-mujer, of Lamentos de terror, and to no other story', () => {
+    // En YouTube se titula «La recepcionista cambió de rostro por un segundo | Lamentos de terror»:
+    // el único relato con una recepcionista es «La mujer» (su imagen), no «El viaje», de Susurros.
+    const owners = stories.filter(({ data }) => data.short === 'piB0B9pj_IY')
+    expect(owners.map(({ id }) => id)).toEqual(['la-mujer'])
+    const [laMujer] = owners
+    expect(laMujer?.data.book.id).toBe('lamentos-de-terror')
+    // La recepcionista está en su imagen (el texto alternativo puede cambiar de redacción).
+    expect(laMujer?.data.alt).toMatch(/recepcionista/iu)
+    expect(rawStory('la-mujer').short).toBe('piB0B9pj_IY')
+
+    // «El viaje» se queda sin vídeo: ni el de otro relato ni un campo vacío.
+    const elViaje = stories.find(({ id }) => id === 'el-viaje')
+    expect(elViaje?.data.book.id).toBe('susurros-de-terror')
+    expect(elViaje?.data.short).toBeUndefined()
+
+    // Ningún Short está en dos relatos: cada página enlaza un vídeo distinto.
+    const all = stories.flatMap(({ data }) => (data.short ? [data.short] : []))
+    expect(all).toHaveLength(15)
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('keeps the Short table of spec 010 equal to the content', () => {
+    // La especificación manda (CLAUDE.md): su tabla «Relato | Short» y el contenido dicen lo mismo,
+    // y la frase de los relatos sin Short nombra los dos que no lo tienen.
+    const spec = readFileSync(path.join(root, 'docs/specs/010-relatos.md'), 'utf8')
+    const table = Object.fromEntries(
+      [...spec.matchAll(/^\| `([a-z0-9-]+)` \| `([A-Za-z0-9_-]{11})` \|$/gmu)].map(
+        ([, id, short]) => [id, short],
+      ),
+    )
+    const content = Object.fromEntries(
+      stories.flatMap(({ id, data }) => (data.short ? [[id, data.short]] : [])),
+    )
+    expect(Object.keys(table)).toHaveLength(15)
+    expect(table).toEqual(content)
+    expect(table['la-mujer']).toBe('piB0B9pj_IY')
+    expect(table).not.toHaveProperty('el-viaje')
+  })
+
+  it('pairs Shorts and stories in every document as the content does', () => {
+    // El emparejamiento erróneo (el Short de la recepcionista en «El viaje») estaba copiado en la
+    // especificación, el plan del PR, docs/plan.md, content-model.md y el README. La documentación
+    // es la verdad (CLAUDE.md): ninguna puede seguir diciéndolo.
+    const architecture = readdirSync(path.join(root, 'docs/architecture'))
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => `docs/architecture/${file}`)
+    const documents = [
+      'README.md',
+      'docs/plan.md',
+      'docs/specs/010-relatos.md',
+      'docs/plans/010-relatos.md',
+      ...architecture,
+    ].map((file) => ({ file, text: readFileSync(path.join(root, file), 'utf8') }))
+
+    const shortOf = Object.fromEntries(stories.map(({ id, data }) => [id, data.short]))
+    const titles = stories.map(({ data }) => `«${plainText(data.title)}»`)
+    const withoutShort = stories
+      .filter(({ data }) => !data.short)
+      .map(({ data }) => `«${plainText(data.title)}»`)
+      .sort()
+    expect(withoutShort).toEqual(['«El viaje»', '«La hermana»'])
+
+    // Frases: las líneas que siguen un elemento de lista (sangradas) van con él; las filas de tabla
+    // no se juntan.
+    const sentencesOf = (text: string) =>
+      text
+        .replace(/\*\*/g, '')
+        .replace(/\n[ \t]+(?=[^\s|])/g, ' ')
+        .split(/(?<=[.!?])\s+|\n/u)
+
+    let rows = 0
+    let ownerSentences = 0
+    for (const { file, text } of documents) {
+      // (1) Toda fila «| `relato` | `Short` |» de una tabla es la del contenido.
+      for (const [, id, short] of text.matchAll(
+        /^[ \t]*\| `([a-z0-9-]+)` \| `([A-Za-z0-9_-]{11})` \|[ \t]*$/gmu,
+      )) {
+        rows++
+        expect(shortOf[id ?? ''], `${file}: fila de ${id}`).toBe(short)
+      }
+
+      // (2) Un relato sin Short no tiene «su Short» (p. ej. «la sinopsis de «El viaje» no coincide
+      // con su Short»).
+      for (const title of withoutShort)
+        expect(text, `${file}: ${title} con «su Short»`).not.toMatch(
+          new RegExp(`${title}[^«]{0,80}?\\bsu Short\\b`, 'u'),
+        )
+
+      // (3) La frase que dice qué relatos no tienen vídeo nombra exactamente esos dos.
+      for (const sentence of sentencesOf(text)) {
+        if (!sentence.includes('«La hermana»') || !/short|vídeo/iu.test(sentence)) continue
+        ownerSentences++
+        const named = titles.filter((title) => sentence.includes(title)).sort()
+        expect(named, `${file}: ${sentence}`).toEqual(withoutShort)
+      }
+    }
+    // Las comprobaciones no pasan en vacío: la tabla de la especificación (y la del plan) y al menos
+    // la frase de la especificación.
+    expect(rows).toBeGreaterThanOrEqual(15)
+    expect(ownerSentences).toBeGreaterThanOrEqual(1)
   })
 
   it('has a valid series entry and valid interface texts', async () => {
@@ -152,15 +289,22 @@ describe('real content', () => {
       JSON.parse(readFileSync(path.join(root, 'src/content/ui.json'), 'utf8')),
     )
     const authorDescription = series.author.phrase ?? series.author.bio ?? ''
-    // Portada, libros, autor, legales y 404: lo que cada página pone en <title> y en la descripción.
+    // Portada, libros, autor, legales, 404 y relatos: lo que cada página pone en <title> y en la
+    // descripción. Los relatos, de su seo: las 17 sinopsis pasan de 155 caracteres.
+    const storyPages = stories.map(({ data }) => ({
+      title: data.seo?.title,
+      description: data.seo?.description,
+    }))
     const pages = [
       { title: series.seo?.title, description: series.seo?.description },
       ...books.map(({ data }) => ({ title: data.seo?.title, description: data.seo?.description })),
       { title: series.author.name, description: plainText(authorDescription) },
       ...legal.map(({ title, description }) => ({ title, description })),
       { title: ui.notFound.title, description: ui.notFound.description },
+      ...storyPages,
     ]
-    expect(pages).toHaveLength(7)
+    expect(stories).toHaveLength(17)
+    expect(pages).toHaveLength(24)
     const normalized = (values: (string | undefined)[]) =>
       values.map((value) => value?.trim().toLocaleLowerCase('es'))
     const titles = normalized(pages.map(({ title }) => title))
@@ -180,6 +324,44 @@ describe('real content', () => {
       expect(description).not.toMatch(/[*\n]/)
     }
   })
+
+  it('writes the seo of each story from its own title, its book and its synopsis', async () => {
+    const series = await seriesSchemaForTests.parseAsync(rawSeries())
+    const lower = (value: string) => value.toLocaleLowerCase('es')
+    const words = (value: string) => value.match(/[\p{L}\p{N}]+/gu) ?? []
+    const bookTitles = new Map(books.map(({ id, data }) => [id, data.title]))
+    expect(bookTitles.size).toBe(2)
+    for (const { id, data } of stories) {
+      const title = data.seo?.title ?? ''
+      const description = data.seo?.description ?? ''
+      const bookTitle = bookTitles.get(data.book.id) ?? ''
+      const otherBook = [...bookTitles.values()].find((book) => book !== bookTitle) ?? ''
+      // Título: el del relato y el de su libro, nunca el del otro libro. Los dos caben siempre en
+      // 60 caracteres (el más largo, «Hasta que la muerte nos reclame» y su libro, da 52).
+      expect(lower(title), id).toContain(lower(data.title))
+      expect(lower(title), id).toContain(lower(bookTitle))
+      expect(lower(title), id).not.toContain(lower(otherBook))
+      // Descripción resumida de la sinopsis, no la sinopsis ni un corte suyo: frase completa, sin
+      // puntos suspensivos de recorte.
+      expect(description, id).not.toBe(data.synopsis)
+      expect(description, id).toMatch(/[^.][.!?]$/u)
+      // Sale de su sinopsis: comparte palabras con ella y no trae nombres propios que no estén en
+      // ella ni en los títulos.
+      const synopsisWords = new Set(
+        words(lower(plainText(data.synopsis))).filter((w) => w.length >= 5),
+      )
+      const shared = new Set(words(lower(description)).filter((word) => synopsisWords.has(word)))
+      expect(shared.size, `${id}: ${description}`).toBeGreaterThanOrEqual(3)
+      const known = new Set(
+        words([plainText(data.synopsis), data.title, bookTitle, series.author.name].join(' ')),
+      )
+      const invented = description
+        .split(/(?<=[.!?:…])\s+/u)
+        .flatMap((sentence) => words(sentence).slice(1))
+        .filter((word) => /^\p{Lu}\p{Ll}+$/u.test(word) && !known.has(word))
+      expect(invented, `${id}: ${description}`).toEqual([])
+    }
+  })
 })
 
 describe('content that must fail', () => {
@@ -195,11 +377,18 @@ describe('content that must fail', () => {
   })
 
   it('accepts an attribution tag made of query parameters and rejects a URL', async () => {
-    const withTag = (tag: string) => ({ ...book(), attribution: { card: tag } })
-    expect(await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas'))).toEqual([])
-    expect(await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas'))).toEqual([
-      'attribution.card',
-    ])
+    // Las tres posiciones del botón: tarjeta de la portada, cierre del libro y página de relato.
+    for (const position of ['card', 'closing', 'story']) {
+      const withTag = (tag: string) => ({ ...book(), attribution: { [position]: tag } })
+      expect(
+        await issuePaths(schema, withTag('maas=maas_adg_1&ref_=aa_maas&tag=maas')),
+        position,
+      ).toEqual([])
+      expect(
+        await issuePaths(schema, withTag('https://www.amazon.es/dp/A?tag=maas')),
+        position,
+      ).toEqual([`attribution.${position}`])
+    }
   })
 
   it('rejects an image that does not exist', async () => {
@@ -240,6 +429,36 @@ describe('content that must fail', () => {
     const seriesWithout = (key: string) => without(rawSeries(), key)
     expect(await issuePaths(schema, bookWithout('seo'))).toEqual(['seo'])
     expect(await issuePaths(seriesSchemaForTests, seriesWithout('seo'))).toEqual(['seo'])
+  })
+
+  it('rejects a story Short that is not a YouTube identifier and a story without seo', async () => {
+    const withShort = (short: unknown) => ({ ...rawStory('la-foto'), short })
+    // Control: identificadores válidos, también los que empiezan por - o _.
+    for (const short of ['cACK2tbX4Bc', '-Tk2PzQqxPA', '_rs5xxF-zYM']) {
+      expect(await issuePaths(storySchemaForTests, withShort(short))).toEqual([])
+    }
+    // La URL entera, uno de 10 y otro de 12 caracteres, un carácter no admitido, vacío y null.
+    for (const short of [
+      'https://www.youtube.com/shorts/cACK2tbX4Bc',
+      'youtu.be/cACK2tbX4Bc',
+      'cACK2tbX4B',
+      'cACK2tbX4Bcc',
+      'cACK2tbX4B!',
+      'cACK2 bX4Bc',
+      '',
+      null,
+    ]) {
+      expect(await issuePaths(storySchemaForTests, withShort(short))).toEqual(['short'])
+    }
+    // Sin seo, o con imagen de Open Graph (la página de relato usa la de la serie): falla en seo.
+    const { seo, ...withoutSeo } = rawStory('la-foto')
+    expect(await issuePaths(storySchemaForTests, withoutSeo)).toEqual(['seo'])
+    expect(
+      await issuePaths(storySchemaForTests, {
+        ...withoutSeo,
+        seo: { ...(seo as object), image: '../../assets/og/series.jpg' },
+      }),
+    ).toEqual(['seo'])
   })
 
   it('rejects an SEO image that does not measure exactly 1200 × 630', async () => {
@@ -284,15 +503,24 @@ describe('content that must fail', () => {
 
 describe('missing attribution tags', () => {
   it('reports the book and position of each tag that is missing', () => {
-    const book = (id: string, attribution?: { card?: string; closing?: string }) => ({
+    const book = (
+      id: string,
+      attribution?: { card?: string; closing?: string; story?: string },
+    ) => ({
       id,
       data: { number: 1, details: { stories: 0 }, attribution },
     })
-    const found = missingAttribution([book('a', { card: 'tag=maas' }), book('b')])
+    const found = missingAttribution([
+      book('a', { card: 'tag=maas' }),
+      book('b'),
+      book('c', { card: 'tag=maas', closing: 'tag=maas', story: 'tag=maas' }),
+    ])
     expect(found.map(({ entries, field }) => `${entries[0]} ${field}`).sort()).toEqual([
       'a attribution.closing',
+      'a attribution.story',
       'b attribution.card',
       'b attribution.closing',
+      'b attribution.story',
     ])
     expect(found.every(({ message }) => /«[ab]»/.test(message))).toBe(true)
   })
@@ -303,7 +531,10 @@ describe('missing attribution tags', () => {
       ...entry,
       data: {
         ...entry.data,
-        attribution: index === 0 ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas' } : {},
+        attribution:
+          index === 0
+            ? { card: 'maas=1&tag=maas', closing: 'maas=2&tag=maas', story: 'maas=3&tag=maas' }
+            : {},
       },
     }))
     const warn = vi.fn()
@@ -318,6 +549,7 @@ describe('missing attribution tags', () => {
     await loaders.books.load(context(tagged))
     await loaders.stories.load(context(stories))
 
-    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 2)
+    // Tres posiciones por libro: card, closing y story.
+    expect(warn).toHaveBeenCalledTimes((tagged.length - 1) * 3)
   })
 })

@@ -1,0 +1,88 @@
+---
+// Vídeo del relato (frontend.md, «Vídeo del relato»): una fachada que no carga nada de YouTube.
+// Sin JavaScript es la imagen del relato (astro:assets, nunca una miniatura de YouTube) con un
+// enlace al Short en pestaña nueva. Con JavaScript, al pulsar el enlace, el script cambia la
+// imagen y el enlace por el reproductor de youtube-nocookie.com dentro de la misma figura, así
+// que ocupa su sitio y su tamaño. Las URL salen de lib/video.ts y los textos, de ui.json.
+// No está en el mockup: figura vertical 9:16 de 20rem como máximo, con el marco de las imágenes de
+// relato, y botón de reproducir redondo en el centro.
+import type { ImageMetadata } from 'astro'
+import { Picture } from 'astro:assets'
+import { imageWidthsFor } from '../lib/media-block'
+import { plainText } from '../lib/rich-text'
+import { ui } from '../lib/ui'
+import { playerUrl, shortUrl } from '../lib/video'
+
+interface Props {
+  // Identificador del Short (`short` del relato).
+  short: string
+  // Título del relato: va en el nombre del enlace y en el title del reproductor.
+  title: string
+  image: ImageMetadata
+}
+
+const { short, title, image } = Astro.props
+const fill = (text: string) => text.replace('{story}', plainText(title))
+
+// La figura mide 20rem de ancho (w-[min(100%,20rem)]) y su alto en 9:16. La imagen la cubre: una
+// imagen menos vertical que la figura se pinta tan alta como ella y más ancha, y se recorta por
+// los lados. El sizes da ese ancho pintado (como en el cierre del libro), no el de la figura.
+const paintedWidth = ((20 * 16) / 9) * Math.max(9 / 16, image.width / image.height)
+---
+
+<figure
+  class="relative m-0 aspect-[9/16] w-[min(100%,20rem)] border border-[#d3948738] bg-[#1e1316] shadow-[0_1.1rem_2.8rem_#08050669]"
+  data-story-video
+  data-player-src={playerUrl(short)}
+  data-player-title={fill(ui.story.playerTitle)}
+>
+  {/* Decorativa: es la misma imagen de la cabecera, que ya lleva su texto alternativo. */}
+  <Picture
+    src={image}
+    alt=""
+    formats={['avif', 'webp']}
+    fallbackFormat="webp"
+    widths={imageWidthsFor(image.width)}
+    sizes={`${paintedWidth.toFixed(2)}rem`}
+    loading="lazy"
+    class="absolute inset-0 block size-full object-cover"
+  />
+  <a
+    class="group absolute inset-0 grid place-items-center"
+    href={shortUrl(short)}
+    target="_blank"
+    rel="noopener"
+  >
+    <span class="sr-only">{fill(ui.story.videoLink)}</span>
+    <span class="grid size-[4.5rem] place-items-center rounded-full border border-[#c0757b54] bg-[#100c0dc2] text-paper group-hover:border-[#ed9d99a3] group-hover:bg-wine motion-safe:transition-[background-color,border-color] motion-safe:duration-[.25s]">
+      <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+        <path d="M5 2.75v10.5L13.5 8z" fill="currentColor"></path>
+      </svg>
+    </span>
+  </a>
+</figure>
+
+<script>
+  // Mejora con JavaScript: el clic (o Intro) en el enlace no abre el Short, sino que cambia la
+  // fachada por el reproductor, que arranca solo y recibe el foco. Con Ctrl, Cmd o Mayúsculas el
+  // enlace hace lo de siempre: abrir el Short.
+  for (const figure of document.querySelectorAll<HTMLElement>('[data-story-video]')) {
+    const link = figure.querySelector('a')
+    const { playerSrc, playerTitle } = figure.dataset
+    if (!link || !playerSrc || !playerTitle) continue
+
+    link.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return
+      event.preventDefault()
+      const player = document.createElement('iframe')
+      player.src = playerSrc
+      player.title = playerTitle
+      player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+      player.allowFullscreen = true
+      player.referrerPolicy = 'strict-origin-when-cross-origin'
+      player.className = 'absolute inset-0 block size-full border-0'
+      figure.replaceChildren(player)
+      player.focus()
+    })
+  }
+</script>

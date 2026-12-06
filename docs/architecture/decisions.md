@@ -111,6 +111,10 @@ Los campos de cada colección están en [content-model.md](content-model.md).
 
 **Aceptada.** Ninguna página muestra la fecha de última actualización. Se había puesto en el PR-06 como señal de contenido al día para buscadores y respuestas de IA, pero el autor no le ve sentido para el lector y no le gusta cómo queda. La señal que se pierde es menor: la fecha no iba ni al JSON-LD (ADR-013) ni al sitemap. Desaparecen `UpdatedDate`, la etiqueta `updated` de `ui.json` y los campos `updated` del contenido. Sustituye al criterio del PR-06 y a la regla de `web.md` que pedía la fecha visible.
 
+## ADR-020 · Página de relato sin fragmento y vídeo con fachada
+
+**Aceptada.** Cada uno de los 17 relatos tiene su página, `/relatos/<id>/`, aunque no tenga fragmento de apertura: el cuerpo del Markdown es opcional y no condiciona la página ni el enlace de su tarjeta. Sustituye al criterio de la especificación 010 según el cual el relato sin fragmento no tenía página. El vídeo del Short es una fachada: la imagen del relato con un enlace al Short y, con JavaScript, el reproductor de `youtube-nocookie.com` al pulsar. Antes de pulsar no se pide nada a YouTube, para mantener la web sin dominios ajenos y sin cookies. Sin Short (dos relatos), la página sale sin vídeo. `MediaBlock` sigue en cinco variantes (ADR-005): `story` admite `h1` y `href`. Detalle en [frontend.md](frontend.md#página-de-relato) y [web.md](web.md).
+
 ## Fuentes
 
 - [Optimizing your website for generative AI features on Google Search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide), Google Search Central

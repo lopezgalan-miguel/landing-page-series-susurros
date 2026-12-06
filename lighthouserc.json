@@ -2,7 +2,7 @@
   "ci": {
     "collect": {
       "staticDistDir": "./dist",
-      "url": ["/", "/susurros-de-terror/", "/mic-llorente/"],
+      "url": ["/", "/susurros-de-terror/", "/mic-llorente/", "/relatos/la-foto/"],
       "numberOfRuns": 3
     },
     "assert": {

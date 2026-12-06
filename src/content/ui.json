@@ -68,6 +68,12 @@
   "faq": {
     "heading": "Preguntas frecuentes"
   },
+  "story": {
+    "bookLink": "Forma parte de {book}",
+    "excerptHeading": "Fragmento de apertura",
+    "videoLink": "Ver el Short de «{story}» en YouTube",
+    "playerTitle": "Short de «{story}» en YouTube"
+  },
   "legal": {
     "ownerHeading": "Titular",
     "ownerLabels": {

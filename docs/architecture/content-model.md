@@ -11,7 +11,7 @@ Las cuatro colecciones usan el loader `glob` de Astro 7, que admite Markdown y Y
 | Colección | Archivos | Formato |
 | --- | --- | --- |
 | `books` | `src/content/books/<id>.yaml` | YAML |
-| `stories` | `src/content/stories/<id>.md` | Markdown con frontmatter; el cuerpo es el fragmento de apertura opcional de la v1 |
+| `stories` | `src/content/stories/<id>.md` | Markdown con frontmatter; el cuerpo es el fragmento de apertura, opcional |
 | `series` | `src/content/series/<id>.yaml` (`serie.yaml`) | YAML |
 | `legal` | `src/content/legal/<id>.md` | Markdown con frontmatter; el cuerpo es el texto de la página legal |
 
@@ -49,7 +49,7 @@ Subcampos, en inglés:
 - `closing`: `image`, `alt`, `heading`, `text`.
 - `details`: `genre`, `stories` (número de relatos), `pages`, `language`, `publicationDate`.
 - `editions`: lista de `format`, `asin`, `isbn`, `url`.
-- `attribution`: `card` (tarjeta de la portada) y `closing` (cierre del libro), cada una opcional. Cada una es la cadena de parámetros de consulta que da la consola de Amazon Attribution, sin `?` (`maas=…&ref_=aa_maas&tag=maas`), no una URL.
+- `attribution`: `card` (tarjeta de la portada), `closing` (cierre del libro) y `story` (enlace al libro de la página de relato), cada una opcional. Cada una es la cadena de parámetros de consulta que da la consola de Amazon Attribution, sin `?` (`maas=…&ref_=aa_maas&tag=maas`), no una URL.
 - `faq`: lista de `question` y `answer`.
 - `links`: lista de `name` y `url`.
 - `seo`: `title`, `description`, `image`.
@@ -65,14 +65,14 @@ Subcampos, en inglés:
 | `details` | Género, número de relatos, páginas, idioma y fecha de publicación | Obligatorio, con género, relatos e idioma; páginas y fecha pueden faltar hasta la fase 0 (se omiten las claves o se dejan sin valor, `null`). Relatos y páginas, enteros positivos; la fecha, una fecha |
 | `editions` | Lista: formato (`kindle`, `paperback`, `hardcover`), ASIN, ISBN y URL de Amazon | Al menos una; ASIN de 10 letras mayúsculas o cifras; URL `https` cuyo host es exactamente `amazon.es` o `www.amazon.es`; ISBN opcional hasta la fase 0 (se omite o se deja sin valor) |
 | `excerpt` | URL del fragmento | Obligatorio en la v0; dirección web (`http` o `https`) |
-| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`) | Opcional; cada etiqueta, parámetros `clave=valor` unidos por `&`, sin `?`. `amazonLink` los añade a la URL de la edición, sin cambiar su destino. Sin etiqueta el botón enlaza a la ficha tal cual y la compilación avisa de cada libro y posición sin ella, sin fallar |
+| `attribution` | Etiqueta de Amazon Attribution por posición del botón (`card`, `closing`, `story`) | Opcional; cada etiqueta, parámetros `clave=valor` unidos por `&`, sin `?`. `amazonLink` los añade a la URL de la edición, sin cambiar su destino. Sin etiqueta el botón enlaza a la ficha tal cual y la compilación avisa de cada libro y posición sin ella, sin fallar |
 | `faq` | Lista de pregunta y respuesta | Puede estar vacía; pregunta y respuesta no pueden ir vacías |
 | `links` | Goodreads y otros perfiles del libro, con nombre y URL web | Opcional |
 | `seo` | Título, descripción e imagen de Open Graph | Obligatorio: título (1 a 60 caracteres), descripción (1 a 155) e `image`, resuelta con `image()` y de 1200 × 630 exactos (el esquema rechaza otra medida; ver «Validaciones»). Título y descripción en texto plano, sin marcas; la descripción sale del `summary`. Valores provisionales del PR-06, preparados por un agente y pendientes de revisión de Miguel |
 
 ## `stories` · 17 entradas
 
-El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurante`…
+El nombre del archivo es el ancla en su libro y la URL de su página (`/relatos/la-foto/`): `la-foto`, `el-restaurante`…
 
 | Campo | Contenido | Regla |
 | --- | --- | --- |
@@ -81,9 +81,9 @@ El nombre del archivo es el ancla y, en la v1, la URL: `la-foto`, `el-restaurant
 | `order` | Posición dentro del libro | Sin repetir dentro del mismo libro |
 | `synopsis` | Una primera mirada, sin destripes | Obligatorio |
 | `image` y `alt` | Imagen cuadrada y su texto alternativo | Obligatorios |
-| `short` | Identificador del vídeo de YouTube | Opcional; se usa en la v1 |
-| Cuerpo | Fragmento de apertura | Opcional; se usa en la v1 |
-| `seo` | Título y descripción | Opcional (se omite si falta; se usa en la v1); si está, título de 1 a 60 caracteres y descripción de 1 a 155. Los relatos son la v1 y no tienen aún imagen de Open Graph |
+| `short` | Identificador del Short de YouTube | Opcional; 11 caracteres de `A-Z`, `a-z`, `0-9`, `-` y `_` (no vale una URL). Lo tienen 15 relatos; «El viaje» y «La hermana» no, y su página sale sin vídeo |
+| Cuerpo | Fragmento de apertura | Opcional; no condiciona la página: sin cuerpo la página se genera igual y no pinta el fragmento. Hoy ningún relato lo tiene |
+| `seo` | Título y descripción | Obligatorio desde el PR-10: título de 1 a 60 caracteres y descripción de 1 a 155, sin imagen de Open Graph (la página usa la de la serie). Las 17 sinopsis pasan de 155 caracteres y no valen como descripción. Valores provisionales, escritos por un agente a partir de la sinopsis, que revisa Miguel; no se repiten con los de ninguna otra página |
 
 Recuento que comprueba la compilación: 10 relatos de *Susurros de terror* y 7 de *Lamentos de terror*, con órdenes consecutivos desde 1.
 
@@ -148,6 +148,7 @@ Claves nuevas previstas en el PR-03 (el esquema de `ui-schema.ts` es estricto: c
 | `carousel` | Etiquetas accesibles de las flechas anterior y siguiente (`previous` y `next`); el contador son números y no lleva texto | PR-03 |
 | `bookDetails` | Titular de la ficha (`heading`: «Ficha del libro»), etiqueta de cada fila con el nombre del campo de `details` (`labels`: `genre`, `stories`, `pages`, `language` y `publicationDate`; las de páginas y fecha son obligatorias aunque hoy falte el dato) y nombres visibles de los idiomas por código (`languages`: `{ "es": "Español" }`, un mapa con claves ISO 639 en minúsculas y solo los idiomas que usa algún libro). Es la única clave con nombres de idioma: no son textos por idioma de la web, sino el nombre del idioma en que está escrito cada libro | PR-03 |
 | `faq` | Titular de la sección de preguntas | PR-03 |
+| `story` | Textos de la página de relato: enlace al libro (`bookLink`, plantilla con `{book}` una sola vez, donde va el título del libro), titular del fragmento (`excerptHeading`), nombre accesible del enlace al Short (`videoLink`) y `title` del reproductor (`playerTitle`), las dos plantillas con `{story}` una sola vez, donde va el título del relato | PR-10 |
 
 Los PR siguientes añaden aquí los textos de interfaz que necesiten.
 
@@ -166,8 +167,9 @@ Un dato que falta se **omite** (la clave no aparece en el archivo) y, solo en lo
 Campo a campo:
 
 - **Admiten omitir o `null`** (`nullish()` en el esquema): `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `series.name`.
-- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio` y `seo` de `stories`. El `seo` de `books` y de `series` es obligatorio desde el PR-06.
+- **Solo admiten omitir** (`optional()`, rechazan `null`): `series.description`, `author.phrase`, `author.bio` y `short` de `stories`. El `seo` de `books` y de `series` es obligatorio desde el PR-06.
 
+- El `seo` de `stories` es obligatorio desde el PR-10, con valores provisionales que revisa Miguel. Pendientes de Miguel: los fragmentos de apertura (ningún relato tiene cuerpo) y las etiquetas de Attribution de la posición `story`.
 - `series.name` (el mockup no tiene nombre de serie), y `author.bio` (biografía). `series.owner` ya no se omite: es obligatorio desde el PR-05 y entra con marcadores «Pendiente: …» hasta que la fase 0 dé los datos reales. `series.description` y `author.phrase` tienen valor provisional del mockup en el PR-04 y siguen pendientes de la fase 0.
 - `details.pages`, `details.publicationDate`, el `isbn` de cada edición y `books.links` (Goodreads).
 
@@ -186,6 +188,6 @@ Salen del mockup:
 
 - Textos, imágenes y textos alternativos: los del mockup, sin cambios.
 - ISBN, ASIN por formato, páginas y fechas: los reúne Miguel en la fase 0.
-- Datos del titular (`series.owner`): los aporta Miguel en la fase 0; hasta entonces, marcadores «Pendiente: …» (ver `series`). Los textos de `legal` los escribe el proyecto; la privacidad describe la analítica desde el PR-07 y la revisa Miguel (herramienta, datos y plazo de 25 meses). Las etiquetas de Attribution (una por libro y posición) las crea Miguel en la consola de Amazon Ads; hasta entonces faltan y la compilación avisa.
+- Datos del titular (`series.owner`): los aporta Miguel en la fase 0; hasta entonces, marcadores «Pendiente: …» (ver `series`). Los textos de `legal` los escribe el proyecto; la privacidad describe la analítica desde el PR-07 y la revisa Miguel (herramienta, datos y plazo de 25 meses). Las etiquetas de Attribution (una por libro y posición: `card`, `closing` y `story`) las crea Miguel en la consola de Amazon Ads; hasta entonces faltan y la compilación avisa.
 - Frase fija de la serie y frase fija del autor: las escribe Miguel en la fase 0; hasta entonces, valores provisionales del mockup (ver `series`), anotados como pendientes en el PR-04.
 - «El viaje» lleva una imagen provisional y las siete de *Lamentos de terror* están a 600 × 600. Se sustituyen cuando aparezcan los originales, sin tocar código.

@@ -87,7 +87,7 @@ Después del PR-09: alta en Google Search Console y Bing Webmaster Tools y enví
 | PR-10 | Páginas de relato: las 17, con sinopsis, fragmento de apertura, vídeo del Short y enlace al libro; JSON-LD y sitemap | M |
 | PR-11 | Reseñas de lectores en las páginas de libro: solo reales, con nombre y procedencia | S |
 
-Requisito del PR-10: tener el fragmento de apertura de cada relato y el identificador de su Short.
+Requisito del PR-10: el identificador del Short de 15 relatos (tabla en `docs/specs/010-relatos.md`); «El viaje» y «La hermana» no tienen y su página sale sin vídeo. El fragmento de apertura es opcional y no condiciona la página.
 
 ## Fase final: menciones y revisión
 

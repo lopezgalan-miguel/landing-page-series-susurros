@@ -7,10 +7,20 @@ const text = z.string().trim().min(1)
 // Ruta interna: empieza por «/» y no por «//» (que apuntaría a otro dominio).
 const internalPath = z.string().regex(/^\/(?!\/)/)
 
-// Plantilla con {count} una sola vez (donde va el número) y alguna palabra que diga qué se cuenta.
-const countTemplate = text
-  .regex(/^[^{}]*\{count\}[^{}]*$/)
-  .regex(/\p{L}.*\{count\}|\{count\}.*\p{L}/u)
+// Plantilla con un hueco ({count}, {book}…) una sola vez y alguna palabra más que lo acompañe.
+const template = (slot: string) =>
+  text
+    .regex(new RegExp(`^[^{}]*\\{${slot}\\}[^{}]*$`))
+    .regex(new RegExp(`\\p{L}.*\\{${slot}\\}|\\{${slot}\\}.*\\p{L}`, 'u'))
+
+// {count}: donde va el número; la palabra dice qué se cuenta.
+const countTemplate = template('count')
+
+// {book}: donde va el título del libro.
+const bookTemplate = template('book')
+
+// {story}: donde va el título del relato.
+const storyTemplate = template('story')
 
 // Código de idioma como el de details.language en books (ISO 639: «es»), no un nombre.
 const languageCode = z.string().regex(/^[a-z]{2,3}$/)
@@ -72,6 +82,15 @@ export const uiSchema = z.strictObject({
   }),
   // Preguntas del libro (PR-03): titular de la sección.
   faq: z.strictObject({ heading: text }),
+  // Página de relato (PR-10): enlace a su libro, con el título donde va {book}, titular del
+  // fragmento de apertura y textos del vídeo: nombre accesible del enlace al Short y title del
+  // reproductor, con el título del relato donde va {story}.
+  story: z.strictObject({
+    bookLink: bookTemplate,
+    excerptHeading: text,
+    videoLink: storyTemplate,
+    playerTitle: storyTemplate,
+  }),
   // Páginas legales (PR-05): titular del bloque del titular y etiqueta de cada dato de
   // series.owner.
   legal: z.strictObject({

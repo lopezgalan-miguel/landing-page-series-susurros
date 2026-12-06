@@ -5,7 +5,7 @@
 // libro (WCAG 2.5.3, como el aria-label del mockup). La posición decide la etiqueta de
 // Attribution del enlace. Los data-analytics-* son el evento amazon_click que envía Analytics.
 import type { CollectionEntry } from 'astro:content'
-import { amazonLink, type Format } from '../lib/links'
+import { amazonLink, type Format, type Position } from '../lib/links'
 import { plainText } from '../lib/rich-text'
 import { ui } from '../lib/ui'
 
@@ -14,7 +14,7 @@ interface Props {
   // Sin formato, la primera edición de la colección.
   format?: Format
   // Dónde va el botón: decide la etiqueta de Attribution.
-  position: 'card' | 'closing'
+  position: Position
 }
 
 const { book, format, position } = Astro.props
