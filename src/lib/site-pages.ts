@@ -10,9 +10,17 @@ interface SiteContent {
   bookIds: readonly string[]
   // Ids de `legal`: una página por entrada, /<id>/.
   legalIds: readonly string[]
+  // Ids de `stories`: una página por relato, /relatos/<id>/.
+  storyIds: readonly string[]
 }
 
-// Rutas con barra final, en el orden de la web: portada, libros, autor y legales.
-export const indexablePaths = ({ bookIds, legalIds }: SiteContent): string[] => {
-  return ['/', ...bookIds.map((id) => `/${id}/`), authorPath, ...legalIds.map((id) => `/${id}/`)]
+// Rutas con barra final, en el orden de la web: portada, libros, autor, legales y, al final, los relatos.
+export const indexablePaths = ({ bookIds, legalIds, storyIds }: SiteContent): string[] => {
+  return [
+    '/',
+    ...bookIds.map((id) => `/${id}/`),
+    authorPath,
+    ...legalIds.map((id) => `/${id}/`),
+    ...storyIds.map((id) => `/relatos/${id}/`),
+  ]
 }

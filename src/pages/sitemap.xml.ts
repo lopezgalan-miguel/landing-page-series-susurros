@@ -10,10 +10,15 @@ const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export const GET: APIRoute = async ({ site }) => {
-  const [books, legal] = await Promise.all([getCollection('books'), getCollection('legal')])
+  const [books, legal, stories] = await Promise.all([
+    getCollection('books'),
+    getCollection('legal'),
+    getCollection('stories'),
+  ])
   const paths = indexablePaths({
     bookIds: books.map((book) => book.id),
     legalIds: legal.map((entry) => entry.id),
+    storyIds: stories.map((story) => story.id),
   })
   const urls = paths
     .map((path) => `  <url><loc>${escapeXml(absoluteUrl(path, site))}</loc></url>`)

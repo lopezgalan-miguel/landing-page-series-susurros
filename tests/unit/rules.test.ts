@@ -51,6 +51,50 @@ describe('performance budgets', () => {
     })
   })
 
+  it('lighthouserc.json measures the home, a book page, the author and a story page', () => {
+    const config = JSON.parse(readFileSync(path.join(root, 'lighthouserc.json'), 'utf8')) as {
+      ci: { collect: { url: string[] } }
+    }
+    expect(config.ci.collect.url).toEqual([
+      '/',
+      '/susurros-de-terror/',
+      '/mic-llorente/',
+      '/relatos/la-foto/',
+    ])
+    // La página de relato que se mide existe y tiene Short: es la que carga la fachada del vídeo.
+    const story = readFileSync(path.join(root, 'src/content/stories/la-foto.md'), 'utf8')
+    expect(story).toMatch(/^short:\s*\S+/m)
+  })
+
+  it('lighthouserc.json applies every page budget to each measured URL, the story page included', () => {
+    const config = JSON.parse(readFileSync(path.join(root, 'lighthouserc.json'), 'utf8')) as {
+      ci: {
+        collect: { url: string[] }
+        assert: {
+          assertMatrix: { matchingUrlPattern: string; assertions: Record<string, unknown> }[]
+        }
+      }
+    }
+    // Lighthouse CI sirve dist/ en un puerto local cualquiera y compara el patrón con la URL entera.
+    const budgets = [
+      'categories:performance',
+      'categories:seo',
+      'categories:accessibility',
+      'largest-contentful-paint',
+      'cumulative-layout-shift',
+      'resource-summary:script:size',
+    ]
+    expect(config.ci.collect.url).toContain('/relatos/la-foto/')
+    for (const url of config.ci.collect.url) {
+      const applied = config.ci.assert.assertMatrix
+        .filter((entry) =>
+          new RegExp(entry.matchingUrlPattern).test(`http://localhost:45678${url}`),
+        )
+        .flatMap((entry) => Object.keys(entry.assertions))
+      expect(applied, url).toEqual(expect.arrayContaining(budgets))
+    }
+  })
+
   it('the CI runs pnpm lighthouse after the build and lets it fail the job', () => {
     const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
     expect(ci).toMatch(/pnpm build[\s\S]*run: pnpm lighthouse/)

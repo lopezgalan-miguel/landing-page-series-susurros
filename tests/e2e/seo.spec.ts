@@ -20,7 +20,7 @@ const seriesYaml = readFileSync(
 )
 const seriesName = /^name:\s*['"]?(.*?)['"]?\s*$/m.exec(seriesYaml)?.[1] || undefined
 
-// Las seis páginas indexables: portada, libros, autor y legales.
+// Las seis páginas indexables que no son de relato: portada, libros, autor y legales.
 const authorPath = '/mic-llorente/'
 const legalPaths: string[] = ui.footer.legalLinks.map((link: { href: string }) => link.href)
 const bookPaths = books.map((book) => `/${book.slug}/`)
@@ -84,10 +84,10 @@ test.describe('seo metadata', () => {
   test('every page has a unique short title and description, one h1, lang and canonical @no-js', async ({
     page,
   }) => {
-    expect(new Set(pages).size, pages.join(' | ')).toBe(6)
+    expect(new Set(indexablePaths).size, indexablePaths.join(' | ')).toBe(23)
     const titles: string[] = []
     const descriptions: string[] = []
-    for (const path of pages) {
+    for (const path of indexablePaths) {
       expect((await page.goto(path))?.status(), path).toBe(200)
       await expect(page.locator('html')).toHaveAttribute('lang', 'es')
       await expect(page.locator('h1'), path).toHaveCount(1)
@@ -111,8 +111,8 @@ test.describe('seo metadata', () => {
       const canonical = (await page.locator('link[rel="canonical"]').getAttribute('href')) ?? ''
       expect(canonical, path).toBe(`${siteOrigin}${path}`)
     }
-    expect(new Set(titles).size, titles.join(' | ')).toBe(pages.length)
-    expect(new Set(descriptions).size, descriptions.join(' | ')).toBe(pages.length)
+    expect(new Set(titles).size, titles.join(' | ')).toBe(indexablePaths.length)
+    expect(new Set(descriptions).size, descriptions.join(' | ')).toBe(indexablePaths.length)
   })
 })
 
@@ -121,17 +121,20 @@ test.describe('open graph and x card', () => {
     page,
   }) => {
     const images = new Map<string, string>()
-    for (const path of pages) {
+    // Todas las páginas del sitemap, también las 17 de relato.
+    for (const path of indexablePaths) {
       expect((await page.goto(path))?.status(), path).toBe(200)
       images.set(path, await expectShareCard(page, path))
       const canonical = (await page.locator('link[rel="canonical"]').getAttribute('href')) ?? ''
       expect(await content(page, 'property', 'og:url'), path).toBe(canonical)
     }
 
-    // La portada y cada libro tienen su imagen; el autor y las legales comparten la de la serie.
+    // La portada y cada libro tienen su imagen; el autor, las legales y los relatos comparten la de
+    // la serie (frontend.md: la página de relato usa la de la serie; `seo` de stories no tiene imagen).
     const own = ['/', ...bookPaths].map((path) => images.get(path))
     expect(new Set(own).size, own.join(' | ')).toBe(3)
-    for (const path of [authorPath, ...legalPaths])
+    expect(storyPaths).toHaveLength(17)
+    for (const path of [authorPath, ...legalPaths, ...storyPaths])
       expect(images.get(path), path).toBe(images.get('/'))
   })
 
@@ -170,14 +173,17 @@ const indexablePaths = [
   ...idsIn('books', '.yaml').map((id) => `/${id}/`),
   authorPath,
   ...idsIn('legal', '.md').map((id) => `/${id}/`),
+  ...idsIn('stories', '.md').map((id) => `/relatos/${id}/`),
 ]
 
 test.describe('indexing', () => {
-  test('sitemap.xml lists exactly the six indexable pages with the canonical origin', async ({
+  test('sitemap.xml lists exactly the 23 indexable pages (six site pages and 17 stories) with the canonical origin', async ({
     page,
     request,
   }) => {
-    expect([...indexablePaths].sort()).toEqual([...pages].sort())
+    expect(storyPaths).toHaveLength(17)
+    expect(indexablePaths).toHaveLength(23)
+    expect([...indexablePaths].sort()).toEqual([...pages, ...storyPaths].sort())
     const origin = await publishedOrigin(page)
     const response = await request.get('/sitemap.xml')
     expect(response.status()).toBe(200)
@@ -259,7 +265,8 @@ test.describe('indexing', () => {
     await expect(robots).toHaveCount(1)
     await expect(robots).toHaveAttribute('content', /\bnoindex\b/)
 
-    for (const path of pages) {
+    // Todas las del sitemap: una página de relato con noindex no se indexaría aunque esté en él.
+    for (const path of indexablePaths) {
       expect((await page.goto(path))?.status(), path).toBe(200)
       expect(await blocksIndexing(), path).toBe(false)
     }
