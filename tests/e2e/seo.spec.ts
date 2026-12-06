@@ -314,6 +314,23 @@ const bookData = books.map((entry, index) => {
   }
 })
 
+// Relatos (especificación 010): uno por archivo de src/content/stories/, con su página en
+// /relatos/<id>/. Los textos van sin marcas: la cursiva entre asteriscos se pinta sin ellos.
+const storyPaths = idsIn('stories', '.md').map((id) => `/relatos/${id}/`)
+const ownPages = [...pages, ...storyPaths]
+const unmarked = (text = '') => text.replace(/\*/g, '').replace(/\\n/g, ' ')
+const storyData = (id: string) => {
+  const markdown = contentFile(`stories/${id}.md`)
+  return {
+    path: `/relatos/${id}/`,
+    title: unmarked(topLevel(markdown, 'title')),
+    synopsis: unmarked(topLevel(markdown, 'synopsis')),
+    order: Number(topLevel(markdown, 'order')),
+    book: bookData.find((entry) => entry.slug === topLevel(markdown, 'book')),
+    short: topLevel(markdown, 'short'),
+  }
+}
+
 const legalPages = idsIn('legal', '.md').map((id) => ({
   path: `/${id}/`,
   title: topLevel(contentFile(`legal/${id}.md`), 'title'),
@@ -378,14 +395,22 @@ const expectMarkedIsVisible = async (page: Page, path: string, parsed: unknown) 
       .locator('body a[href]')
       .evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href))
   ).map(target)
+  // El reproductor del Short no es un enlace: es el que la fachada carga al pulsarla.
+  const players = await page
+    .locator('[data-player-src]')
+    .evaluateAll((figures) => figures.map((figure) => figure.getAttribute('data-player-src')))
 
   for (const [key, value] of textLeaves(parsed)) {
     if (key === 'name' || key === 'description')
       expect(text, `${path}: ${key} «${value}» no está en la página`).toContain(value)
     if (key === '@context' || key === 'bookFormat' || !/^https?:\/\//.test(value)) continue
     const url = new URL(value)
-    if (url.origin === siteOrigin)
-      expect(pages, `${path}: ${value} no es una página indexable`).toContain(url.pathname)
+    // La miniatura del vídeo es un archivo de imagen, no una página: la comprueba su prueba.
+    if (key === 'thumbnailUrl') expect(url.origin, `${path}: ${value}`).toBe(siteOrigin)
+    else if (key === 'embedUrl')
+      expect(players, `${path}: ${value} no es el reproductor de la página`).toContain(value)
+    else if (url.origin === siteOrigin)
+      expect(ownPages, `${path}: ${value} no es una página de la web`).toContain(url.pathname)
     else expect(links, `${path}: ${value} no es un enlace de la página`).toContain(target(value))
   }
 }
@@ -438,6 +463,54 @@ const expectBreadcrumb = async (page: Page, nodes: Node[], name: string, path: s
 }
 
 const authorReference = { '@type': 'Person', name: series.author, url: authorUrl }
+
+// Página de relato: WebSite, ShortStory enlazado a su libro y migas de tres niveles (Inicio, el
+// libro y el relato, cuyo nombre es el h1). Devuelve el ShortStory y los VideoObject de la página,
+// estén como nodos del grafo o en la propiedad `video` del relato.
+const expectStoryPage = async (page: Page, story: ReturnType<typeof storyData>) => {
+  const { path, book } = story
+  expect(book, path).toBeDefined()
+  expect((await page.goto(path))?.status(), path).toBe(200)
+  const nodes = await structuredData(page, path)
+  expect(
+    types(nodes).filter((type) => type !== 'VideoObject'),
+    path,
+  ).toEqual(['BreadcrumbList', 'ShortStory', 'WebSite'])
+  expectWebSite(nodes, path)
+
+  await expect(page.locator('h1'), path).toHaveText(story.title)
+  expect(only(nodes, 'BreadcrumbList'), path).toEqual({
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: homeLabel, item: absolute('/') },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: book?.title,
+        item: absolute(`/${book?.slug}/`),
+      },
+      { '@type': 'ListItem', position: 3, name: story.title, item: absolute(path) },
+    ],
+  })
+
+  const shortStory = only(nodes, 'ShortStory')
+  const { video, ...storyNode } = shortStory
+  expect(storyNode, path).toEqual({
+    '@type': 'ShortStory',
+    name: story.title,
+    url: absolute(path),
+    description: story.synopsis,
+    author: authorReference,
+    inLanguage: 'es',
+    position: story.order,
+    isPartOf: { '@type': 'Book', name: book?.title, url: absolute(`/${book?.slug}/`) },
+  })
+  const videos = [
+    ...nodes.filter((node) => node['@type'] === 'VideoObject'),
+    ...(video === undefined ? [] : [video as Node]),
+  ]
+  return { shortStory, videos }
+}
 
 test.describe('structured data', () => {
   test('the home page serves WebSite and BookSeries with both books in order, without breadcrumbs @no-js', async ({
@@ -549,6 +622,119 @@ test.describe('structured data', () => {
       expectWebSite(nodes, legal.path)
       await expectBreadcrumb(page, nodes, legal.title ?? '', legal.path)
     }
+  })
+
+  test('a story page with a Short serves ShortStory linked to its book, VideoObject and three breadcrumbs @no-js', async ({
+    page,
+  }) => {
+    const story = storyData('la-foto')
+    expect(story).toMatchObject({ order: 1, short: 'cACK2tbX4Bc' })
+    expect(story.book?.slug).toBe('susurros-de-terror')
+    const { videos } = await expectStoryPage(page, story)
+
+    // Un solo vídeo, con los datos del relato y las URL de la fachada; sin fecha ni duración, que
+    // no están en la colección.
+    expect(videos, JSON.stringify(videos)).toHaveLength(1)
+    const video = videos[0] as Node
+    expect(Object.keys(video).sort()).toEqual([
+      '@type',
+      'description',
+      'embedUrl',
+      'name',
+      'thumbnailUrl',
+      'url',
+    ])
+    expect(video).toMatchObject({
+      '@type': 'VideoObject',
+      name: story.title,
+      description: story.synopsis,
+      url: `https://www.youtube.com/shorts/${story.short}`,
+    })
+    const facade = page.locator('[data-story-video]')
+    await expect(facade).toHaveCount(1)
+    await expect(facade.locator('a')).toHaveAttribute('href', video.url as string)
+    expect(video.embedUrl).toBe(await facade.getAttribute('data-player-src'))
+    expect(video.embedUrl).toMatch(
+      new RegExp(`^https://www\\.youtube-nocookie\\.com/embed/${story.short}(\\?|$)`),
+    )
+
+    // La miniatura es la imagen del relato que emite astro:assets, con el dominio de `site`: un
+    // archivo que existe, nunca una de YouTube.
+    const thumbnail = new URL(video.thumbnailUrl as string)
+    expect(thumbnail.origin).toBe(siteOrigin)
+    expect(thumbnail.pathname).toMatch(/^\/_astro\/la-foto\.[^/]+\.(avif|webp|jpe?g|png)$/)
+    const response = await page.request.get(thumbnail.pathname)
+    expect(response.status(), thumbnail.pathname).toBe(200)
+    expect(response.headers()['content-type'], thumbnail.pathname).toMatch(/^image\//)
+  })
+
+  // Todas las páginas de relato, no solo la de arriba: cada una con su ShortStory, su libro y sus
+  // migas, y con VideoObject solo si su entrada tiene Short, con el Short y la imagen de ese relato
+  // (no los de otro). Recorre también los Short cuyo id empieza por «-» o «_» y «La mujer», sin
+  // Short y con cursiva en la sinopsis, que el JSON-LD da sin asteriscos.
+  test('every story page serves its own ShortStory, and a VideoObject only when it has a Short @no-js', async ({
+    page,
+  }) => {
+    test.slow()
+    const ids = idsIn('stories', '.md')
+    expect(ids.length, ids.join(' | ')).toBeGreaterThan(2)
+    const withShort: string[] = []
+    const withoutShort: string[] = []
+    const thumbnails = new Set<string>()
+    for (const id of ids) {
+      const story = storyData(id)
+      const path = story.path
+      const imageName = /([^/]+)\.\w+$/.exec(
+        topLevel(contentFile(`stories/${id}.md`), 'image') ?? '',
+      )?.[1]
+      expect(imageName, path).toBeTruthy()
+      const { shortStory, videos } = await expectStoryPage(page, story)
+      const raw = (await page.locator('script[type="application/ld+json"]').textContent()) ?? ''
+
+      if (!story.short) {
+        withoutShort.push(id)
+        expect(videos, path).toEqual([])
+        expect(shortStory, path).not.toHaveProperty('video')
+        expect(raw, path).not.toMatch(/VideoObject|thumbnailUrl|embedUrl|uploadDate|youtube/)
+        continue
+      }
+
+      withShort.push(id)
+      expect(videos, `${path}: ${JSON.stringify(videos)}`).toHaveLength(1)
+      const facade = page.locator('[data-story-video]')
+      await expect(facade, path).toHaveCount(1)
+      const player = (await facade.getAttribute('data-player-src')) ?? ''
+      expect(player, path).toMatch(
+        new RegExp(`^https://www\\.youtube-nocookie\\.com/embed/${story.short}(\\?|$)`),
+      )
+      expect(videos[0], path).toEqual({
+        '@type': 'VideoObject',
+        name: story.title,
+        description: story.synopsis,
+        thumbnailUrl: expect.any(String),
+        embedUrl: player,
+        url: `https://www.youtube.com/shorts/${story.short}`,
+      })
+
+      // La miniatura es la imagen de este relato, servida por el sitio.
+      const thumbnail = new URL(videos[0]?.thumbnailUrl as string)
+      expect(thumbnail.origin, path).toBe(siteOrigin)
+      expect(thumbnail.pathname, path).toMatch(
+        new RegExp(`^/_astro/${imageName}\\.[^/]+\\.(avif|webp|jpe?g|png)$`),
+      )
+      thumbnails.add(thumbnail.pathname)
+      const response = await page.request.get(thumbnail.pathname)
+      expect(response.status(), thumbnail.pathname).toBe(200)
+      expect(response.headers()['content-type'], thumbnail.pathname).toMatch(/^image\//)
+    }
+
+    // Las dos ramas se recorren, y cada vídeo tiene su propia miniatura.
+    expect(withShort.length, withShort.join(' | ')).toBeGreaterThan(0)
+    expect(withoutShort).toContain('la-mujer')
+    expect(topLevel(contentFile('stories/la-mujer.md'), 'synopsis')).toContain(
+      '*Susurros de terror*',
+    )
+    expect(thumbnails.size).toBe(withShort.length)
   })
 
   test('every page but the home carries BreadcrumbList; the 404 only WebSite @no-js', async ({

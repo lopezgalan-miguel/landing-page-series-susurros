@@ -68,7 +68,7 @@ Un bloque JSON-LD por página, generado desde las colecciones.
 | La serie | `BookSeries` con sus dos libros en orden |
 | Libro | `Book` con una edición por formato: ISBN, formato, páginas, fecha, idioma, posición en la serie y enlaces a Amazon y Goodreads |
 | El autor | `ProfilePage` y `Person` con `sameAs` |
-| Relato | `ShortStory` con `isPartOf` al libro y, si el relato tiene Short, `VideoObject` (sin `uploadDate`: el dato no está en la colección). Migas de tres niveles: Inicio, libro y relato |
+| Relato | `ShortStory` con `isPartOf` al libro y, si el relato tiene Short, `VideoObject` en su propiedad `video`, con la imagen del relato como miniatura (sin `uploadDate` ni duración: no están en la colección). Migas de tres niveles: Inicio, libro y relato |
 
 Un dato que no está en la colección no aparece en el JSON-LD: no se inventa ni se deja vacío (ninguna clave con `null`, cadena vacía o `undefined`). Hoy faltan, y por tanto se omiten, el nombre de la serie, la biografía del autor, las páginas, la fecha de publicación, el ISBN de las ediciones y los enlaces a Goodreads. La imagen de cada página es la de `seo.image`; el autor, las legales, los relatos (que no tienen `seo.image`) y la 404 usan la de la serie.
 

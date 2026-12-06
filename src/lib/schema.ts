@@ -6,6 +6,7 @@
 import { plainText } from './rich-text'
 import { authorPath } from './site-pages'
 import { absoluteUrl } from './urls'
+import { playerUrl, shortUrl } from './video'
 
 type Site = string | URL | undefined | null
 
@@ -45,6 +46,24 @@ export interface BookInput {
     }[]
     links?: readonly Link[] | null
   }
+}
+
+// Lo que los generadores leen de un relato: su id, que es su URL (/relatos/<id>/), y sus datos.
+export interface StoryInput {
+  id: string
+  data: {
+    title: string
+    order: number
+    synopsis: string
+    short?: string | null
+  }
+}
+
+// El vídeo de un relato con Short: el identificador del Short y la ruta de la imagen de la
+// fachada (la que emite astro:assets, nunca una miniatura de YouTube).
+export interface VideoInput {
+  id: string
+  thumbnail: string
 }
 
 export interface PersonNode {
@@ -111,8 +130,29 @@ export interface BreadcrumbListNode {
   itemListElement: { '@type': 'ListItem'; position: number; name: string; item: string }[]
 }
 
+export interface VideoObjectNode {
+  '@type': 'VideoObject'
+  name: string
+  description: string
+  thumbnailUrl: string
+  embedUrl: string
+  url: string
+}
+
+export interface ShortStoryNode {
+  '@type': 'ShortStory'
+  name: string
+  url: string
+  description: string
+  author: PersonNode
+  inLanguage: string
+  position: number
+  isPartOf: { '@type': 'Book'; name: string; url: string }
+  video?: VideoObjectNode
+}
+
 export type JsonLdNode =
-  WebSiteNode | BookSeriesNode | BookNode | ProfilePageNode | BreadcrumbListNode
+  WebSiteNode | BookSeriesNode | BookNode | ProfilePageNode | ShortStoryNode | BreadcrumbListNode
 
 // La web está entera en castellano (`lang="es"` en Base).
 const siteLanguage = 'es'
@@ -203,6 +243,41 @@ export const book = (entry: BookInput, series: SeriesInput, site: Site): BookNod
       inLanguage: language,
     })),
     sameAs: [...editions.map((edition) => edition.url), ...(links ?? []).map((link) => link.url)],
+  }
+}
+
+// Relato: enlazado a su libro con isPartOf. Con Short, el VideoObject va en `video`, sin
+// uploadDate ni duration, que no están en la colección; sin Short no hay ninguna clave de vídeo.
+export const shortStory = (
+  story: StoryInput,
+  entry: BookInput,
+  series: SeriesInput,
+  site: Site,
+  video?: VideoInput,
+): ShortStoryNode => {
+  const name = plainText(story.data.title)
+  const description = plainText(story.data.synopsis)
+  return {
+    '@type': 'ShortStory',
+    name,
+    url: absoluteUrl(`/relatos/${story.id}/`, site),
+    description,
+    author: authorReference(series, site),
+    inLanguage: entry.data.details.language,
+    position: story.data.order,
+    isPartOf: { '@type': 'Book', name: plainText(entry.data.title), url: bookUrl(entry, site) },
+    ...optional<'video', VideoObjectNode>(
+      'video',
+      video && {
+        '@type': 'VideoObject',
+        name,
+        description,
+        // Un archivo, no una página: sin la barra final de absoluteUrl.
+        thumbnailUrl: new URL(video.thumbnail, absoluteUrl('/', site)).href,
+        embedUrl: playerUrl(video.id),
+        url: shortUrl(video.id),
+      },
+    ),
   }
 }
 
