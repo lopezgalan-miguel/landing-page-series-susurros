@@ -38,9 +38,11 @@ Hasta el PR-09, `site` vale `https://example.com`, un valor provisional. El PR-0
 
 ## ADR-009 · Analítica
 
-**Pendiente de Miguel. Por defecto: Umami autoalojado, sin cookies.** Sin coste y, si cumple las condiciones de la guía de la AEPD para medición de audiencia, sin banner de consentimiento. Google Analytics obligaría a ponerlo.
+**Aceptada. Umami autoalojado en el VPS del autor (ADR-010), sin cookies.** Sin coste: el VPS ya está contratado y no hace falta otro servidor ni un servicio de pago. Y, si cumple las condiciones de la guía de la AEPD para medición de audiencia, sin banner de consentimiento. Google Analytics obligaría a ponerlo.
 
-El PR-07 aplica el defecto, sin esperar la decisión, con un script propio en lugar del de Umami: el de Umami se cargaría desde su servidor (una petición a otro dominio en todas las páginas) y las pruebas dependerían de una instancia. El script propio, empaquetado por Astro, envía la visita y los eventos al punto de envío de Umami y no carga nada ajeno. Si Miguel decide otra herramienta, se sustituye `lib/analytics.ts` y se corrige este ADR.
+Umami se instala en el VPS con su base de datos y Caddy le da HTTPS, como a las webs. Su configuración vive en el VPS y no en este repositorio, igual que la de Caddy (ADR-010). Hasta que exista la instancia, el punto de envío y el identificador del sitio de `astro.config.mjs` son provisionales y la web no envía nada.
+
+El PR-07 aplicó esta opción, entonces por defecto, con un script propio en lugar del de Umami: el de Umami se cargaría desde su servidor (una petición a otro dominio en todas las páginas) y las pruebas dependerían de una instancia. El script propio, empaquetado por Astro, envía la visita y los eventos al punto de envío de Umami y no carga nada ajeno. Si se cambia de herramienta, se sustituye `lib/analytics.ts` y se corrige este ADR.
 
 ## ADR-010 · Despliegue
 
