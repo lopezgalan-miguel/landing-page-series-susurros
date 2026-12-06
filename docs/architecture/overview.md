@@ -21,7 +21,7 @@ Alcance realista: una web nueva de un libro autopublicado puede dominar las bús
 | Estilos | Tailwind CSS con el tema del mockup |
 | Tipografías | Instrument Serif y DM Sans, autoalojadas en WOFF2 |
 | Imágenes | `astro:assets`, en AVIF y WebP y en varios anchos |
-| JavaScript | Ninguno para el contenido; solo navegación, carrusel y analítica |
+| JavaScript | Ninguno para el contenido; solo navegación, carrusel, vídeo del relato y analítica |
 | Idioma | Código en inglés; textos y URL en castellano (ADR-015) |
 | Pruebas | Vitest, Playwright sobre el sitio compilado, axe y Lighthouse CI |
 | Alojamiento | Hostinger, sirviendo los archivos de `dist/` |
@@ -38,4 +38,4 @@ Alcance realista: una web nueva de un libro autopublicado puede dominar las bús
 ## Versiones
 
 - **v0:** portada de la serie, una página por libro, autor, legales, SEO, medición y despliegue. PR-01 a PR-09.
-- **v1:** una página por relato y reseñas de lectores. PR-10 y PR-11.
+- **v1:** una página por relato (las 17, con fragmento y vídeo si los tienen; PR-10) y reseñas de lectores (PR-11).
