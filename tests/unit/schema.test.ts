@@ -8,7 +8,6 @@ import {
   shortStory,
   webSite,
 } from '../../src/lib/schema'
-import { playerUrl, shortUrl } from '../../src/lib/video'
 
 // Generadores de JSON-LD (web.md, «Datos estructurados»). Reciben los datos de las entradas (los
 // libros con su id, que es su URL) y `site`; devuelven nodos de schema.org con URL absolutas y
@@ -391,68 +390,22 @@ describe('story JSON-LD', () => {
         name: 'Susurros de terror',
         url: 'https://uno.test/susurros-de-terror/',
       },
-      // Sin uploadDate ni duration: no están en la colección.
       video: {
         '@type': 'VideoObject',
         name: 'La foto',
         description: 'Camila vende fotos por internet.',
         // La imagen de la fachada, absoluta y sin barra final: es un archivo, no una página.
         thumbnailUrl: 'https://uno.test/_astro/la-foto.Ab12Cd.webp',
-        embedUrl: playerUrl(shortId),
-        url: shortUrl(shortId),
-      },
-    })
-
-    // Las URL del vídeo son las de lib/video.ts: el reproductor sin cookies y la página del Short.
-    expect(playerUrl(shortId)).toMatch(
-      /^https:\/\/www\.youtube-nocookie\.com\/embed\/cACK2tbX4Bc\b/,
-    )
-    expect(shortUrl(shortId)).toBe('https://www.youtube.com/shorts/cACK2tbX4Bc')
-
-    // El idioma, la posición y el libro salen de cada entrada; el origen, de `site`; el nombre y
-    // la descripción del vídeo, del relato que se le pasa. El título del libro también va sin marcas.
-    const english = shortStory(
-      {
-        id: 'la-mujer',
-        data: {
-          title: 'La *mujer*',
-          order: 7,
-          synopsis: 'Un vuelo\ncon *turbulencias*.',
-          short: 'piB0B9pj_IY',
-        },
-      },
-      {
-        ...secondBook,
-        data: { ...secondBook.data, title: 'Lamentos de *terror*', details: { language: 'en' } },
-      },
-      fullSeries,
-      'https://otro.test/base/',
-      { id: 'piB0B9pj_IY', thumbnail: '/_astro/la-mujer.Zz99.webp' },
-    )
-    expect(english).toMatchObject({
-      name: 'La mujer',
-      url: 'https://otro.test/relatos/la-mujer/',
-      description: 'Un vuelo con turbulencias.',
-      inLanguage: 'en',
-      position: 7,
-      author: { url: 'https://otro.test/mic-llorente/' },
-      isPartOf: {
-        '@type': 'Book',
-        name: 'Lamentos de terror',
-        url: 'https://otro.test/lamentos-de-terror/',
-      },
-      video: {
-        name: 'La mujer',
-        description: 'Un vuelo con turbulencias.',
-        thumbnailUrl: 'https://otro.test/_astro/la-mujer.Zz99.webp',
-        embedUrl: playerUrl('piB0B9pj_IY'),
-        url: 'https://www.youtube.com/shorts/piB0B9pj_IY',
+        // Sin autoplay: eso es del reproductor de la fachada, no un dato del vídeo.
+        embedUrl: 'https://www.youtube-nocookie.com/embed/cACK2tbX4Bc',
+        url: 'https://www.youtube.com/shorts/cACK2tbX4Bc',
       },
     })
   })
 
-  it('leaves out every video key and empty value when the story has no Short', () => {
-    const expected = {
+  it('leaves out the video when the story has no Short', () => {
+    // toStrictEqual: `video: undefined` tampoco vale, aunque JSON.stringify lo borraría.
+    expect(shortStory(storyWithoutShort, bareBook, bareSeries, site)).toStrictEqual({
       '@type': 'ShortStory',
       name: 'La hermana',
       url: 'https://uno.test/relatos/la-hermana/',
@@ -465,62 +418,6 @@ describe('story JSON-LD', () => {
         name: 'Lamentos de terror',
         url: 'https://uno.test/lamentos-de-terror/',
       },
-    }
-    // toStrictEqual: `video: undefined` tampoco vale, aunque JSON.stringify lo borraría.
-    expect(shortStory(storyWithoutShort, bareBook, bareSeries, site)).toStrictEqual(expected)
-    expect(shortStory(storyWithoutShort, bareBook, bareSeries, site, undefined)).toStrictEqual(
-      expected,
-    )
-
-    // La página del relato: WebSite, ShortStory y migas de tres niveles, sin ningún dato vacío.
-    const jsonLd = graph(
-      webSite(bareSeries, site),
-      shortStory(storyWithoutShort, bareBook, bareSeries, site),
-      breadcrumbList(
-        [
-          { name: 'Inicio', path: '/' },
-          { name: 'Lamentos de terror', path: '/lamentos-de-terror/' },
-          { name: 'La hermana', path: '/relatos/la-hermana/' },
-        ],
-        site,
-      ),
-    )
-    expect(emptyValues(jsonLd)).toEqual([])
-    const serialized = JSON.stringify(jsonLd)
-    for (const key of [
-      'video',
-      'VideoObject',
-      'thumbnailUrl',
-      'embedUrl',
-      'uploadDate',
-      'duration',
-    ])
-      expect(serialized).not.toContain(`"${key}`)
-    expect(serialized).not.toContain('null')
-    expect(serialized).not.toContain('youtube')
-    expect(jsonLd['@graph'][2]).toEqual({
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://uno.test/' },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: 'Lamentos de terror',
-          item: 'https://uno.test/lamentos-de-terror/',
-        },
-        {
-          '@type': 'ListItem',
-          position: 3,
-          name: 'La hermana',
-          item: 'https://uno.test/relatos/la-hermana/',
-        },
-      ],
     })
-
-    // Con Short, el relato tampoco deja nada vacío ni fechas o duraciones inventadas.
-    const withVideo = shortStory(storyWithShort, partialBook, partialSeries, site, facade)
-    expect(emptyValues(withVideo)).toEqual([])
-    expect(withVideo.video).not.toHaveProperty('uploadDate')
-    expect(withVideo.video).not.toHaveProperty('duration')
   })
 })

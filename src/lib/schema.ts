@@ -6,7 +6,7 @@
 import { plainText } from './rich-text'
 import { authorPath } from './site-pages'
 import { absoluteUrl } from './urls'
-import { playerUrl, shortUrl } from './video'
+import { embedUrl, shortUrl } from './video'
 
 type Site = string | URL | undefined | null
 
@@ -274,7 +274,7 @@ export const shortStory = (
         description,
         // Un archivo, no una página: sin la barra final de absoluteUrl.
         thumbnailUrl: new URL(video.thumbnail, absoluteUrl('/', site)).href,
-        embedUrl: playerUrl(video.id),
+        embedUrl: embedUrl(video.id),
         url: shortUrl(video.id),
       },
     ),
