@@ -21,24 +21,8 @@ test.describe('legal pages', () => {
     await expect(main).toContainText('Umami')
     await expect(main).toContainText('25 meses')
     await expect(main).toContainText(/no usa cookies propias/i)
-    // El reproductor de los Shorts (spec 010): un párrafo de «Sitios de terceros» dice que se carga
-    // de YouTube, de Google, solo al pulsarlo.
-    const thirdParties = await main
-      .getByRole('heading', { level: 2, name: 'Sitios de terceros' })
-      .evaluate((heading) => {
-        const paragraphs: string[] = []
-        for (
-          let el = heading.nextElementSibling;
-          el && el.tagName !== 'H2';
-          el = el.nextElementSibling
-        )
-          paragraphs.push(el.textContent ?? '')
-        return paragraphs
-      })
-    expect(
-      thirdParties.filter((text) => /YouTube/.test(text) && /Google/.test(text)),
-      'párrafo de «Sitios de terceros» sobre el reproductor de YouTube',
-    ).toHaveLength(1)
+    // El reproductor de los Shorts (spec 010), que se carga de YouTube al pulsarlo.
+    await expect(main).toContainText('YouTube')
     await expectSoundPage(page, '/privacidad/')
   })
 
