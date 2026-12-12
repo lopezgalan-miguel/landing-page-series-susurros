@@ -16,7 +16,9 @@ seguridad) y ejecutar la CI y el despliegue en su VPS. El código sigue en GitHu
 - `.woodpecker/ci.yaml` hace lo mismo que el antiguo `ci.yml`: lint, tipos, unidad, build, e2e y
   Lighthouse, en cada PR y en cada push a `develop` y `main`.
 - `.woodpecker/deploy.yaml` depende de `ci` y solo corre en push a `main` (o a mano sobre `main`):
-  compila, publica con `deploy-gate`, ejecuta `pnpm check:deploy` y, si falla, revierte.
+  compila, publica con `deploy-gate`, ejecuta `pnpm check:deploy` y, si falla, revierte. Cada cosa
+  en su paso: la clave solo entra en publicar, revertir y estado, nunca mientras se instalan
+  dependencias o se compila (una dependencia comprometida no puede leerla).
 - Secretos `deploy_ssh_key`, `deploy_known_hosts` y `deploy_host`, solo para los eventos `push` y
   `manual`: un PR nunca los ve. Los PR desde forks necesitan aprobación de Miguel.
 - Se borran `.github/workflows/` y el entorno `production` de GitHub, y se desactiva Actions.
@@ -32,3 +34,4 @@ seguridad) y ejecutar la CI y el despliegue en su VPS. El código sigue en GitHu
 | Un push a `main` | la comprobación tras publicar falla | se vuelve a la publicación anterior y el flujo falla |
 | Un PR | se ejecuta | no tiene acceso a ningún secreto |
 | El repositorio | se revisa | no queda `.github/workflows/` ni ningún secreto |
+| Un paso que instala o compila | se ejecuta | no tiene la clave de despliegue (`tests/unit/rules.test.ts`) |

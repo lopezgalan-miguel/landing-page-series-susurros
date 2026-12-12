@@ -117,7 +117,7 @@ Los campos de cada colección están en [content-model.md](content-model.md).
 
 ## ADR-021 · CI y despliegue con Woodpecker en el VPS
 
-**Aceptada.** La CI y el despliegue salen de GitHub Actions y pasan a Woodpecker CI en el VPS del autor (ADR-010); el código sigue en GitHub. El plan gratuito de Actions se quedaba corto y el autor no quiere los secretos de despliegue en GitHub. Cada paso corre en un contenedor del Docker sin privilegios del usuario `ci`, que no ve el Docker de root ni `/srv/www`: solo se publica con `deploy-gate`. Los secretos viven en Woodpecker y nunca están disponibles en un PR. Se pierde el correo de GitHub cuando algo falla y los informes guardados de Playwright y Lighthouse: el resultado se consulta en el panel de Woodpecker. Detalle en la especificación 018 y en [web.md](web.md#despliegue).
+**Aceptada.** La CI y el despliegue salen de GitHub Actions y pasan a Woodpecker CI en el VPS del autor (ADR-010); el código sigue en GitHub. El plan gratuito de Actions se quedaba corto y el autor no quiere los secretos de despliegue en GitHub. Cada paso corre en un contenedor del Docker sin privilegios del usuario `ci`, que no ve el Docker de root ni `/srv/www`: solo se publica con `deploy-gate`. Los secretos viven en Woodpecker y nunca están disponibles en un PR. Se pierde el correo de GitHub cuando algo falla y los informes guardados de Playwright y Lighthouse: el resultado se consulta en el panel de Woodpecker. Sustituye, en el ADR-010, a «GitHub Actions ejecuta la CI, compila y envía `dist/`»: ahora lo hace Woodpecker, y la clave de despliegue solo está en los pasos que publican y revierten, nunca mientras se instalan dependencias o se compila. Detalle en la especificación 018 y en [web.md](web.md#despliegue).
 
 ## Fuentes
 

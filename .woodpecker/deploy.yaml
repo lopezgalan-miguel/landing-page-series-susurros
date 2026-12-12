@@ -7,6 +7,10 @@
 #     (publicar, revertir y estado), sin terminal ni redirecciones.
 #   deploy_known_hosts: huella del servidor, para no aceptar a ciegas otra máquina.
 #   deploy_host: IP o nombre del VPS.
+# La clave solo entra en los pasos que hablan con el servidor (publicar y revertir), nunca mientras
+# se instalan dependencias o se compila: ningún paquete puede leerla.
+# Nunca hay dos despliegues a la vez porque el agente ejecuta un solo flujo cada vez
+# (WOODPECKER_MAX_WORKFLOWS=1 en el VPS): si se sube, hay que repensarlo.
 # Las variables de ejecución van con $$ para que Woodpecker no las sustituya al leer este archivo.
 when:
   - event: push
@@ -16,34 +20,68 @@ when:
 
 depends_on: [ci]
 
+variables:
+  - &secretos
+    SITIO: susurros
+    DEPLOY_SSH_KEY:
+      from_secret: deploy_ssh_key
+    DEPLOY_KNOWN_HOSTS:
+      from_secret: deploy_known_hosts
+    DEPLOY_HOST:
+      from_secret: deploy_host
+  # Prepara ~/.ssh con el alias «vps». Cada paso es un contenedor nuevo: hay que repetirlo.
+  - &ssh >-
+    install -d -m 700 ~/.ssh &&
+    printf '%s\n' "$${DEPLOY_SSH_KEY}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy &&
+    printf '%s\n' "$${DEPLOY_KNOWN_HOSTS}" > ~/.ssh/known_hosts &&
+    printf 'Host vps\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n' "$${DEPLOY_HOST}" > ~/.ssh/config
+
 steps:
-  - name: desplegar
+  - name: compilar
     image: node:24-bookworm
     environment:
-      SITIO: susurros
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
-      DEPLOY_SSH_KEY:
-        from_secret: deploy_ssh_key
-      DEPLOY_KNOWN_HOSTS:
-        from_secret: deploy_known_hosts
-      DEPLOY_HOST:
-        from_secret: deploy_host
+      pnpm_config_store_dir: /woodpecker/pnpm-store
+      npm_config_store_dir: /woodpecker/pnpm-store
     commands:
       - corepack enable
       - pnpm install --frozen-lockfile
       - pnpm build
-      - install -d -m 700 ~/.ssh
-      - printf '%s\n' "$${DEPLOY_SSH_KEY}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-      - printf '%s\n' "$${DEPLOY_KNOWN_HOSTS}" > ~/.ssh/known_hosts
-      - printf 'Host vps\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n' "$${DEPLOY_HOST}" > ~/.ssh/config
-      # Un único paquete: el servidor lo deja en una carpeta nueva y cambia el sitio a ella de golpe.
+
+  # Un único paquete: el servidor lo deja en una carpeta nueva y cambia el sitio a ella de golpe.
+  - name: publicar
+    image: node:24-bookworm
+    environment: *secretos
+    commands:
+      - *ssh
       - tar -czf - -C dist . | ssh vps publicar "$${SITIO}" "$(printf '%.12s' "$${CI_COMMIT_SHA}")"
-      - |
-        if pnpm check:deploy; then
-          ssh vps estado "$${SITIO}"
-        else
-          ssh vps revertir "$${SITIO}"
-          ssh vps estado "$${SITIO}"
-          echo "La comprobación tras desplegar ha fallado: se ha vuelto a la publicación anterior."
-          exit 1
-        fi
+
+  # Sin secretos. Si la comprobación falla, deja una marca para que «revertir» sepa que se publicó.
+  - name: comprobar
+    image: node:24-bookworm
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    commands:
+      - corepack enable
+      - pnpm check:deploy || { touch /woodpecker/comprobacion-fallida; exit 1; }
+
+  # Solo si se publicó y la comprobación falló (no si falló la compilación o la publicación).
+  - name: revertir
+    image: node:24-bookworm
+    environment: *secretos
+    when:
+      - status: [failure]
+    commands:
+      - test -f /woodpecker/comprobacion-fallida || exit 0
+      - *ssh
+      - ssh vps revertir "$${SITIO}"
+      - ssh vps estado "$${SITIO}"
+      - 'echo "La comprobación tras desplegar ha fallado: se ha vuelto a la publicación anterior."'
+      - exit 1
+
+  - name: estado
+    image: node:24-bookworm
+    environment: *secretos
+    commands:
+      - *ssh
+      - ssh vps estado "$${SITIO}"
