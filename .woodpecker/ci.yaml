@@ -1,0 +1,61 @@
+# CI (spec 018, ADR-021): lo mismo que hacía .github/workflows/ci.yml, en Woodpecker CI del VPS.
+# Cada paso corre en un contenedor del Docker sin privilegios del usuario ci. El espacio de trabajo
+# (con node_modules y dist/) se comparte entre pasos; lo instalado con apt, no.
+when:
+  - event: pull_request
+  - event: push
+    branch: [develop, main]
+  - event: manual
+
+variables:
+  - &node node:24-bookworm
+  - &entorno
+    CI: 'true'
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    # Navegadores de Playwright y almacén de pnpm en el volumen compartido entre pasos, pero fuera
+    # de la carpeta del repositorio: si no, pnpm deja .pnpm-store dentro y Prettier lo revisa.
+    PLAYWRIGHT_BROWSERS_PATH: /woodpecker/ms-playwright
+    pnpm_config_store_dir: /woodpecker/pnpm-store
+    npm_config_store_dir: /woodpecker/pnpm-store
+
+steps:
+  - name: dependencias
+    image: *node
+    environment: *entorno
+    commands:
+      # La versión de pnpm sale de «packageManager» en package.json.
+      - corepack enable
+      - pnpm install --frozen-lockfile
+
+  - name: lint
+    image: *node
+    environment: *entorno
+    commands: [corepack enable, pnpm lint]
+
+  - name: tipos
+    image: *node
+    environment: *entorno
+    commands: [corepack enable, pnpm typecheck]
+
+  - name: unidad
+    image: *node
+    environment: *entorno
+    commands: [corepack enable, pnpm test]
+
+  - name: build
+    image: *node
+    environment: *entorno
+    commands: [corepack enable, pnpm build]
+
+  # e2e y Lighthouse en el mismo paso: las librerías de Chromium que instala --with-deps no pasan al
+  # siguiente contenedor. Presupuestos de lighthouserc.json sobre dist/: si se rompe uno, el paso
+  # falla y el PR no pasa. Chrome corre como root en el contenedor: necesita --no-sandbox.
+  - name: e2e y lighthouse
+    image: *node
+    environment: *entorno
+    commands:
+      - corepack enable
+      - pnpm exec playwright install --with-deps chromium
+      - pnpm test:e2e
+      - export CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+      - pnpm lighthouse --collect.settings.chromeFlags="--headless=new --no-sandbox"

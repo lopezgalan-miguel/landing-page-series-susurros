@@ -1,0 +1,49 @@
+# Despliegue (spec 009 y 018, ADR-010 y ADR-021): en cada push a main, cuando la CI ha pasado,
+# compila, envía dist/ al VPS por SSH y comprueba el sitio publicado. Si la comprobación falla,
+# vuelve a la publicación anterior y el flujo falla.
+#
+# Secretos de Woodpecker, solo para los eventos push y manual (un PR nunca los ve):
+#   deploy_ssh_key: clave privada del usuario deploy. En el VPS solo puede ejecutar deploy-gate
+#     (publicar, revertir y estado), sin terminal ni redirecciones.
+#   deploy_known_hosts: huella del servidor, para no aceptar a ciegas otra máquina.
+#   deploy_host: IP o nombre del VPS.
+# Las variables de ejecución van con $$ para que Woodpecker no las sustituya al leer este archivo.
+when:
+  - event: push
+    branch: main
+  - event: manual
+    branch: main
+
+depends_on: [ci]
+
+steps:
+  - name: desplegar
+    image: node:24-bookworm
+    environment:
+      SITIO: susurros
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      DEPLOY_SSH_KEY:
+        from_secret: deploy_ssh_key
+      DEPLOY_KNOWN_HOSTS:
+        from_secret: deploy_known_hosts
+      DEPLOY_HOST:
+        from_secret: deploy_host
+    commands:
+      - corepack enable
+      - pnpm install --frozen-lockfile
+      - pnpm build
+      - install -d -m 700 ~/.ssh
+      - printf '%s\n' "$${DEPLOY_SSH_KEY}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+      - printf '%s\n' "$${DEPLOY_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+      - printf 'Host vps\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n' "$${DEPLOY_HOST}" > ~/.ssh/config
+      # Un único paquete: el servidor lo deja en una carpeta nueva y cambia el sitio a ella de golpe.
+      - tar -czf - -C dist . | ssh vps publicar "$${SITIO}" "$(printf '%.12s' "$${CI_COMMIT_SHA}")"
+      - |
+        if pnpm check:deploy; then
+          ssh vps estado "$${SITIO}"
+        else
+          ssh vps revertir "$${SITIO}"
+          ssh vps estado "$${SITIO}"
+          echo "La comprobación tras desplegar ha fallado: se ha vuelto a la publicación anterior."
+          exit 1
+        fi

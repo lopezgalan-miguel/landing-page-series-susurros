@@ -96,8 +96,8 @@ describe('performance budgets', () => {
   })
 
   it('the CI runs pnpm lighthouse after the build and lets it fail the job', () => {
-    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
-    expect(ci).toMatch(/pnpm build[\s\S]*run: pnpm lighthouse/)
-    expect(ci).not.toMatch(/continue-on-error/)
+    const ci = readFileSync(path.join(root, '.woodpecker/ci.yaml'), 'utf8')
+    expect(ci).toMatch(/pnpm build[\s\S]*pnpm lighthouse/)
+    expect(ci).not.toMatch(/failure:\s*ignore/)
   })
 })
