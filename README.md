@@ -20,7 +20,7 @@ pnpm lighthouse       # presupuestos de rendimiento con Lighthouse CI (antes, pn
 pnpm check:deploy     # comprueba el sitio publicado contra dist/ (tras pnpm build)
 ```
 
-La CI (`.github/workflows/ci.yml`) ejecuta lint, tipos, unidad, build, e2e y Lighthouse en cada PR y en cada push a `develop`. El despliegue (`.github/workflows/deploy.yml`) la ejecuta entera en cada push a `main` antes de publicar.
+La CI (`.woodpecker/ci.yaml`, en Woodpecker CI del VPS) ejecuta lint, tipos, unidad, build, e2e y Lighthouse en cada PR y en cada push a `develop` y `main`. El despliegue (`.woodpecker/deploy.yaml`) espera a que pase y publica en cada push a `main`. Panel: https://ci.189-105-35-123.sslip.io (ADR-021).
 
 | Dónde | Qué hay |
 | --- | --- |

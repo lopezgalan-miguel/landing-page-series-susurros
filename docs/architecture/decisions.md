@@ -115,6 +115,10 @@ Los campos de cada colección están en [content-model.md](content-model.md).
 
 **Aceptada.** Cada uno de los 17 relatos tiene su página, `/relatos/<id>/`, aunque no tenga fragmento de apertura: el cuerpo del Markdown es opcional y no condiciona la página ni el enlace de su tarjeta. Sustituye al criterio de la especificación 010 según el cual el relato sin fragmento no tenía página. El vídeo del Short es una fachada: la imagen del relato con un enlace al Short y, con JavaScript, el reproductor de `youtube-nocookie.com` al pulsar. Antes de pulsar no se pide nada a YouTube, para mantener la web sin dominios ajenos y sin cookies. Sin Short (dos relatos), la página sale sin vídeo. `MediaBlock` sigue en cinco variantes (ADR-005): `story` admite `h1` y `href`. Detalle en [frontend.md](frontend.md#página-de-relato) y [web.md](web.md).
 
+## ADR-021 · CI y despliegue con Woodpecker en el VPS
+
+**Aceptada.** La CI y el despliegue salen de GitHub Actions y pasan a Woodpecker CI en el VPS del autor (ADR-010); el código sigue en GitHub. El plan gratuito de Actions se quedaba corto y el autor no quiere los secretos de despliegue en GitHub. Cada paso corre en un contenedor del Docker sin privilegios del usuario `ci`, que no ve el Docker de root ni `/srv/www`: solo se publica con `deploy-gate`. Los secretos viven en Woodpecker y nunca están disponibles en un PR. Se pierde el correo de GitHub cuando algo falla y los informes guardados de Playwright y Lighthouse: el resultado se consulta en el panel de Woodpecker. Detalle en la especificación 018 y en [web.md](web.md#despliegue).
+
 ## Fuentes
 
 - [Optimizing your website for generative AI features on Google Search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide), Google Search Central

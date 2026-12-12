@@ -106,9 +106,9 @@ Cómo se comprueba cada presupuesto: Lighthouse CI (`pnpm lighthouse`) mide en m
 ## Despliegue
 
 1. Un cambio llega a `main` desde `develop`.
-2. GitHub Actions ejecuta la CI completa (el mismo `ci.yml` de los PR) y compila.
-3. Si todo pasa, envía `dist/` al VPS por SSH (ADR-010). La clave y la huella del servidor son secretos del entorno `production` de GitHub, y la clave solo puede publicar, revertir y ver el estado.
-4. Una comprobación final (`scripts/check-deploy.mjs`) pide las URL publicadas y verifica que se sirve lo recién compilado, los códigos de respuesta, las redirecciones, la caché, la compresión y los bots. Si algo falla, el workflow vuelve a la publicación anterior y falla.
+2. Woodpecker CI, en el VPS, ejecuta la CI completa (el mismo `.woodpecker/ci.yaml` de los PR) y compila (ADR-021).
+3. Si todo pasa, envía `dist/` al VPS por SSH (ADR-010). La clave y la huella del servidor son secretos de Woodpecker, solo para los eventos `push` y `manual`, y la clave solo puede publicar, revertir y ver el estado.
+4. Una comprobación final (`scripts/check-deploy.mjs`) pide las URL publicadas y verifica que se sirve lo recién compilado, los códigos de respuesta, las redirecciones, la caché, la compresión y los bots. Si algo falla, el flujo vuelve a la publicación anterior y falla.
 
 Servidor: HTTPS forzado, un único host, caché larga para los archivos con huella, caché corta para el HTML y compresión activada. Los entornos de prueba llevan `noindex`, y también la dirección temporal mientras no haya dominio (ADR-003).
 
