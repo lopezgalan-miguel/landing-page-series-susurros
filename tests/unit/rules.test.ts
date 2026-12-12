@@ -95,9 +95,21 @@ describe('performance budgets', () => {
     }
   })
 
+  it('never gives the deploy secrets to a step that installs or builds', () => {
+    const deploy = readFileSync(path.join(root, '.woodpecker/deploy.yaml'), 'utf8')
+    const steps =
+      deploy
+        .split(/^steps:$/m)[1]
+        ?.split(/^ {2}- name: /m)
+        .slice(1) ?? []
+    const building = steps.filter((step) => /pnpm (install|build)/.test(step))
+    expect(building.length).toBeGreaterThan(0)
+    for (const step of building) expect(step).not.toMatch(/from_secret|\*secretos/)
+  })
+
   it('the CI runs pnpm lighthouse after the build and lets it fail the job', () => {
-    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
-    expect(ci).toMatch(/pnpm build[\s\S]*run: pnpm lighthouse/)
-    expect(ci).not.toMatch(/continue-on-error/)
+    const ci = readFileSync(path.join(root, '.woodpecker/ci.yaml'), 'utf8')
+    expect(ci).toMatch(/pnpm build[\s\S]*pnpm lighthouse/)
+    expect(ci).not.toMatch(/failure:\s*ignore/)
   })
 })
